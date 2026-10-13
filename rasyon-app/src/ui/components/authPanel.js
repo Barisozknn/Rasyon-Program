@@ -8,7 +8,7 @@
  */
 
 import {
-  signIn, signUp, signOut, resetPassword, getCurrentUser, isCloudConfigured, deleteAccount, clearCloudData
+  signIn, signUp, signOut, resetPassword, getCurrentUser, getSession, isCloudConfigured, deleteAccount, clearCloudData
 } from '../../data/auth.js';
 import { syncNow, getSyncState, onSyncStatus } from '../../data/sync/syncManager.js';
 import { showToast, escHtml } from '../utils.js';
@@ -67,20 +67,23 @@ export async function openAuthModal() {
     return;
   }
 
-  // Önce sync state'ten anlık kullanıcı bilgisini kontrol et (hızlı yol)
+  // Önce yerel oturum (session) veya sync state'ten kullanıcıyı al (0ms, ağ beklemez)
   const syncUser = getSyncState().user;
-
-  // getSyncState().user varsa → zaten giriş yapılmış; ama tam auth nesnesi için yine de çekiyoruz
   let user = null;
   try {
-    const withTimeout = (p, ms) => Promise.race([
-      p,
-      new Promise((_, r) => setTimeout(() => r(new Error('auth timeout')), ms)),
-    ]);
-    user = await withTimeout(getCurrentUser(), 5000);
+    const session = await getSession();
+    if (session?.user) {
+      user = session.user;
+    } else if (syncUser) {
+      user = { email: syncUser.email, id: syncUser.id };
+    } else {
+      const withTimeout = (p, ms) => Promise.race([
+        p,
+        new Promise((_, r) => setTimeout(() => r(new Error('auth timeout')), ms)),
+      ]);
+      user = await withTimeout(getCurrentUser(), 5000);
+    }
   } catch (err) {
-    console.warn('[auth] getCurrentUser hatası/zaman aşımı:', err);
-    // Yedek: syncState'ten kullanıcı bilgisi al
     if (syncUser) user = { email: syncUser.email, id: syncUser.id };
   }
 

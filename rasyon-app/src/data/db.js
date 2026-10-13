@@ -766,6 +766,46 @@ export async function applyRemoteRecord(storeName, remote) {
   return false;
 }
 
+/**
+ * Uzaktan gelen bir dizi kaydı TEK bir IndexedDB transaction'ında LWW ile yerele uygular.
+ * 1,000+ kayıtta tek tek transaction açmak yerine tek transaction kullanarak
+ * disk yazma süresini saniyelerden birkaç milisaniyeye düşürür.
+ * @param {string} storeName
+ * @param {object[]} records
+ * @returns {Promise<number>} uygulanan kayıt sayısı
+ */
+export async function applyRemoteRecordsBatch(storeName, records) {
+  if (!Array.isArray(records) || records.length === 0) return 0;
+  if (storeName === 'userSettings') {
+    let applied = 0;
+    for (const r of records) {
+      if (applyRemoteSettings(r)) applied++;
+    }
+    return applied;
+  }
+
+  const db = await getDB();
+  const phys = physStore(storeName);
+  const tx = db.transaction(phys, 'readwrite');
+  const store = tx.store;
+
+  let applied = 0;
+  for (const remote of records) {
+    if (!remote || !remote.id) continue;
+    const local = await store.get(remote.id);
+    const remoteTs = remote.updatedAt || '';
+    const localTs = local?.updatedAt || '';
+    if (!local || remoteTs > localTs) {
+      await store.put({ ...remote, _dirty: false });
+      applied++;
+    }
+  }
+
+  await tx.done;
+  return applied;
+}
+
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // VERİTABANI SAĞLIK KONTROLÜ
 // ═══════════════════════════════════════════════════════════════════════════════

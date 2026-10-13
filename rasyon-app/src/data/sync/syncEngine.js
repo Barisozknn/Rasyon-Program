@@ -16,7 +16,7 @@
  */
 
 import {
-  SYNC_STORES, getDirtyRecords, markRecordsSynced, applyRemoteRecord,
+  SYNC_STORES, getDirtyRecords, markRecordsSynced, applyRemoteRecord, applyRemoteRecordsBatch,
 } from '../db.js';
 
 /** Senkronlanan tüm store'lar (Hiyerarşik sıralı: önce bağımsızlar, sonra bağımlılar) */
@@ -83,12 +83,11 @@ export async function pullStore(adapter, storeName) {
   const lastPull = readLastPull();
   const since = lastPull[storeName] || null;
   const remote = await adapter.pullChanges(storeName, since);
-  let applied = 0;
   let maxTs = since || '';
   for (const r of remote || []) {
-    if (await applyRemoteRecord(storeName, r)) applied++;
     if (r.updatedAt && r.updatedAt > maxTs) maxTs = r.updatedAt;
   }
+  const applied = await applyRemoteRecordsBatch(storeName, remote || []);
   if (maxTs) {
     const current = readLastPull();
     current[storeName] = maxTs;
