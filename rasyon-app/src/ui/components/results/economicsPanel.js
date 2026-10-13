@@ -7,19 +7,23 @@ import { calcEconomics, interpretFeedEfficiency, interpretFeedCostPerLiter } fro
 import { t } from '../../i18n.js';
 
 export function renderEconomicsPanel(result, state) {
-  const econ = state.economics || { milkPrice_tl: 18, herdSize: 1 };
+  const milkPrice = Number(state?.economics?.milkPrice_tl) || 18;
+  const herdSize = Math.max(1, Number(state?.economics?.herdSize) || 1);
+  const econ = { milkPrice_tl: milkPrice, herdSize };
+  const animal = state?.animal || {};
+  const dmiAchieved = result?.dmi?.achieved_kg ?? result?.composition?.dmi_kg ?? 0;
   const e = calcEconomics({
-    milkYield_kg: state.animal.milkYield,
-    milkFat_pct: state.animal.milkFat,           // FAZ 9: ECM hesabı için
-    milkProtein_pct: state.animal.milkProtein,   // FAZ 9
-    milkPrice_tl: econ.milkPrice_tl,
-    feedCost_tl_day: result.totalCost,
-    dmi_kg: result.dmi.achieved_kg,
-    herdSize: econ.herdSize,
+    milkYield_kg: animal.milkYield ?? 0,
+    milkFat_pct: animal.milkFat,
+    milkProtein_pct: animal.milkProtein,
+    milkPrice_tl: milkPrice,
+    feedCost_tl_day: result?.totalCost ?? 0,
+    dmi_kg: dmiAchieved,
+    herdSize,
   });
 
-  const effInterp  = interpretFeedEfficiency(e.daily.feedEfficiency);
-  const costInterp = interpretFeedCostPerLiter(e.daily.feedCostPerLiter_tl);
+  const effInterp  = interpretFeedEfficiency(e?.daily?.feedEfficiency ?? 0);
+  const costInterp = interpretFeedCostPerLiter(e?.daily?.feedCostPerLiter_tl ?? 0);
   // Core yorum etiket/mesajları level KODUNA göre çevrilir (core'a dokunmadan; FAZ i18n).
   const lbl = (prefix, level) => t(`econ.${prefix}_${level}_l`);
   const msg = (prefix, level) => { const k = `econ.${prefix}_${level}_m`; const v = t(k); return v === k ? '' : v; };
@@ -33,7 +37,7 @@ export function renderEconomicsPanel(result, state) {
     na:        'var(--text-muted)',
   };
 
-  const isDry = state.animal.lactationStage === 'close_up' || state.animal.lactationStage === 'far_off';
+  const isDry = animal.lactationStage === 'close_up' || animal.lactationStage === 'far_off';
 
   if (isDry) {
     return `

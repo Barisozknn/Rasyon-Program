@@ -8,10 +8,12 @@ import { escHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
 
 export function renderDCADPanel(composition, animal, milkFever = null, dmi = null) {
-  const dcadVal = composition.dcad_meq;
-  if (dcadVal === undefined || dcadVal === null) {
+  const dcadVal = composition?.dcad_meq;
+  if (dcadVal === undefined || dcadVal === null || !Number.isFinite(dcadVal)) {
     return `<p class="text-muted">${t('dcad.no_data')}</p>`;
   }
+
+  animal = animal || {};
 
   // Hayvan dönemine göre cowPeriod belirle
   let cowPeriod = 'lactation';

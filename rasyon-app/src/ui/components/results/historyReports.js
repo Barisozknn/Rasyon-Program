@@ -4,9 +4,13 @@
  */
 
 import { rationAdd, rationGetAll, rationDelete } from '../../../data/db.js';
+import { getAllFeeds } from '../../../data/feedService.js';
 import { showToast, escHtml } from '../../utils.js';
-import { t, feedDisplayName } from '../../i18n.js';
-import { renderCompositionTable, renderDiagnostics, renderRationItemsTable } from './tables.js';   // denetim #15: detayda tam tablo
+import { t } from '../../i18n.js';
+import { exportHistoryRationPDF, exportHistoryRationExcel } from './historyExport.js';
+import { renderRationDetailHTML, attachRationDetailHandlers, setDetailViewerFeeds } from './rationDetailViewer.js';
+
+export { exportHistoryRationPDF, exportHistoryRationExcel };
 
 function _lockZoom() {
   if (window.resetResultsZoom) window.resetResultsZoom();
@@ -21,8 +25,7 @@ function _restoreZoom() {
   }
 }
 
-// PDF/Excel modülleri dinamik yüklenir — ana bundle küçük kalsın
-export function attachReportHandlers(container, state) {
+export function attachReportHandlers(container, state, { onRationLoaded } = {}) {
   const result = state.rationResult;
 
   container.querySelector('#btn-pdf')?.addEventListener('click', async () => {
@@ -61,32 +64,24 @@ export function attachReportHandlers(container, state) {
       // denetim #3: prompt() yerine uygulama-içi modal (kurulu PWA/mobilde prompt engellenebiliyor)
       const name = await promptModal(t('history.prompt_name'), defaultName);
       if (!name) return;
+      const econSnapshot = {
+        milkPrice_tl: Number(state.economics?.milkPrice_tl) || 18,
+        herdSize: Number(state.economics?.herdSize) || 1,
+      };
       const ration = {
         name,
         animal: { ...state.animal },
+        economics: econSnapshot,
         input: {
           feeds: state.selectedFeeds ? [...state.selectedFeeds] : [],
           feedLimits: state.feedLimits ? { ...state.feedLimits } : {},
           groupLimits: state.groupLimits ? { ...state.groupLimits } : {},
-          objective: state.objective || 'cost'
+          objective: state.objective || 'cost',
+          economics: econSnapshot,
         },
-        // denetim #15: daha zengin snapshot → geçmiş "Detay"ında tam kompozisyon + teşhis
+        // Tam ve zengin snapshot: geçmiş detayında ve dışa aktarımda eksiksiz sonuç
         result: {
-          feasible: result.feasible,
-          statusName: result.statusName,
-          totalCost: result.totalCost,
-          dmi: result.dmi,
-          items: result.items,
-          composition: result.composition,
-          diagnostics: result.diagnostics,
-          milkFever: result.milkFever ? { score: result.milkFever.score, riskLevel: result.milkFever.riskLevel } : null,
-          requirements: { nel: result.requirements?.nel, mp: result.requirements?.mp },
-          // FAZ 25.1: Saha gözlem validasyonu için metan, rumen pH ve süt yağı verilerini kaydet
-          methane: result.methane || null,
-          rumenDynamics: result.rumenDynamics ? { meanPH: result.rumenDynamics.meanPH } : null,
-          fattyAcids: result.fattyAcids ? {
-            milk: result.fattyAcids.milk ? { estimatedMilkFatPct: result.fattyAcids.milk.estimatedMilkFatPct } : null,
-          } : null,
+          ...result,
         },
         savedAt: new Date().toISOString(),
       };
@@ -103,15 +98,33 @@ export function attachReportHandlers(container, state) {
     _lockZoom();
     const modal = container.querySelector('#history-modal');
     const content = container.querySelector('#history-content');
+    const badge = modal?.querySelector('#hist-total-badge');
     if (!modal || !content) return;
     modal.style.display = 'flex';
-    content.innerHTML = `<p class="text-muted">${t('history.loading')}</p>`;
+    content.innerHTML = `
+      <div class="empty-state" style="padding:4rem 1rem; width:100%; text-align:center;">
+        <i class="ti ti-loader-2 spin" style="font-size:2rem; color:var(--primary); margin-bottom:0.75rem;"></i>
+        <p class="text-muted">${t('history.loading') || 'Yükleniyor...'}</p>
+      </div>`;
     try {
-      const rations = await rationGetAll();
-      content.innerHTML = renderHistoryContent(rations, result);
-      bindHistoryHandlers(content, result);   // sil + detay aç/kapa (denetim #15)
+      const [rations, feeds] = await Promise.all([
+        rationGetAll(),
+        getAllFeeds().catch(() => []),
+      ]);
+      setDetailViewerFeeds(feeds);
+      const sorted = [...rations].sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
+      if (badge) {
+        if (sorted.length > 0) {
+          badge.textContent = t('history.count_badge', { n: sorted.length }) || `${sorted.length} Kayıt`;
+          badge.style.display = 'inline-flex';
+        } else {
+          badge.style.display = 'none';
+        }
+      }
+      initHistorySplitView(content, sorted, state, modal, { onRationLoaded, feeds });
     } catch (err) {
-      content.innerHTML = `<div class="warn-box">${t('history.load_err')}${err.message}</div>`;
+      console.error('[historyReports] Yükleme hatası:', err);
+      content.innerHTML = `<div class="warn-box" style="margin:1rem">${t('history.load_err')}${escHtml(err.message)}</div>`;
     }
   });
 
@@ -167,120 +180,365 @@ function promptModal(title, defaultValue = '') {
   });
 }
 
-/** Geçmiş tablosu olay bağlama: sil + Detay aç/kapa (yeniden kullanılabilir; reload sonrası tekrar bağlanır). */
-function bindHistoryHandlers(content, result) {
-  content.querySelectorAll('.btn-del-ration').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      if (!confirm(t('history.confirm_del'))) return;
-      await rationDelete(btn.dataset.id);   // FAZ 16.10: UUID string
-      showToast(t('history.deleted'), 'success');
-      const updated = await rationGetAll();
-      content.innerHTML = renderHistoryContent(updated, result);
-      bindHistoryHandlers(content, result);
-    });
-  });
-  // denetim #15: Detay satırını aç/kapat (tam kompozisyon + teşhis)
-  content.querySelectorAll('.btn-detail-ration').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const row = content.querySelector(`.hist-detail-row[data-idx="${btn.dataset.idx}"]`);
-      if (row) row.style.display = (row.style.display === 'none') ? '' : 'none';
-    });
-  });
-}
+/** Mobil ekran genişliği kontrolü (<900px) */
+const isMobileLayout = () => window.innerWidth < 900;
 
-function renderHistoryContent(rations, currentResult) {
-  if (!rations || rations.length === 0) {
-    return `<div class="empty-state"><p>${t('history.empty')}</p></div>`;
-  }
+/** Sol listedeki tekil rasyon kartı render fonksiyonu */
+function renderHistoryCard(r, isActive, cur) {
+  const d = r.savedAt ? new Date(r.savedAt).toLocaleString() : '—';
+  const c = r.result?.composition || {};
+  const cost = r.result?.totalCost ?? 0;
+  const dmi = r.result?.dmi?.achieved_kg ?? 0;
+  const nel = c.nel_mcal ?? 0;
+  const cp = c.cp_pct ?? 0;
+  const mp = c.mp_g ?? 0;
+  const mpText = mp > 0 ? `${Math.round(mp)} g MP` : (cp ? `%${cp.toFixed(1)} HP` : '—');
+  const animal = r.animal || {};
+  const stageLabels = {
+    early: t('profile.stage_early') || 'Erken',
+    mid: t('profile.stage_mid') || 'Orta',
+    late: t('profile.stage_late') || 'Geç',
+    far_off: t('profile.stage_far_off') || 'Kuru',
+    close_up: t('profile.stage_close_up') || 'Yakın Kuru',
+  };
+  const animalParts = [
+    stageLabels[animal.lactationStage] || animal.lactationStage || '',
+    animal.milkYield ? `${animal.milkYield}kg ${t('profile.milk') || 'Süt'}` : '',
+  ].filter(Boolean).join(' • ');
 
-  // Tarihe göre sırala (yeniden eskiye)
-  const sorted = [...rations].sort((a, b) => (b.savedAt || '').localeCompare(a.savedAt || ''));
-
-  // Mevcut rasyonla karşılaştırma için temel metrikler
-  const cur = currentResult ? {
-    cost: currentResult.totalCost,
-    dmi: currentResult.dmi.achieved_kg,
-    nel: currentResult.composition.nel_mcal,
-    cp:  currentResult.composition.cp_pct,
-    ndf: currentResult.composition.ndf_pct,
-  } : null;
+  const deltaCost = (val, curVal) => {
+    if (!cur || curVal == null) return '';
+    const diff = val - curVal;
+    if (Math.abs(diff) < 0.05 * curVal) return '';
+    return diff > 0
+      ? `<span style="color:var(--danger)" title="${t('history.more_than', { v: diff.toFixed(1) })}"><i class="ti ti-trending-up"></i></span>`
+      : `<span style="color:var(--primary)" title="${t('history.less_than', { v: Math.abs(diff).toFixed(1) })}"><i class="ti ti-trending-down"></i></span>`;
+  };
 
   return `
-    <div class="info-box box-info" style="margin-bottom:1rem">
-      ${t('history.count_info', { n: sorted.length })}
-    </div>
-    <div class="table-scroll-wrap">
-      <table class="diag-table" style="font-size:0.85rem">
-      <thead>
-        <tr>
-          <th>${t('history.col_date')}</th>
-          <th>${t('history.col_name')}</th>
-          <th class="num">${t('history.col_cost')}</th>
-          <th class="num">${t('history.col_dmi')}</th>
-          <th class="num">${t('history.col_nel')}</th>
-          <th class="num">MP (g)</th>
-          <th class="num">${t('history.col_cp')}</th>
-          <th class="num">${t('history.col_ndf')}</th>
-          <th>${t('history.col_action')}</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${sorted.map((r, i) => {
-          const d = r.savedAt ? new Date(r.savedAt).toLocaleString() : '—';
-          const c = r.result?.composition || {};
-          const cost = r.result?.totalCost ?? 0;
-          const dmi = r.result?.dmi?.achieved_kg ?? 0;
-          const delta = (val, curVal) => {
-            if (!cur || curVal == null) return '';
-            const diff = val - curVal;
-            if (Math.abs(diff) < 0.05 * curVal) return '<span class="text-muted">≈</span>';
-            return diff > 0
-              ? `<span style="color:var(--danger)" title="${t('history.more_than', { v: diff.toFixed(1) })}"><i class="ti ti-trending-up"></i></span>`
-              : `<span style="color:var(--primary)" title="${t('history.less_than', { v: Math.abs(diff).toFixed(1) })}"><i class="ti ti-trending-down"></i></span>`;
-          };
-          const items = r.result?.items || [];
-          const feedsLine = items.length
-            ? items.map(it => `${escHtml(feedDisplayName(it))} <span class="text-muted">(${(it.dmKg ?? 0).toFixed(1)} kg)</span>`).join(', ')
-            : '—';
-          return `<tr>
-            <td>${d}</td>
-            <td><b>${escHtml(r.name || '—')}</b></td>
-            <td class="num">${cost.toFixed(2)} ${delta(cost, cur?.cost)}</td>
-            <td class="num">${dmi.toFixed(1)} ${delta(dmi, cur?.dmi)}</td>
-            <td class="num">${(c.nel_mcal || 0).toFixed(1)} ${delta(c.nel_mcal, cur?.nel)}</td>
-            <td class="num">${(c.mp_g || 0).toFixed(0)} ${delta(c.mp_g, cur?.mp_g)}</td>
-            <td class="num">${(c.cp_pct || 0).toFixed(1)} ${delta(c.cp_pct, cur?.cp)}</td>
-            <td class="num">${(c.ndf_pct || 0).toFixed(1)} ${delta(c.ndf_pct, cur?.ndf)}</td>
-            <td style="white-space:nowrap">
-              <button class="btn btn-sm btn-secondary btn-detail-ration" data-idx="${i}" title="${t('history.detail')}"><i class="ti ti-eye"></i></button>
-              <button class="btn btn-sm btn-danger btn-del-ration" data-id="${r.id}" aria-label="Sil"><i class="ti ti-trash"></i></button>
-            </td>
-          </tr>
-          <tr class="hist-detail-row" data-idx="${i}" style="display:none">
-            <td colspan="9" style="background:var(--bg)">
-              <div class="text-small" style="margin:0.3rem 0 0.5rem"><b>${t('history.detail_feeds')}:</b> ${feedsLine}</div>
-              <div class="card" style="margin-bottom: 1rem">
-                <div class="section-title">${t('results.card_items')}</div>
-                ${r.result?.items ? renderRationItemsTable(r.result.items, { target_kg: r.result?.dmi?.target_kg || r.result?.requirements?.dmi_kg || 0, method: r.result?.dmi?.method || '' }) : `<p class="text-muted">${t('history.no_detail')}</p>`}
-              </div>
-              <div class="results-grid">
-                <div>
-                  <div class="section-title">${t('results.card_composition')}</div>
-                  ${r.result?.composition ? renderCompositionTable(r.result.composition) : `<p class="text-muted">${t('history.no_detail')}</p>`}
-                </div>
-                <div>
-                  <div class="section-title">${t('results.card_diagnostics')}</div>
-                  ${r.result?.diagnostics?.length ? renderDiagnostics(r.result.diagnostics) : `<p class="text-muted">${t('history.no_detail')}</p>`}
-                </div>
-              </div>
-            </td>
-          </tr>`;
-        }).join('')}
-      </tbody>
-    </table>
-    </div>
-    <div class="text-small text-muted mt-1">
-      ${t('history.footer')}
+    <div class="history-card ${isActive ? 'active' : ''}" data-id="${r.id}">
+      <div class="hist-card-header">
+        <div class="hist-card-title">${escHtml(r.name || 'Rasyon')}</div>
+        <div class="hist-card-actions">
+          <button class="btn btn-ghost btn-load-ration text-primary" data-id="${r.id}" title="${t('history.btn_load_title') || 'Bu rasyonu çalışma alanına yükle'}">
+            <i class="ti ti-rotate-clockwise"></i>
+          </button>
+          <button class="btn btn-ghost btn-pdf-ration" data-id="${r.id}" title="${t('history.btn_pdf')}">
+            <i class="ti ti-file-type-pdf"></i>
+          </button>
+          <button class="btn btn-ghost btn-excel-ration" data-id="${r.id}" title="${t('history.btn_excel')}">
+            <i class="ti ti-file-spreadsheet"></i>
+          </button>
+          <button class="btn btn-ghost btn-del-ration text-danger" data-id="${r.id}" title="${t('common.delete') || 'Sil'}">
+            <i class="ti ti-trash"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="hist-card-meta">
+        <span><i class="ti ti-calendar"></i> ${d}</span>
+        ${animalParts ? `<span><i class="ti ti-dna"></i> ${escHtml(animalParts)}</span>` : ''}
+      </div>
+
+      <div class="hist-card-pills">
+        <span class="hist-pill hist-pill-cost" title="${t('results.sum_cost') || 'Maliyet'}">
+          <i class="ti ti-coin"></i> ${cost.toFixed(2)} ₺ ${deltaCost(cost, cur?.cost)}
+        </span>
+        <span class="hist-pill hist-pill-dmi" title="${t('results.sum_dmi') || 'KMT'}">
+          <i class="ti ti-scale"></i> ${dmi.toFixed(1)} kg
+        </span>
+        <span class="hist-pill hist-pill-nel" title="${t('results.sum_nel') || 'NEL'}">
+          <i class="ti ti-bolt"></i> ${nel.toFixed(1)} Mcal
+        </span>
+        <span class="hist-pill hist-pill-cp" title="${t('results.sum_mp') || 'Metabolize Protein (MP)'}">
+          <i class="ti ti-meat"></i> ${mpText}
+        </span>
+      </div>
     </div>
   `;
+}
+
+/**
+ * Split-View (Masaüstü) & Akıllı Kart / Detay (Mobil) Görünüm Yöneticisi
+ */
+function initHistorySplitView(content, initialRations, state, modal, { onRationLoaded, feeds = [] } = {}) {
+  let rations = [...initialRations];
+  if (!rations.length) {
+    content.innerHTML = `
+      <div class="empty-state" style="padding: 4rem 1.5rem; text-align:center; width:100%;">
+        <div class="icon" style="font-size:2.5rem; color:var(--text-muted); margin-bottom:1rem;"><i class="ti ti-history-off"></i></div>
+        <div style="font-size:1.1rem; font-weight:600; margin-bottom:0.5rem;">${t('history.empty')}</div>
+        <p class="text-muted text-small">${t('history.footer')}</p>
+      </div>`;
+    return;
+  }
+
+  let activeId = rations[0].id;
+  let searchQuery = '';
+  const initialView = isMobileLayout() ? 'list' : 'split';
+  const currentResult = state?.rationResult;
+
+  const cur = currentResult ? {
+    cost: currentResult.totalCost,
+    dmi: currentResult.dmi?.achieved_kg,
+    nel: currentResult.composition?.nel_mcal,
+    cp:  currentResult.composition?.cp_pct,
+    ndf: currentResult.composition?.ndf_pct,
+  } : null;
+
+  async function loadHistoricalRation(targetRation) {
+    if (!targetRation || !targetRation.result) return;
+    const name = targetRation.name || 'Rasyon';
+    if (!confirm(t('history.confirm_load') || `"${name}" rasyonunu çalışma alanına yüklemek istiyor musunuz?`)) return;
+
+    // 1. Hayvan profili durumunu güncelle
+    if (targetRation.animal && state?.animal) {
+      Object.assign(state.animal, targetRation.animal);
+      state.lastOptimizedAnimal = { ...targetRation.animal };
+    }
+
+    // 2. Yemler ve kısıtları geri yükle
+    if (targetRation.input && state) {
+      if (Array.isArray(targetRation.input.feeds)) {
+        state.selectedFeeds = targetRation.input.feeds.map(f => ({ ...f }));
+      }
+      if (targetRation.input.feedLimits) {
+        state.feedLimits = { ...targetRation.input.feedLimits };
+      }
+      if (targetRation.input.groupLimits) {
+        state.groupLimits = { ...targetRation.input.groupLimits };
+      }
+      if (targetRation.input.objective) {
+        state.objective = targetRation.input.objective;
+      }
+      state.lastOptimizeInput = {
+        animal: { ...state.animal },
+        feeds: state.selectedFeeds ? [...state.selectedFeeds] : [],
+        feedLimits: state.feedLimits ? { ...state.feedLimits } : {},
+        groupLimits: state.groupLimits ? { ...state.groupLimits } : {},
+        objective: state.objective || 'cost',
+      };
+    }
+
+    // 3. Çözücü sonucunu aktif yap
+    if (state) {
+      state.rationResult = { ...targetRation.result };
+      state.lastOptimizedAt = targetRation.savedAt ? new Date(targetRation.savedAt) : new Date();
+    }
+
+    // 4. Sonuçlar sekmesi rozetini güncelle
+    const badge = document.getElementById('results-badge');
+    if (badge) badge.style.display = targetRation.result.feasible ? 'inline-flex' : 'none';
+
+    // 5. Modalı kapat ve zoom'u geri getir
+    _restoreZoom();
+    if (modal) modal.style.display = 'none';
+
+    // 6. Bilgilendirme tostu göster
+    showToast(t('history.loaded', { name }), 'success');
+
+    // 7. Sonuçlar panelini yeniden çiz
+    if (typeof onRationLoaded === 'function') {
+      onRationLoaded(targetRation);
+    }
+
+    // 8. Grafikleri yeniden boyutlandır
+    window.dispatchEvent(new Event('resize'));
+  }
+
+  content.innerHTML = `
+    <div class="history-split-layout" data-view="${initialView}" id="history-layout-root">
+      <!-- Sol Panel: Liste & Arama -->
+      <aside class="history-sidebar" id="history-sidebar">
+        <div class="history-search-bar">
+          <div class="history-search-input-wrap">
+            <i class="ti ti-search"></i>
+            <input type="search" id="hist-search-input" placeholder="${t('history.search_placeholder') || 'Rasyon adı veya tarih ara...'}" />
+            <button id="hist-search-clear" style="display:none;" title="Temizle">&times;</button>
+          </div>
+        </div>
+
+        <div class="history-list" id="history-items-list">
+          <!-- Kartlar renderList() ile doldurulur -->
+        </div>
+      </aside>
+
+      <!-- Sağ Panel: Tam Sonuç Detayı -->
+      <main class="history-main-detail" id="history-main-detail">
+        <div class="history-mobile-topbar" id="history-mobile-topbar">
+          <button class="btn btn-sm btn-secondary" id="btn-history-back-to-list">
+            <i class="ti ti-arrow-left"></i> ${t('history.back_to_list') || '← Listeye Dön'}
+          </button>
+          <div class="history-mobile-title" id="history-mobile-title"></div>
+        </div>
+
+        <div class="history-detail-inner" id="history-detail-inner">
+          <!-- Detay içeriği renderDetail() ile doldurulur -->
+        </div>
+      </main>
+    </div>
+  `;
+
+  const layout = content.querySelector('#history-layout-root');
+  const listEl = content.querySelector('#history-items-list');
+  const detailInner = content.querySelector('#history-detail-inner');
+  const searchInput = content.querySelector('#hist-search-input');
+  const searchClear = content.querySelector('#hist-search-clear');
+  const backBtn = content.querySelector('#btn-history-back-to-list');
+  const mobileTitle = content.querySelector('#history-mobile-title');
+  const badge = modal.querySelector('#hist-total-badge');
+
+  async function deleteRationById(id) {
+    const target = rations.find(item => item.id === id);
+    const targetName = target?.name || 'Rasyon';
+    if (!confirm(t('history.confirm_del', { name: targetName }) || `"${targetName}" rasyonunu silmek istediğinize emin misiniz?`)) return;
+    try {
+      await rationDelete(id);
+      showToast(t('history.deleted') || 'Rasyon silindi.', 'success');
+      rations = rations.filter(item => item.id !== id);
+      if (badge) {
+        badge.textContent = t('history.count_badge', { n: rations.length }) || `${rations.length} Kayıt`;
+        if (!rations.length) badge.style.display = 'none';
+      }
+      if (!rations.length) {
+        initHistorySplitView(content, [], state, modal, { onRationLoaded, feeds });
+        return;
+      }
+      if (activeId === id) {
+        activeId = rations[0].id;
+      }
+      renderList();
+      renderDetail();
+    } catch (err) {
+      showToast((t('history.save_err') || 'Hata: ') + err.message, 'error');
+    }
+  }
+
+  function getFilteredRations() {
+    if (!searchQuery) return rations;
+    return rations.filter(r => {
+      const name = (r.name || '').toLocaleLowerCase('tr-TR');
+      const date = (r.savedAt ? new Date(r.savedAt).toLocaleString() : '').toLocaleLowerCase('tr-TR');
+      const animal = (r.animal?.name || '').toLocaleLowerCase('tr-TR');
+      return name.includes(searchQuery) || date.includes(searchQuery) || animal.includes(searchQuery);
+    });
+  }
+
+  function renderList() {
+    const filtered = getFilteredRations();
+    if (!filtered.length) {
+      listEl.innerHTML = `
+        <div class="empty-state" style="padding:2.5rem 0.75rem; text-align:center;">
+          <p class="text-muted text-small">${t('history.no_search_results') || 'Aramanızla eşleşen kayıt bulunamadı.'}</p>
+        </div>`;
+      return;
+    }
+
+    listEl.innerHTML = filtered.map(r => renderHistoryCard(r, r.id === activeId, cur)).join('');
+
+    // Kart seçim ve aksiyon olayları
+    listEl.querySelectorAll('.history-card').forEach(card => {
+      const id = card.dataset.id;
+
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        selectRation(id);
+      });
+
+      card.querySelector('.btn-load-ration')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const r = rations.find(item => item.id === id);
+        if (r) loadHistoricalRation(r);
+      });
+
+      card.querySelector('.btn-pdf-ration')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const r = rations.find(item => item.id === id);
+        if (r) exportHistoryRationPDF(r);
+      });
+
+      card.querySelector('.btn-excel-ration')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const r = rations.find(item => item.id === id);
+        if (r) exportHistoryRationExcel(r);
+      });
+
+      card.querySelector('.btn-del-ration')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteRationById(id);
+      });
+    });
+  }
+
+  function selectRation(id) {
+    activeId = id;
+    listEl.querySelectorAll('.history-card').forEach(c => {
+      c.classList.toggle('active', c.dataset.id === id);
+    });
+    renderDetail();
+    if (isMobileLayout()) {
+      layout.setAttribute('data-view', 'detail');
+    }
+  }
+
+  function renderDetail() {
+    const selected = rations.find(r => r.id === activeId);
+    if (!selected) {
+      detailInner.innerHTML = `
+        <div class="empty-state" style="padding:3rem 1rem; text-align:center;">
+          <p class="text-muted">${t('history.select_prompt') || 'Detayını görmek için soldan bir rasyon seçin.'}</p>
+        </div>`;
+      if (mobileTitle) mobileTitle.textContent = '';
+      return;
+    }
+
+    if (mobileTitle) {
+      mobileTitle.textContent = selected.name || 'Rasyon Detayı';
+    }
+
+    try {
+      detailInner.innerHTML = renderRationDetailHTML(selected, { showActions: true, prefix: 'hist-view-', feeds });
+      attachRationDetailHandlers(detailInner, selected, {
+        prefix: 'hist-view-',
+        onLoadRation: loadHistoricalRation,
+        onDeleteRation: (r) => deleteRationById(r.id),
+      });
+    } catch (err) {
+      console.error('[historyReports] Detay render hatası:', err);
+      detailInner.innerHTML = `
+        <div class="info-box box-danger" style="margin:1.5rem;">
+          <b>${t('history.load_err') || 'Detay yüklenemedi:'}</b> ${escHtml(err.message)}
+        </div>`;
+    }
+    detailInner.closest('.history-main-detail')?.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  // Arama dinleyicisi
+  searchInput?.addEventListener('input', (e) => {
+    searchQuery = (e.target.value || '').trim().toLocaleLowerCase('tr-TR');
+    searchClear.style.display = searchQuery ? 'block' : 'none';
+    const filtered = getFilteredRations();
+    if (filtered.length && !filtered.some(r => r.id === activeId)) {
+      activeId = filtered[0].id;
+      renderDetail();
+    }
+    renderList();
+  });
+
+  searchClear?.addEventListener('click', () => {
+    searchInput.value = '';
+    searchQuery = '';
+    searchClear.style.display = 'none';
+    searchInput.focus();
+    renderList();
+  });
+
+  // Mobil Geri Butonu
+  backBtn?.addEventListener('click', () => {
+    layout.setAttribute('data-view', 'list');
+  });
+
+  // İlk çalıştırma
+  renderList();
+  renderDetail();
 }

@@ -26,8 +26,8 @@ const LEVEL_BOX = {
 };
 
 export function renderEnvironmentalImpactPanel(result, state) {
-  const m = result.methane;
-  if (!m) return `<div class="text-muted text-small">${t('env.no_data')}</div>`;
+  const m = result?.methane;
+  if (!m || !Number.isFinite(m.production_g)) return `<div class="text-muted text-small">${t('env.no_data')}</div>`;
 
   const interp = m.interpretation || { level: 'na', label: '—', message: '', recommendations: [] };
   const color = LEVEL_COLOR[interp.level] || 'var(--text-muted)';
@@ -38,23 +38,30 @@ export function renderEnvironmentalImpactPanel(result, state) {
   const interpMsg = t(mk) === mk ? interp.message : t(mk);
 
   const herdSize = Math.max(1, Number(state?.economics?.herdSize) || 1);
-  const intensityTxt = m.intensity_g_per_kg_milk === null || m.intensity_g_per_kg_milk === undefined
-    ? '—'
-    : m.intensity_g_per_kg_milk.toFixed(1);
+  const intensityTxt = Number.isFinite(m.intensity_g_per_kg_milk)
+    ? m.intensity_g_per_kg_milk.toFixed(1)
+    : '—';
+
+  const prodG = Number.isFinite(m.production_g) ? m.production_g : 0;
+  const yieldG = Number.isFinite(m.yield_g_per_kg_dmi) ? m.yield_g_per_kg_dmi : 0;
+  const co2Day = Number.isFinite(m.co2eq_kg_day) ? m.co2eq_kg_day : 0;
+  const moraesG = Number.isFinite(m.moraes_g) ? m.moraes_g : prodG;
+  const niuG = Number.isFinite(m.niu_g) ? m.niu_g : prodG;
+  const energyLoss = Number.isFinite(m.energyLossMcal) ? m.energyLossMcal : 0;
 
   // Sürü ölçek toplam (× hayvan sayısı)
-  const herdCh4KgDay   = (m.production_g * herdSize) / 1000;          // kg CH₄/gün
-  const herdCo2TonYear = (m.co2eq_kg_day * herdSize * 365) / 1000;    // ton CO₂eq/yıl
-  const cowCo2TonYear  = (m.co2eq_kg_day * 365) / 1000;              // ton CO₂eq/yıl (inek başı)
+  const herdCh4KgDay   = (prodG * herdSize) / 1000;          // kg CH₄/gün
+  const herdCo2TonYear = (co2Day * herdSize * 365) / 1000;    // ton CO₂eq/yıl
+  const cowCo2TonYear  = (co2Day * 365) / 1000;              // ton CO₂eq/yıl (inek başı)
 
   return `
     <div class="res-grid-4">
       <div class="summary-card">
-        <div class="val" style="color:${color}">${m.production_g.toFixed(0)}</div>
+        <div class="val" style="color:${color}">${prodG.toFixed(0)}</div>
         <div class="lbl">${t('env.ch4_day')}</div>
       </div>
       <div class="summary-card">
-        <div class="val">${m.yield_g_per_kg_dmi.toFixed(1)}</div>
+        <div class="val">${yieldG.toFixed(1)}</div>
         <div class="lbl">${t('env.ch4_yield')}</div>
       </div>
       <div class="summary-card">
@@ -62,7 +69,7 @@ export function renderEnvironmentalImpactPanel(result, state) {
         <div class="lbl">${t('env.intensity')}</div>
       </div>
       <div class="summary-card">
-        <div class="val">${m.co2eq_kg_day.toFixed(1)}</div>
+        <div class="val">${co2Day.toFixed(1)}</div>
         <div class="lbl">${t('env.co2eq_day')}</div>
       </div>
     </div>
@@ -77,17 +84,17 @@ export function renderEnvironmentalImpactPanel(result, state) {
       <tbody>
         <tr>
           <td>${t('env.moraes')}</td>
-          <td class="num"><b>${m.moraes_g.toFixed(0)} ${t('env.unit_g_day')}</b></td>
+          <td class="num"><b>${moraesG.toFixed(0)} ${t('env.unit_g_day')}</b></td>
           <td class="text-muted">${t('env.moraes_note')}</td>
         </tr>
         <tr>
           <td>${t('env.niu')}</td>
-          <td class="num">${m.niu_g.toFixed(0)} ${t('env.unit_g_day')}</td>
+          <td class="num">${niuG.toFixed(0)} ${t('env.unit_g_day')}</td>
           <td class="text-muted">${t('env.niu_note')}</td>
         </tr>
         <tr>
           <td>${t('env.energy_loss')}</td>
-          <td class="num">${m.energyLossMcal.toFixed(2)} ${t('env.unit_mcal_day')}</td>
+          <td class="num">${energyLoss.toFixed(2)} ${t('env.unit_mcal_day')}</td>
           <td class="text-muted">${t('env.energy_loss_note')}</td>
         </tr>
         <tr>

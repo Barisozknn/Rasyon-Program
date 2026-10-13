@@ -8,13 +8,26 @@ import { assessRumenHealth, getDynamicRumenTargets } from '../../../core/rumenHe
 import { escHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
 
-export function renderRumenDynamicsPanel(sim) {
-  const risk = interpretRumenRisk(sim.riskLevel);
-  const riskLabel = t(`rumen.risk_${sim.riskLevel}`);   // core etiket yerine koddan çeviri
+export function renderRumenDynamicsPanel(sim, { canvasId = 'chart-rumen-ph' } = {}) {
+  if (!sim || typeof sim !== 'object' || !Number.isFinite(sim.minPH)) {
+    return `<div class="text-muted text-small">${t('rumen.no_sim_data') || 'Rumen simülasyon verisi bulunmuyor.'}</div>`;
+  }
 
-  const cardBg = sim.riskLevel === 'safe' ? 'var(--primary-light)'
-              : sim.riskLevel === 'marginal' ? 'var(--below-bg)'
+  const riskLevel = sim.riskLevel || 'safe';
+  const risk = interpretRumenRisk(riskLevel);
+  const riskLabel = t(`rumen.risk_${riskLevel}`) || riskLevel;
+
+  const cardBg = riskLevel === 'safe' ? 'var(--primary-light)'
+              : riskLevel === 'marginal' ? 'var(--below-bg)'
               : 'var(--above-bg)';
+
+  const minPH = Number.isFinite(sim.minPH) ? sim.minPH.toFixed(2) : '—';
+  const meanPH = Number.isFinite(sim.meanPH) ? sim.meanPH.toFixed(2) : '—';
+  const basePH = Number.isFinite(sim.basePH) ? sim.basePH.toFixed(2) : '—';
+  const amplitude = Number.isFinite(sim.amplitude) ? sim.amplitude.toFixed(2) : '—';
+  const saraHours = Number.isFinite(sim.saraHours) ? sim.saraHours : 0;
+  const acidosisHours = Number.isFinite(sim.acidosisHours) ? sim.acidosisHours : 0;
+  const riskFlags = Array.isArray(sim.riskFlags) ? sim.riskFlags : [];
 
   return `
     <div class="res-grid-4">
@@ -23,30 +36,30 @@ export function renderRumenDynamicsPanel(sim) {
         <div class="lbl">${t('rumen.risk_level')}</div>
       </div>
       <div class="summary-card">
-        <div class="val" style="color:${sim.minPH < 5.8 ? 'var(--danger)' : 'var(--primary)'}">${sim.minPH.toFixed(2)}</div>
+        <div class="val" style="color:${sim.minPH < 5.8 ? 'var(--danger)' : 'var(--primary)'}">${minPH}</div>
         <div class="lbl">${t('rumen.min_ph_24h')}</div>
       </div>
       <div class="summary-card">
-        <div class="val">${sim.meanPH.toFixed(2)}</div>
+        <div class="val">${meanPH}</div>
         <div class="lbl">${t('rumen.mean_ph')}</div>
       </div>
-      <div class="summary-card" style="background:${sim.saraHours >= 3 ? 'var(--above-bg)' : 'var(--primary-light)'}">
-        <div class="val" style="color:${sim.saraHours >= 3 ? 'var(--danger)' : 'var(--primary)'}">${sim.saraHours}</div>
+      <div class="summary-card" style="background:${saraHours >= 3 ? 'var(--above-bg)' : 'var(--primary-light)'}">
+        <div class="val" style="color:${saraHours >= 3 ? 'var(--danger)' : 'var(--primary)'}">${saraHours}</div>
         <div class="lbl">${t('rumen.sara_hours')}</div>
       </div>
     </div>
 
     <div class="chart-wrap" style="height:280px">
       <div class="chart-inner">
-        <canvas id="chart-rumen-ph"></canvas>
+        <canvas id="${canvasId}"></canvas>
       </div>
     </div>
 
-    ${sim.riskFlags.length > 0 ? `
+    ${riskFlags.length > 0 ? `
       <div class="info-box box-danger" style="margin-top:0.75rem">
-        <b>${t('rumen.warnings')} (${sim.riskFlags.length}):</b>
+        <b>${t('rumen.warnings')} (${riskFlags.length}):</b>
         <ul style="margin:0.3rem 0 0 0; padding-left:1.2rem">
-          ${sim.riskFlags.map(f => `<li>${escHtml(f.message)}</li>`).join('')}
+          ${riskFlags.map(f => `<li>${escHtml(f.message || '')}</li>`).join('')}
         </ul>
       </div>
     ` : `
@@ -61,17 +74,17 @@ export function renderRumenDynamicsPanel(sim) {
           <tr><th>${t('rumen.col_param')}</th><th class="num">${t('rumen.col_value')}</th><th>${t('rumen.col_meaning')}</th></tr>
         </thead>
         <tbody>
-          <tr><td>${t('rumen.base_ph')}</td><td class="num">${sim.basePH.toFixed(2)}</td><td class="text-muted">${t('rumen.base_ph_note')}</td></tr>
-          <tr><td>${t('rumen.min_ph_pp')}</td><td class="num">${sim.minPH.toFixed(2)}</td><td class="text-muted">${t('rumen.min_ph_pp_note')}</td></tr>
-          <tr><td>${t('rumen.amplitude')}</td><td class="num">${sim.amplitude.toFixed(2)}</td><td class="text-muted">${t('rumen.amplitude_note')}</td></tr>
-          <tr class="status-row-${sim.saraHours >= 3 ? 'above' : 'ok'}">
+          <tr><td>${t('rumen.base_ph')}</td><td class="num">${basePH}</td><td class="text-muted">${t('rumen.base_ph_note')}</td></tr>
+          <tr><td>${t('rumen.min_ph_pp')}</td><td class="num">${minPH}</td><td class="text-muted">${t('rumen.min_ph_pp_note')}</td></tr>
+          <tr><td>${t('rumen.amplitude')}</td><td class="num">${amplitude}</td><td class="text-muted">${t('rumen.amplitude_note')}</td></tr>
+          <tr class="status-row-${saraHours >= 3 ? 'above' : 'ok'}">
             <td><b>${t('rumen.sara_duration')}</b></td>
-            <td class="num"><b>${sim.saraHours} ${t('rumen.hours_day')}</b></td>
+            <td class="num"><b>${saraHours} ${t('rumen.hours_day')}</b></td>
             <td>${t('rumen.sara_duration_note')}</td>
           </tr>
-          ${sim.acidosisHours > 0 ? `<tr class="status-row-above">
+          ${acidosisHours > 0 ? `<tr class="status-row-above">
             <td><b>${t('rumen.acute_acidosis')}</b></td>
-            <td class="num"><b>${sim.acidosisHours} ${t('rumen.hours_day')}</b></td>
+            <td class="num"><b>${acidosisHours} ${t('rumen.hours_day')}</b></td>
             <td><b>${t('rumen.acute_note')}</b></td>
           </tr>` : ''}
         </tbody>
@@ -85,20 +98,22 @@ export function renderRumenDynamicsPanel(sim) {
 }
 
 export function renderRumenHealthPanel(composition, animal) {
+  const comp = composition || {};
+  const anim = animal || {};
   const assessment = assessRumenHealth({
-    ndfPct:      composition.ndf_pct,
-    peNDFPct:    composition.peNDF_pct,
-    nfcPct:      composition.nfc_pct,
-    forageRatio: composition.forage_pct,
-    milkFatPct:     animal.milkFat,
-    milkProteinPct: animal.milkProtein,
-    breed:          animal.breed,   // PROBLEMLER #1: ırka göre F:P bandı
-    lactationStage: animal.lactationStage,
-    milkYield:      animal.milkYield,
+    ndfPct:      comp.ndf_pct,
+    peNDFPct:    comp.peNDF_pct,
+    nfcPct:      comp.nfc_pct,
+    forageRatio: comp.forage_pct,
+    milkFatPct:     anim.milkFat,
+    milkProteinPct: anim.milkProtein,
+    breed:          anim.breed,   // PROBLEMLER #1: ırka göre F:P bandı
+    lactationStage: anim.lactationStage,
+    milkYield:      anim.milkYield,
   });
 
-  const overrides = animal.calibrationOverrides || {};
-  const targets = getDynamicRumenTargets(animal.lactationStage, animal.milkYield, overrides);
+  const overrides = anim.calibrationOverrides || {};
+  const targets = getDynamicRumenTargets(anim.lactationStage, anim.milkYield, overrides);
 
   const gradeColor = {
     A: 'var(--primary)',

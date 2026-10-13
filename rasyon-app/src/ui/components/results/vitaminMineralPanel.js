@@ -7,9 +7,10 @@
 import { t } from '../../i18n.js';
 
 export function renderVitaminTraceMineralPanel(composition, requirements, dmi) {
+  const comp = composition || {};
   const vit = requirements?.vitamins;
   const tm  = requirements?.traceMinerals;
-  if (!vit || !tm) return `<p class="text-muted">${t('vm.no_data')}</p>`;
+  if (!vit || !tm || !tm.fe || !vit.vitA) return `<p class="text-muted">${t('vm.no_data')}</p>`;
 
   const IU = t('vm.unit_iu'), MG = t('vm.unit_mg'), G = t('vm.unit_g');
 
@@ -32,30 +33,30 @@ export function renderVitaminTraceMineralPanel(composition, requirements, dmi) {
   };
 
   // FAZ 10C: β-karoten → Vit A dönüşümü (1 mg β-karoten ≈ 200 IU Vit A sığır için)
-  const bcarotene_mg = composition.bcarotene_mg ?? 0;
+  const bcarotene_mg = comp.bcarotene_mg ?? 0;
   const vitAFromBcarotene = bcarotene_mg * 200;
-  const vitA_effective = (composition.vitA_IU ?? 0) + vitAFromBcarotene;
+  const vitA_effective = (comp.vitA_IU ?? 0) + vitAFromBcarotene;
 
   // Vitamin satırları (FAZ 10C: NASEM 2021 katsayıları + β-karoten dönüşümü)
   const vitRows = [
     { name: 'Vitamin A', supplied: vitA_effective, req: vit.vitA?.recommendedIU, max: vit.vitA?.maxIU,
       unit: IU, func: `${t('vm.func_vitA')}${bcarotene_mg > 0 ? ` ${t('vm.func_vitA_bc', { x: Math.round(vitAFromBcarotene) })}` : ''}` },
-    { name: 'Vitamin D', supplied: composition.vitD_IU, req: vit.vitD?.recommendedIU,
+    { name: 'Vitamin D', supplied: comp.vitD_IU, req: vit.vitD?.recommendedIU,
       unit: IU, func: t('vm.func_vitD') },
-    { name: 'Vitamin E', supplied: composition.vitE_IU, req: vit.vitE?.recommendedIU,
+    { name: 'Vitamin E', supplied: comp.vitE_IU, req: vit.vitE?.recommendedIU,
       unit: IU, func: t('vm.func_vitE') },
   ];
 
   // FAZ 10C/F: Fonksiyonel besinler — NASEM 2021 dinamik hedefler
   const functionalRows = [
-    { name: t('vm.fn_bcarotene'),  supplied: composition.bcarotene_mg ?? 0,
+    { name: t('vm.fn_bcarotene'),  supplied: comp.bcarotene_mg ?? 0,
       req: vit.bcarotene?.recommendedMg ?? 300,  unit: MG, func: t('vm.func_bcarotene') },
-    { name: t('vm.fn_niacin'), supplied: composition.niacin_mg ?? 0,
+    { name: t('vm.fn_niacin'), supplied: comp.niacin_mg ?? 0,
       req: (vit.niacin?.recommendedG ?? 6) * 1000, unit: MG,
       func: t('vm.func_niacin', { g: vit.niacin?.recommendedG ?? 6 }) },
-    { name: t('vm.fn_biotin'), supplied: composition.biotin_mg ?? 0,
+    { name: t('vm.fn_biotin'), supplied: comp.biotin_mg ?? 0,
       req: (vit.biotin?.recommendedMg ?? 20), unit: MG, func: t('vm.func_biotin') },
-    { name: t('vm.fn_choline'), supplied: composition.choline_g ?? 0,
+    { name: t('vm.fn_choline'), supplied: comp.choline_g ?? 0,
       req: (vit.choline?.recommendedIonG ?? 0),  unit: G,
       func: vit.choline?.recommendedProductG_25pct
         ? t('vm.func_choline', { g: vit.choline.recommendedProductG_25pct })
@@ -64,13 +65,13 @@ export function renderVitaminTraceMineralPanel(composition, requirements, dmi) {
 
   // İz mineral satırları
   const tmRows = [
-    { name: t('vm.tm_fe'), supplied: composition.fe_mg, min: tm.fe.minMgDay, max: tm.fe.maxMgDay, unit: MG, func: t('vm.func_fe') },
-    { name: t('vm.tm_zn'), supplied: composition.zn_mg, min: tm.zn.minMgDay, max: tm.zn.maxMgDay, unit: MG, func: t('vm.func_zn') },
-    { name: t('vm.tm_cu'), supplied: composition.cu_mg, min: tm.cu.minMgDay, max: tm.cu.maxMgDay, unit: MG, func: t('vm.func_cu') },
-    { name: t('vm.tm_mn'), supplied: composition.mn_mg, min: tm.mn.minMgDay, max: tm.mn.maxMgDay, unit: MG, func: t('vm.func_mn') },
-    { name: t('vm.tm_se'), supplied: composition.se_mg, min: tm.se.minMgDay, max: tm.se.maxMgDay, unit: MG, func: t('vm.func_se') },
-    { name: t('vm.tm_co'), supplied: composition.co_mg, min: tm.co.minMgDay, max: tm.co.maxMgDay, unit: MG, func: t('vm.func_co') },
-    { name: t('vm.tm_i'),  supplied: composition.i_mg,  min: tm.i.minMgDay,  max: tm.i.maxMgDay,  unit: MG, func: t('vm.func_i') },
+    { name: t('vm.tm_fe'), supplied: comp.fe_mg, min: tm.fe?.minMgDay, max: tm.fe?.maxMgDay, unit: MG, func: t('vm.func_fe') },
+    { name: t('vm.tm_zn'), supplied: comp.zn_mg, min: tm.zn?.minMgDay, max: tm.zn?.maxMgDay, unit: MG, func: t('vm.func_zn') },
+    { name: t('vm.tm_cu'), supplied: comp.cu_mg, min: tm.cu?.minMgDay, max: tm.cu?.maxMgDay, unit: MG, func: t('vm.func_cu') },
+    { name: t('vm.tm_mn'), supplied: comp.mn_mg, min: tm.mn?.minMgDay, max: tm.mn?.maxMgDay, unit: MG, func: t('vm.func_mn') },
+    { name: t('vm.tm_se'), supplied: comp.se_mg, min: tm.se?.minMgDay, max: tm.se?.maxMgDay, unit: MG, func: t('vm.func_se') },
+    { name: t('vm.tm_co'), supplied: comp.co_mg, min: tm.co?.minMgDay, max: tm.co?.maxMgDay, unit: MG, func: t('vm.func_co') },
+    { name: t('vm.tm_i'),  supplied: comp.i_mg,  min: tm.i?.minMgDay,  max: tm.i?.maxMgDay,  unit: MG, func: t('vm.func_i') },
   ];
 
   // Hızlı özet — toplam eksik sayısı

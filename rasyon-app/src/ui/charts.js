@@ -53,12 +53,32 @@ export function renderNutrientCharts(result) {
   if (result.rumenDynamics) renderRumenPHChart(result.rumenDynamics);
 }
 
+/** Geçmiş rasyon detayı için grafik oluşturucu (özel canvas'lara çizer) */
+export function renderHistoryCharts(container, result, prefix = 'hist-') {
+  if (!container || !result) return;
+  try {
+    const cNutrients = container.querySelector(`#${prefix}chart-nutrients`);
+    const cMinerals = container.querySelector(`#${prefix}chart-minerals`);
+    const cPie = container.querySelector(`#${prefix}chart-pie`);
+    const cRumen = container.querySelector(`#${prefix}chart-rumen-ph`) || container.querySelector('#chart-rumen-ph');
+    if (cNutrients) renderNutrientBar(result, cNutrients);
+    if (cMinerals) renderMineralBar(result, cMinerals);
+    if (cPie) renderPieChart(result, cPie);
+    if (cRumen && result.rumenDynamics) renderRumenPHChart(result.rumenDynamics, cRumen);
+  } catch (err) {
+    console.warn('[charts] renderHistoryCharts hatası:', err);
+  }
+}
+
 // ─── Rumen pH 24h Profile ─────────────────────────────────────────────────────
 
-export function renderRumenPHChart(rumenSim) {
-  const canvas = document.getElementById('chart-rumen-ph');
+export function renderRumenPHChart(rumenSim, targetCanvas = null) {
+  const canvas = targetCanvas || document.getElementById('chart-rumen-ph');
   if (!canvas) return;
-  destroyChart('rumen-ph');
+  Chart.getChart(canvas)?.destroy();
+  if (!targetCanvas) destroyChart('rumen-ph');
+
+  if (!rumenSim || !Array.isArray(rumenSim.hours) || !Array.isArray(rumenSim.ph)) return;
 
   const labels = rumenSim.hours.map(h => `${String(h).padStart(2, '0')}:00`);
 
@@ -67,9 +87,8 @@ export function renderRumenPHChart(rumenSim) {
   const saraLine = rumenSim.hours.map(() => 5.8);  // SARA eşiği
   const safeLine = rumenSim.hours.map(() => 6.2);  // güvenli eşik
 
-
-
-  chartInstances['rumen-ph'] = new Chart(canvas, {
+  const chartKey = targetCanvas ? (targetCanvas.id || 'rumen-ph-hist') : 'rumen-ph';
+  chartInstances[chartKey] = new Chart(canvas, {
     type: 'line',
     data: {
       labels,
@@ -145,25 +164,28 @@ export function renderRumenPHChart(rumenSim) {
 
 // ─── Besin Dengesi (NEL / HP / NDF / NFC / peNDF) ────────────────────────────
 
-function renderNutrientBar(result) {
-  const canvas = document.getElementById('chart-nutrients');
+function renderNutrientBar(result, targetCanvas = null) {
+  const canvas = targetCanvas || document.getElementById('chart-nutrients');
   if (!canvas) return;
-  destroyChart('nutrients');
+  Chart.getChart(canvas)?.destroy();
+  if (!targetCanvas) destroyChart('nutrients');
 
-  const { composition, requirements } = result;
-  const req = requirements.compositionTargets;
+  if (!result || !result.composition) return;
+
+  const { composition, requirements = {} } = result;
+  const req = requirements?.compositionTargets || {};
 
   const labels = ['NEL (Mcal)', 'HP (%KM)', 'NDF (%KM)', 'NFC (%KM)', 'peNDF (%KM)', 'Kaba yem (%)'];
   const achieved = [
-    composition.nel_mcal,
-    composition.cp_pct,
-    composition.ndf_pct,
-    composition.nfc_pct,
-    composition.peNDF_pct,
-    composition.forage_pct,
+    composition.nel_mcal ?? 0,
+    composition.cp_pct ?? 0,
+    composition.ndf_pct ?? 0,
+    composition.nfc_pct ?? 0,
+    composition.peNDF_pct ?? 0,
+    composition.forage_pct ?? 0,
   ];
   const minimum = [
-    requirements.nel.total,
+    requirements?.nel?.total ?? null,
     req.cp_pct?.min ?? null,
     req.ndf_pct?.min ?? null,
     null,
@@ -187,7 +209,8 @@ function renderNutrientBar(result) {
     return 'rgba(29,78,216,0.75)';
   });
 
-  chartInstances['nutrients'] = new Chart(canvas, {
+  const chartKey = targetCanvas ? (targetCanvas.id || `hist-nutrients-${Math.random()}`) : 'nutrients';
+  chartInstances[chartKey] = new Chart(canvas, {
     type: 'bar',
     data: {
       labels,
@@ -227,31 +250,35 @@ function renderNutrientBar(result) {
 
 // ─── Mineral Dengesi ──────────────────────────────────────────────────────────
 
-function renderMineralBar(result) {
-  const canvas = document.getElementById('chart-minerals');
+function renderMineralBar(result, targetCanvas = null) {
+  const canvas = targetCanvas || document.getElementById('chart-minerals');
   if (!canvas) return;
-  destroyChart('minerals');
+  Chart.getChart(canvas)?.destroy();
+  if (!targetCanvas) destroyChart('minerals');
 
-  const { composition, requirements } = result;
-  const mins = requirements.minerals;
+  if (!result || !result.composition) return;
+
+  const { composition, requirements = {} } = result;
+  const mins = requirements?.minerals || {};
 
   const labels = ['Ca', 'P', 'Mg', 'K', 'Na'];
   const achieved = [
-    composition.ca_g,
-    composition.p_g,
-    composition.mg_g,
-    composition.k_g,
-    composition.na_g,
+    composition.ca_g ?? 0,
+    composition.p_g ?? 0,
+    composition.mg_g ?? 0,
+    composition.k_g ?? 0,
+    composition.na_g ?? 0,
   ];
   const required = [
-    mins.ca.dietary,
-    mins.p.total,
-    mins.mg.total,
-    mins.k.total,
-    mins.na.total,
+    mins.ca?.dietary ?? mins.ca?.total ?? null,
+    mins.p?.total ?? null,
+    mins.mg?.total ?? null,
+    mins.k?.total ?? null,
+    mins.na?.total ?? null,
   ];
 
-  chartInstances['minerals'] = new Chart(canvas, {
+  const chartKey = targetCanvas ? (targetCanvas.id || `hist-minerals-${Math.random()}`) : 'minerals';
+  chartInstances[chartKey] = new Chart(canvas, {
     type: 'bar',
     data: {
       labels,
@@ -288,10 +315,11 @@ function renderMineralBar(result) {
 
 // ─── Rasyon Pasta Grafiği ─────────────────────────────────────────────────────
 
-function renderPieChart(result) {
-  const canvas = document.getElementById('chart-pie');
+function renderPieChart(result, targetCanvas = null) {
+  const canvas = targetCanvas || document.getElementById('chart-pie');
   if (!canvas) return;
-  destroyChart('pie');
+  Chart.getChart(canvas)?.destroy();
+  if (!targetCanvas) destroyChart('pie');
 
   const { items } = result;
   if (!items || items.length === 0) return;
@@ -302,7 +330,8 @@ function renderPieChart(result) {
     '#607d8b', '#ff5722', '#009688', '#673ab7', '#cddc39',
   ];
 
-  chartInstances['pie'] = new Chart(canvas, {
+  const chartKey = targetCanvas ? (targetCanvas.id || `hist-pie-${Math.random()}`) : 'pie';
+  chartInstances[chartKey] = new Chart(canvas, {
     type: 'doughnut',
     data: {
       labels: items.map(i => i.name),

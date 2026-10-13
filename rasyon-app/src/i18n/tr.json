@@ -171,6 +171,15 @@
     "far_off": "Kuru Far-off",
     "close_up": "Yakın Kuru"
   },
+  "profile": {
+    "stage_early": "Erken Laktasyon",
+    "stage_mid": "Orta Laktasyon",
+    "stage_late": "Geç Laktasyon",
+    "stage_far_off": "Kuru (Far-off)",
+    "stage_close_up": "Yakın Kuru (Close-up)",
+    "milk": "Süt",
+    "bw": "CA"
+  },
   "animal": {
     "profile_mgmt": "💾 Profil & Sürü Yönetimi",
     "sec_basic": "Temel & Süt Parametreleri",
@@ -416,6 +425,7 @@
     "sum_cp": "HP (%KM, bilgi)",
     "sum_ndf": "NDF (%KM)",
     "sum_cost": "Maliyet (₺/gün)",
+    "sum_milk_fat": "Süt Yağı (%)",
     "mp_title": "MP — Metabolize Edilebilir Protein (LP belirleyici hedef, NDS/AMTS standart)",
     "cp_title": "HP — Ham Protein (bilgi amaçlı; LP kısıtı değil, MP belirleyici)",
     "history_modal": "📚 Geçmiş Rasyonlar & Karşılaştırma",
@@ -638,6 +648,7 @@
     "st_optimal": "Optimal"
   },
   "rumen": {
+    "no_sim_data": "Rumen simülasyon verisi bulunmuyor.",
     "risk_level": "Risk Seviyesi",
     "min_ph_24h": "Min pH (24 saat)",
     "mean_ph": "Ortalama pH",
@@ -696,6 +707,7 @@
     "score": "Rumen Sağlık Skoru"
   },
   "fa": {
+    "no_data": "Yağ asidi detay verisi bulunmuyor.",
     "n6_optimal": "✓ İdeal (≤4:1)",
     "n6_acceptable": "~ Kabul edilebilir",
     "n6_high_n6": "⚠ n-6 baskın",
@@ -1106,6 +1118,8 @@
     "excel_prep": "Excel hazırlanıyor...",
     "excel_done": "Excel rapor indirildi.",
     "excel_err": "Excel oluşturma hatası: ",
+    "btn_pdf": "PDF İndir",
+    "btn_excel": "Excel İndir",
     "prompt_name": "Rasyon adı:",
     "modal_save": "Kaydet",
     "modal_cancel": "İptal",
@@ -1130,7 +1144,16 @@
     "col_name": "Ad",
     "detail": "Detay",
     "footer": "Geçmiş rasyonlar",
-    "loading": "Yükleniyor..."
+    "loading": "Yükleniyor...",
+    "search_placeholder": "Rasyon adı veya tarih ara...",
+    "back_to_list": "← Listeye Dön",
+    "select_prompt": "Detayını görüntülemek için sol listeden bir rasyon seçin.",
+    "no_search_results": "Aramanızla eşleşen kayıt bulunamadı.",
+    "count_badge": "{n} Kayıt",
+    "btn_load": "Bu Rasyonu Yükle",
+    "btn_load_title": "Bu rasyonu çalışma alanına yükle ve aktif yap",
+    "loaded": "\"{name}\" rasyonu aktif olarak yüklendi.",
+    "confirm_load": "Bu rasyonu çalışma alanına yüklemek istiyor musunuz?"
   },
   "onboard": {
     "tip": "İpucu:",

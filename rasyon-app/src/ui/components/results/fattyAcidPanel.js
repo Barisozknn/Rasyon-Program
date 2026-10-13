@@ -6,7 +6,10 @@
 import { escHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
 
-export function renderFAPanel(fa, animal) {
+export function renderFAPanel(fa, animal = {}) {
+  if (!fa || !fa.assessment || !fa.diet || !fa.milk) {
+    return `<div class="text-muted text-small">${t('fa.no_data') || 'Yağ asidi detay verisi bulunmuyor.'}</div>`;
+  }
   const { diet, milk, assessment } = fa;
 
   const gradeColor = {

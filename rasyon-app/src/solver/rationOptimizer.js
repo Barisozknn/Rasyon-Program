@@ -651,8 +651,8 @@ function composeResult({ feeds, solution, dmi, dmi_kg, nel, mp, minerals, traceM
 
 // ─── Amino Asit Hesabı (rasyon düzeyinde Lys/Met) ────────────────────────────
 
-function computeAminoAcids(items, feeds, mp, composition, animal, system = 'NASEM2021', intakeMultiple = 1, cncpsCoef = null) {
-  if (!items || items.length === 0 || !composition.rup_g) {
+export function computeAminoAcids(items, feeds, mp, composition = {}, animal = {}, system = 'NASEM2021', intakeMultiple = 1, cncpsCoef = null) {
+  if (!items || items.length === 0 || !feeds || feeds.length === 0) {
     return null;
   }
 

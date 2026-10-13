@@ -15,8 +15,8 @@ const LEVEL_BOX = { low: 'box-ok', moderate: 'box-warn', high: 'box-danger' };
 const LEVEL_COLOR = { low: 'var(--primary)', moderate: 'var(--warning)', high: 'var(--danger)' };
 
 export function renderStarchDigestionPanel(result) {
-  const sd = result.starchDigestion;
-  if (!sd || sd.starch_g <= 0) {
+  const sd = result?.starchDigestion;
+  if (!sd || !Number.isFinite(sd.starch_g) || sd.starch_g <= 0 || !Number.isFinite(sd.rumenStarch_pct)) {
     return `<div class="text-muted text-small">${t('starch.no_data')}</div>`;
   }
 
@@ -30,9 +30,14 @@ export function renderStarchDigestionPanel(result) {
   const GD = t('starch.unit_g_day');
 
   const total = sd.starch_g || 1;
-  const rumenPct = (sd.rumenStarch_g / total) * 100;
-  const intPct = (sd.intestinalStarch_g / total) * 100;
-  const fecalPct = (sd.fecalStarch_g / total) * 100;
+  const rumenStarchG = Number.isFinite(sd.rumenStarch_g) ? sd.rumenStarch_g : 0;
+  const intStarchG = Number.isFinite(sd.intestinalStarch_g) ? sd.intestinalStarch_g : 0;
+  const fecalStarchG = Number.isFinite(sd.fecalStarch_g) ? sd.fecalStarch_g : 0;
+  const rumenPct = (rumenStarchG / total) * 100;
+  const intPct = (intStarchG / total) * 100;
+  const fecalPct = (fecalStarchG / total) * 100;
+  const rsd = Number.isFinite(sd.rsd) ? sd.rsd : 0;
+  const totalTract = Number.isFinite(sd.totalTract) ? sd.totalTract : 0;
 
   return `
     <div class="res-grid-4">
@@ -41,15 +46,15 @@ export function renderStarchDigestionPanel(result) {
         <div class="lbl">${t('starch.rumen_ferm')}</div>
       </div>
       <div class="summary-card">
-        <div class="val">${(sd.rsd * 100).toFixed(0)}%</div>
+        <div class="val">${(rsd * 100).toFixed(0)}%</div>
         <div class="lbl">${t('starch.rsd')}</div>
       </div>
       <div class="summary-card">
-        <div class="val">${sd.intestinalStarch_g.toLocaleString()}</div>
+        <div class="val">${intStarchG.toLocaleString()}</div>
         <div class="lbl">${t('starch.int_starch')}</div>
       </div>
       <div class="summary-card">
-        <div class="val">${(sd.totalTract * 100).toFixed(0)}%</div>
+        <div class="val">${(totalTract * 100).toFixed(0)}%</div>
         <div class="lbl">${t('starch.total_dig')}</div>
       </div>
     </div>

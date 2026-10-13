@@ -14,10 +14,10 @@ const RPAA_FEED_ID = {
 };
 
 export function renderAAPanel(aa) {
-  if (!aa) {
-    return `<p class="text-muted">${t('aa.no_data')}</p>`;
+  if (!aa || !aa.assessment || !aa.supply) {
+    return `<div class="text-muted text-small">${t('aa.no_data') || 'Amino asit detay verisi bulunmuyor.'}</div>`;
   }
-  const { supply, requirement, assessment, recommendations, rupProfile } = aa;
+  const { supply, requirement = {}, assessment = {}, recommendations = [], rupProfile = {} } = aa;
 
   const statusMap = {
     optimal:   { label: t('aa.st_optimal'),   cls: 'status-ok' },
@@ -28,7 +28,7 @@ export function renderAAPanel(aa) {
     below_target:{label: t('aa.st_below'),   cls: 'status-below' },
   };
 
-  const ratioSt = statusMap[assessment.ratio.status] ?? statusMap.ok;
+  const ratioSt = statusMap[assessment.ratio?.status] ?? statusMap.ok;
 
   // Tam EAA (Katman A): 10 AA adı. Lys/Met/His sınırlayıcı (LP'de); 7 EAA GÖSTERİM.
   const AA_NAME = {

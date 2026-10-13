@@ -63,8 +63,8 @@ function poolRow(pool, kind, value, unit, maxVal) {
 }
 
 export function renderCNCPSFractionsPanel(result) {
-  const sf = result.cncpsSubFractions;
-  if (!sf || !sf.cho) {
+  const sf = result?.cncpsSubFractions;
+  if (!sf || !sf.cho || !sf.protein) {
     return `<div class="text-muted text-small">${t('cncps.no_data')}</div>`;
   }
 

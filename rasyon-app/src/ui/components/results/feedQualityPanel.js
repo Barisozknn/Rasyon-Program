@@ -32,17 +32,19 @@ function mycotoxinSection(myco) {
   }
 
   const rows = MYCOTOXIN_ORDER.map(k => {
-    const tx = myco.toxins[k];
+    const tx = myco.toxins?.[k];
     if (!tx) return '';
     const color = STATUS_COLOR[tx.status] || 'var(--text-muted)';
     const statusTxt = tx.status === 'danger' ? t('fq.st_danger') : tx.status === 'warning' ? t('fq.st_warning') : t('fq.st_ok');
     const name = (t(`fq.tox_${k}`) === `fq.tox_${k}`) ? tx.label : t(`fq.tox_${k}`);
+    const valStr = Number.isFinite(tx.value) ? tx.value.toFixed(2) : (tx.value ?? '—');
+    const ratioStr = Number.isFinite(tx.ratio) ? `${(tx.ratio * 100).toFixed(0)}%` : '—';
     return `
       <tr>
         <td>${escHtml(name)}</td>
-        <td class="num">${tx.value.toFixed(2)}</td>
-        <td class="num text-muted">${tx.limit}</td>
-        <td class="num"><b style="color:${color}">${(tx.ratio * 100).toFixed(0)}%</b></td>
+        <td class="num">${valStr}</td>
+        <td class="num text-muted">${tx.limit ?? '—'}</td>
+        <td class="num"><b style="color:${color}">${ratioStr}</b></td>
         <td><span class="text-small" style="color:${color}">${statusTxt}</span></td>
       </tr>`;
   }).join('');

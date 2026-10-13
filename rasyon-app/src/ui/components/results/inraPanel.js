@@ -11,6 +11,7 @@ export function renderINRAPanel(result) {
 
   const inra = result.inra;
   const { supply, requirements, balance } = inra;
+  if (!supply || !requirements || !balance || !requirements.ufl || supply.ufl == null) return '';
 
   // Bar renkleri
   const color = (pct) => {

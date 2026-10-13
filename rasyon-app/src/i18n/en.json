@@ -171,6 +171,15 @@
     "far_off": "Dry Far-off",
     "close_up": "Close-up"
   },
+  "profile": {
+    "stage_early": "Early Lactation",
+    "stage_mid": "Mid Lactation",
+    "stage_late": "Late Lactation",
+    "stage_far_off": "Dry (Far-off)",
+    "stage_close_up": "Transition (Close-up)",
+    "milk": "Milk",
+    "bw": "BW"
+  },
   "animal": {
     "profile_mgmt": "💾 Profile & Herd Management",
     "sec_basic": "Basic & Milk Parameters",
@@ -416,6 +425,7 @@
     "sum_cp": "CP (%DM, info)",
     "sum_ndf": "NDF (%DM)",
     "sum_cost": "Cost (₺/day)",
+    "sum_milk_fat": "Milk Fat (%)",
     "mp_title": "MP — Metabolizable Protein (LP-determining target, NDS/AMTS standard)",
     "cp_title": "CP — Crude Protein (informational; not an LP constraint, MP is determining)",
     "history_modal": "📚 Past Rations & Comparison",
@@ -638,6 +648,7 @@
     "st_optimal": "Optimal"
   },
   "rumen": {
+    "no_sim_data": "No rumen simulation data available.",
     "risk_level": "Risk Level",
     "min_ph_24h": "Min pH (24 h)",
     "mean_ph": "Mean pH",
@@ -696,6 +707,7 @@
     "score": "Rumen Health Score"
   },
   "fa": {
+    "no_data": "No fatty acid data available.",
     "n6_optimal": "✓ Ideal (≤4:1)",
     "n6_acceptable": "~ Acceptable",
     "n6_high_n6": "⚠ n-6 dominant",
@@ -1106,6 +1118,8 @@
     "excel_prep": "Preparing Excel...",
     "excel_done": "Excel report downloaded.",
     "excel_err": "Excel creation error: ",
+    "btn_pdf": "Download PDF",
+    "btn_excel": "Download Excel",
     "prompt_name": "Ration name:",
     "modal_save": "Save",
     "modal_cancel": "Cancel",
@@ -1130,7 +1144,16 @@
     "col_name": "Name",
     "detail": "Detail",
     "footer": "Saved rations",
-    "loading": "Loading..."
+    "loading": "Loading...",
+    "search_placeholder": "Search by ration name or date...",
+    "back_to_list": "← Back to List",
+    "select_prompt": "Select a ration from the list to view its full details.",
+    "no_search_results": "No records match your search.",
+    "count_badge": "{n} Records",
+    "btn_load": "Load This Ration",
+    "btn_load_title": "Load this ration into workspace and make active",
+    "loaded": "Ration \"{name}\" loaded as active.",
+    "confirm_load": "Do you want to load this ration into the workspace?"
   },
   "onboard": {
     "tip": "Tip:",

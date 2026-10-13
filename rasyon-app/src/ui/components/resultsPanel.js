@@ -87,14 +87,18 @@ export function renderResultsPanel(container, state) {
         </div>
       </div>
 
-      <!-- Geçmiş Rasyonlar Modal (gizli, butonla açılır) -->
-      <div id="history-modal" style="display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center">
-        <div class="card" style="max-width:900px; max-height:80vh; overflow:auto; margin:1rem; width:100%">
-          <div class="flex-between">
-            <div class="card-title" style="margin:0">${t('results.history_modal')}</div>
-            <button class="btn btn-sm btn-secondary" id="btn-close-history">${t('results.close')}</button>
+      <!-- Geçmiş Rasyonlar Modal (Split-View & Mobil Uyumlu) -->
+      <div id="history-modal" class="history-modal-overlay" style="display:none;">
+        <div class="history-modal-dialog">
+          <div class="history-modal-header">
+            <div class="history-modal-title">
+              <i class="ti ti-history"></i>
+              <span>${t('results.history_modal')}</span>
+              <span class="history-count-badge" id="hist-total-badge" style="display:none;"></span>
+            </div>
+            <button id="btn-close-history" class="history-modal-close" aria-label="Kapat">&times;</button>
           </div>
-          <div id="history-content" style="margin-top:1rem"></div>
+          <div id="history-content" class="history-modal-body"></div>
         </div>
       </div>
 
@@ -106,7 +110,9 @@ export function renderResultsPanel(container, state) {
         </div>
       </div>`;
       
-    attachReportHandlers(container, state);
+    attachReportHandlers(container, state, {
+      onRationLoaded: () => renderResultsPanel(container, state),
+    });
     return;
   }
 
@@ -259,16 +265,18 @@ export function renderResultsPanel(container, state) {
       </div>
     </div>
 
-    <!-- Geçmiş Rasyonlar Modal (gizli, butonla açılır) -->
-    <div id="history-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center; padding:1rem">
-      <div class="card" style="position:relative; width:100%; max-width:1200px; max-height:90vh; display:flex; flex-direction:column; margin:0; padding:0;">
-        <div style="padding:1.5rem 1.5rem 0 1.5rem; display:flex; justify-content:space-between; align-items:center; flex-shrink:0;">
-          <div class="card-title" style="margin:0">${t('results.history_modal')}</div>
-          <button id="btn-close-history" style="background:none; border:none; font-size:1.5rem; cursor:pointer; color:var(--text-muted); line-height:1; padding:0.5rem; margin:-0.5rem -0.5rem 0 0;">&times;</button>
+    <!-- Geçmiş Rasyonlar Modal (Split-View & Mobil Uyumlu) -->
+    <div id="history-modal" class="history-modal-overlay" style="display:none;">
+      <div class="history-modal-dialog">
+        <div class="history-modal-header">
+          <div class="history-modal-title">
+            <i class="ti ti-history"></i>
+            <span>${t('results.history_modal')}</span>
+            <span class="history-count-badge" id="hist-total-badge" style="display:none;"></span>
+          </div>
+          <button id="btn-close-history" class="history-modal-close" aria-label="Kapat">&times;</button>
         </div>
-        <div style="overflow-y:auto; overflow-x:auto; padding:1rem 1.5rem 1.5rem 1.5rem; flex:1; min-height:0;">
-          <div id="history-content"></div>
-        </div>
+        <div id="history-content" class="history-modal-body"></div>
       </div>
     </div>
 
@@ -430,7 +438,9 @@ export function renderResultsPanel(container, state) {
   });
 
   // Rapor butonlarına event handler'lar
-  attachReportHandlers(container, state);
+  attachReportHandlers(container, state, {
+    onRationLoaded: () => renderResultsPanel(container, state),
+  });
 
   // FAZ 20.3: Senaryo karşılaştırma
   container.querySelector('#btn-scenario')?.addEventListener('click', () => runScenarioCompare(container, state));
