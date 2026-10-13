@@ -90,8 +90,9 @@ export async function pullStore(adapter, storeName) {
     if (r.updatedAt && r.updatedAt > maxTs) maxTs = r.updatedAt;
   }
   if (maxTs) {
-    lastPull[storeName] = maxTs;
-    writeLastPull(lastPull);
+    const current = readLastPull();
+    current[storeName] = maxTs;
+    writeLastPull(current);
   }
   return { applied, fetched: (remote || []).length };
 }
@@ -107,27 +108,31 @@ export async function syncStore(adapter, storeName) {
 }
 
 /**
- * Tüm senkronlanabilir store'ları sırayla senkronlar.
+ * Tüm senkronlanabilir store'ları paralel olarak senkronlar (HTTP/2 multiplexing).
  * @param {object} adapter
  * @param {object} [opts] @param {string[]} [opts.stores]
  * @returns {Promise<{ok:boolean, results:object[], pushed:number, applied:number, at:string}>}
  */
 export async function syncAll(adapter, { stores = SYNCABLE_STORES } = {}) {
-  const results = [];
   let totalPushed = 0;
   let totalApplied = 0;
-  for (const s of stores) {
-    try {
-      const r = await syncStore(adapter, s);
-      results.push(r);
-      totalPushed  += r.pushed  || 0;
-      totalApplied += r.applied || 0;
-    } catch (err) {
-      // Tek bir store'un hatası diğerlerini durdurmasın.
-      console.warn(`[cloud] ${s} senkron hatası (atlandı):`, err.message);
-      results.push({ store: s, pushed: 0, applied: 0, error: err.message });
-    }
-  }
+
+  // Tüm store'ları paralel olarak senkronize et (seri döngü yerine anında eşzamanlı)
+  const results = await Promise.all(
+    stores.map(async (s) => {
+      try {
+        const r = await syncStore(adapter, s);
+        totalPushed += r.pushed || 0;
+        totalApplied += r.applied || 0;
+        return r;
+      } catch (err) {
+        // Tek bir store'un hatası diğerlerini durdurmasın.
+        console.warn(`[cloud] ${s} senkron hatası (atlandı):`, err.message);
+        return { store: s, pushed: 0, applied: 0, error: err.message };
+      }
+    })
+  );
+
   return { ok: true, results, pushed: totalPushed, applied: totalApplied, at: new Date().toISOString() };
 }
 

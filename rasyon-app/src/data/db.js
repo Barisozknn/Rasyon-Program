@@ -706,7 +706,12 @@ export async function getDirtyRecords(storeName) {
   const db = await getDB();
   if (storeName === 'userFeeds') {
     // Sanal store: yalnızca kullanıcı yemleri (seed kütüphanesi senkronlanmaz)
-    return (await db.getAll('feeds')).filter(f => f && f._dirty && isUserFeed(f));
+    try {
+      const userFeeds = await db.getAllFromIndex('feeds', 'by_source', 'user');
+      return userFeeds.filter(f => f && f._dirty);
+    } catch {
+      return (await db.getAll('feeds')).filter(f => f && f._dirty && isUserFeed(f));
+    }
   }
   return (await db.getAll(storeName)).filter(r => r && r._dirty);
 }

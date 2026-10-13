@@ -143,16 +143,18 @@ export async function syncNow() {
   _syncing = true;
   _pendingSync = false; // bu sync alıyor, bekleyen bayrağı temizle
   setStatus('syncing', { error: null });
+  const startMs = Date.now();
   try {
-    // 20 saniye içinde tamamlanmazsa timeout hatası ver
-    const TIMEOUT_MS = 20000;
+    // Paralel senkronizasyon ile normalde <1.5s sürer; ağ gecikmeleri için 15s tavan
+    const TIMEOUT_MS = 15000;
     const timeoutP = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('Senkronizasyon zaman aşımı (20s)')), TIMEOUT_MS)
+      setTimeout(() => reject(new Error('Senkronizasyon zaman aşımı (15s)')), TIMEOUT_MS)
     );
     const res = await Promise.race([syncAll(_adapter), timeoutP]);
     _state.lastSyncAt = res.at;
     _state.pending = await countPendingChanges();
     setStatus(_state.pending > 0 ? 'pending' : 'synced');
+    console.log(`[cloud] Senkron tamamlandı (${Date.now() - startMs}ms, uygulanan: ${res.applied}, yüklenen: ${res.pushed})`);
     if (res.applied > 0 && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('rasyon:cloud-synced'));
     }
