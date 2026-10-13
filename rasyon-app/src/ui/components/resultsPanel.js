@@ -317,8 +317,8 @@ export function renderResultsPanel(container, state) {
       <!-- Rasyon dağılımı -->
       <div class="card">
         <div class="card-title">${t('results.card_distribution')}</div>
-        <div class="chart-wrap" style="height: ${Math.max(280, 200 + (result.items?.length || 0) * 18)}px">
-          <div class="chart-inner">
+        <div class="chart-wrap chart-wrap-pie" style="height: ${Math.max(340, 240 + (result.items?.length || 0) * 16)}px">
+          <div class="chart-inner chart-inner-pie">
             <canvas id="chart-pie"></canvas>
           </div>
         </div>

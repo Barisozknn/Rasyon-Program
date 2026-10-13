@@ -64,10 +64,15 @@ export function attachReportHandlers(container, state, { onRationLoaded } = {}) 
       // denetim #3: prompt() yerine uygulama-içi modal (kurulu PWA/mobilde prompt engellenebiliyor)
       const name = await promptModal(t('history.prompt_name'), defaultName);
       if (!name) return;
+      const milkPriceEl = container.querySelector('#econ-milk-price');
+      const herdSizeEl = container.querySelector('#econ-herd-size');
+      const curMilkPrice = milkPriceEl ? (Number(milkPriceEl.value) || 18) : (Number(state.economics?.milkPrice_tl) || 18);
+      const curHerdSize = herdSizeEl ? Math.max(1, Number(herdSizeEl.value) || 1) : (Number(state.economics?.herdSize) || 1);
       const econSnapshot = {
-        milkPrice_tl: Number(state.economics?.milkPrice_tl) || 18,
-        herdSize: Number(state.economics?.herdSize) || 1,
+        milkPrice_tl: curMilkPrice,
+        herdSize: curHerdSize,
       };
+      if (state) state.economics = { ...econSnapshot };
       const ration = {
         name,
         animal: { ...state.animal },
@@ -82,6 +87,7 @@ export function attachReportHandlers(container, state, { onRationLoaded } = {}) 
         // Tam ve zengin snapshot: geçmiş detayında ve dışa aktarımda eksiksiz sonuç
         result: {
           ...result,
+          economics: econSnapshot,
         },
         savedAt: new Date().toISOString(),
       };
@@ -251,7 +257,7 @@ function renderHistoryCard(r, isActive, cur) {
           <i class="ti ti-bolt"></i> ${nel.toFixed(1)} Mcal
         </span>
         <span class="hist-pill hist-pill-cp" title="${t('results.sum_mp') || 'Metabolize Protein (MP)'}">
-          <i class="ti ti-meat"></i> ${mpText}
+          <i class="ti ti-atom"></i> ${mpText}
         </span>
       </div>
     </div>
@@ -295,6 +301,17 @@ function initHistorySplitView(content, initialRations, state, modal, { onRationL
     if (targetRation.animal && state?.animal) {
       Object.assign(state.animal, targetRation.animal);
       state.lastOptimizedAnimal = { ...targetRation.animal };
+    }
+
+    // 1b. Kaydedilen süt fiyatı ve sürü boyutunu geri yükle
+    if (state) {
+      const histEcon = targetRation.economics || targetRation.input?.economics || targetRation.result?.economics;
+      if (histEcon) {
+        state.economics = {
+          milkPrice_tl: Number(histEcon.milkPrice_tl) || 18,
+          herdSize: Math.max(1, Number(histEcon.herdSize) || 1),
+        };
+      }
     }
 
     // 2. Yemler ve kısıtları geri yükle
@@ -510,6 +527,7 @@ function initHistorySplitView(content, initialRations, state, modal, { onRationL
           <b>${t('history.load_err') || 'Detay yüklenemedi:'}</b> ${escHtml(err.message)}
         </div>`;
     }
+    detailInner.scrollTo({ top: 0, behavior: 'instant' });
     detailInner.closest('.history-main-detail')?.scrollTo({ top: 0, behavior: 'instant' });
   }
 

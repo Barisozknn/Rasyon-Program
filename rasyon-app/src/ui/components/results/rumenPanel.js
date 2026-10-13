@@ -49,8 +49,8 @@ export function renderRumenDynamicsPanel(sim, { canvasId = 'chart-rumen-ph' } = 
       </div>
     </div>
 
-    <div class="chart-wrap" style="height:280px">
-      <div class="chart-inner">
+    <div class="chart-wrap chart-wrap-rumen" style="height:280px">
+      <div class="chart-inner chart-inner-rumen">
         <canvas id="${canvasId}"></canvas>
       </div>
     </div>

@@ -26,6 +26,7 @@ import { renderEconomicsPanel, attachEconomicsHandlers } from './economicsPanel.
 import { exportHistoryRationPDF, exportHistoryRationExcel } from './historyExport.js';
 import { calcAllRequirements } from '../../../core/animalRequirements.js';
 import { getAllFeeds } from '../../../data/feedService.js';
+import { rationPut } from '../../../data/db.js';
 import { simulateRumenPH24h } from '../../../core/rumenDynamics.js';
 import { estimateRationFA, estimateMilkFA, assessFAProfile } from '../../../core/fattyAcids.js';
 import { computeAminoAcids } from '../../../solver/rationOptimizer.js';
@@ -218,8 +219,23 @@ export function renderRationDetailHTML(ration, { showActions = true, prefix = 'h
   }
 
   const economics = {
-    milkPrice_tl: Number(ration.economics?.milkPrice_tl ?? ration.input?.economics?.milkPrice_tl) || 18,
-    herdSize: Math.max(1, Number(ration.economics?.herdSize ?? ration.input?.economics?.herdSize) || 1),
+    milkPrice_tl: Number(
+      ration.economics?.milkPrice_tl ??
+      ration.input?.economics?.milkPrice_tl ??
+      ration.animal?.milkPrice_tl ??
+      ration.result?.economics?.milkPrice_tl
+    ) || 18,
+    herdSize: Math.max(
+      1,
+      Number(
+        ration.economics?.herdSize ??
+        ration.input?.economics?.herdSize ??
+        ration.animal?.animalCount ??
+        ration.animal?.groupSize ??
+        ration.animal?.herdSize ??
+        ration.result?.economics?.herdSize
+      ) || 1
+    ),
   };
 
   // Hayvan profili kısa etiketi
@@ -324,12 +340,6 @@ export function renderRationDetailHTML(ration, { showActions = true, prefix = 'h
           <div class="val">${totalCost.toFixed(2)}</div>
           <div class="lbl">${t('results.sum_cost')}</div>
         </div>
-        ${Number.isFinite(milkFatPct) ? `
-          <div class="summary-card">
-            <div class="val">%${milkFatPct.toFixed(2)}</div>
-            <div class="lbl">${t('results.sum_milk_fat')}</div>
-          </div>
-        ` : ''}
       </div>
 
       <!-- Bütün Sonuçlar Tablolar & Grafikler Izgarası (resultsPanel ile birebir aynı düzen) -->
@@ -369,8 +379,8 @@ export function renderRationDetailHTML(ration, { showActions = true, prefix = 'h
         <!-- 5. Rasyon Dağılım Pastası -->
         <div class="card">
           <div class="card-title">${t('results.card_distribution')}</div>
-          <div class="chart-wrap" style="height: ${Math.max(280, 200 + (items.length || 0) * 18)}px">
-            <div class="chart-inner">
+          <div class="chart-wrap chart-wrap-pie" style="height: ${Math.max(340, 240 + (items.length || 0) * 16)}px">
+            <div class="chart-inner chart-inner-pie">
               <canvas id="${prefix}chart-pie"></canvas>
             </div>
           </div>
@@ -496,8 +506,23 @@ export function attachRationDetailHandlers(container, ration, { prefix = 'hist-'
   if (!container || !ration || !ration.result) return;
 
   const economics = {
-    milkPrice_tl: Number(ration.economics?.milkPrice_tl ?? ration.input?.economics?.milkPrice_tl) || 18,
-    herdSize: Math.max(1, Number(ration.economics?.herdSize ?? ration.input?.economics?.herdSize) || 1),
+    milkPrice_tl: Number(
+      ration.economics?.milkPrice_tl ??
+      ration.input?.economics?.milkPrice_tl ??
+      ration.animal?.milkPrice_tl ??
+      ration.result?.economics?.milkPrice_tl
+    ) || 18,
+    herdSize: Math.max(
+      1,
+      Number(
+        ration.economics?.herdSize ??
+        ration.input?.economics?.herdSize ??
+        ration.animal?.animalCount ??
+        ration.animal?.groupSize ??
+        ration.animal?.herdSize ??
+        ration.result?.economics?.herdSize
+      ) || 1
+    ),
   };
   const viewerState = {
     animal: ration.animal || {},
@@ -515,8 +540,16 @@ export function attachRationDetailHandlers(container, ration, { prefix = 'hist-'
 
   // Ekonomi paneli interaktif handler'ları (süt fiyatı veya sürü boyutu değişince anlık güncellensin)
   try {
-    attachEconomicsHandlers(container, ration.result, viewerState, () => {
+    attachEconomicsHandlers(container, ration.result, viewerState, async () => {
       ration.economics = { ...viewerState.economics };
+      if (!ration.input) ration.input = {};
+      ration.input.economics = { ...viewerState.economics };
+      if (ration.result) ration.result.economics = { ...viewerState.economics };
+      try {
+        await rationPut(ration);
+      } catch (err) {
+        console.warn('[rationDetailViewer] rationPut hatası:', err);
+      }
     });
   } catch (err) {
     console.warn('[rationDetailViewer] attachEconomicsHandlers hatası:', err);

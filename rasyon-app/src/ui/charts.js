@@ -45,28 +45,43 @@ export function resizeAllCharts() {
   });
 }
 
+/** Pencere boyutu değiştiğinde kayıtlı tüm grafikleri (geçmiş ve canlı) güncel konteyner ölçülerine adapte et */
+let _resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(_resizeTimer);
+  _resizeTimer = setTimeout(() => {
+    resizeAllCharts();
+  }, 60);
+});
+
 
 export function renderNutrientCharts(result) {
-  renderNutrientBar(result);
-  renderMineralBar(result);
-  renderPieChart(result);
-  if (result.rumenDynamics) renderRumenPHChart(result.rumenDynamics);
+  try { renderNutrientBar(result); } catch (e) { console.warn('[charts] renderNutrientBar hatası:', e); }
+  try { renderMineralBar(result); } catch (e) { console.warn('[charts] renderMineralBar hatası:', e); }
+  try { renderPieChart(result); } catch (e) { console.warn('[charts] renderPieChart hatası:', e); }
+  if (result.rumenDynamics) {
+    try { renderRumenPHChart(result.rumenDynamics); } catch (e) { console.warn('[charts] renderRumenPHChart hatası:', e); }
+  }
 }
 
 /** Geçmiş rasyon detayı için grafik oluşturucu (özel canvas'lara çizer) */
 export function renderHistoryCharts(container, result, prefix = 'hist-') {
   if (!container || !result) return;
-  try {
-    const cNutrients = container.querySelector(`#${prefix}chart-nutrients`);
-    const cMinerals = container.querySelector(`#${prefix}chart-minerals`);
-    const cPie = container.querySelector(`#${prefix}chart-pie`);
-    const cRumen = container.querySelector(`#${prefix}chart-rumen-ph`) || container.querySelector('#chart-rumen-ph');
-    if (cNutrients) renderNutrientBar(result, cNutrients);
-    if (cMinerals) renderMineralBar(result, cMinerals);
-    if (cPie) renderPieChart(result, cPie);
-    if (cRumen && result.rumenDynamics) renderRumenPHChart(result.rumenDynamics, cRumen);
-  } catch (err) {
-    console.warn('[charts] renderHistoryCharts hatası:', err);
+  const cNutrients = container.querySelector(`#${prefix}chart-nutrients`);
+  const cMinerals = container.querySelector(`#${prefix}chart-minerals`);
+  const cPie = container.querySelector(`#${prefix}chart-pie`);
+  const cRumen = container.querySelector(`#${prefix}chart-rumen-ph`) || container.querySelector('#chart-rumen-ph');
+  if (cNutrients) {
+    try { renderNutrientBar(result, cNutrients); } catch (err) { console.warn('[charts] hist nutrients hatası:', err); }
+  }
+  if (cMinerals) {
+    try { renderMineralBar(result, cMinerals); } catch (err) { console.warn('[charts] hist minerals hatası:', err); }
+  }
+  if (cPie) {
+    try { renderPieChart(result, cPie); } catch (err) { console.warn('[charts] hist pie hatası:', err); }
+  }
+  if (cRumen && result.rumenDynamics) {
+    try { renderRumenPHChart(result.rumenDynamics, cRumen); } catch (err) { console.warn('[charts] hist rumen hatası:', err); }
   }
 }
 
@@ -331,6 +346,7 @@ function renderPieChart(result, targetCanvas = null) {
   ];
 
   const chartKey = targetCanvas ? (targetCanvas.id || `hist-pie-${Math.random()}`) : 'pie';
+  const isNarrow = isMobile() || (canvas.parentElement?.clientWidth ? canvas.parentElement.clientWidth < 560 : false);
   chartInstances[chartKey] = new Chart(canvas, {
     type: 'doughnut',
     data: {
@@ -340,15 +356,22 @@ function renderPieChart(result, targetCanvas = null) {
         backgroundColor: items.map((_, idx) => COLORS[idx % COLORS.length]),
         borderWidth: 1,
         borderColor: '#fff',
+        cutout: '48%',
+        radius: '90%',
       }],
     },
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      cutout: '48%',
+      radius: '90%',
+      layout: {
+        padding: { top: 6, bottom: 6, left: 6, right: 6 },
+      },
       plugins: {
         legend: {
-          position: isMobile() ? 'bottom' : 'right',
-          labels: { font: { size: 11 }, boxWidth: 14, padding: 10 },
+          position: isNarrow ? 'bottom' : 'right',
+          labels: { font: { size: 11 }, boxWidth: 12, padding: isNarrow ? 6 : 8 },
         },
         tooltip: {
           callbacks: {
