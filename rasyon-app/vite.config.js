@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     // FAZ 15.3 — PWA: çevrimdışı çalışma + mobil install
     VitePWA({
-      registerType: 'prompt',          // Yeni sürüm inince kullanıcıya bildirimi tetikler
+      registerType: 'autoUpdate',      // Yeni sürüm inince arka planda otomatik günceller
       injectRegister: 'auto',          // register script index.html'e otomatik enjekte
       includeAssets: ['favicon.png', 'apple-touch-icon.png'],
       manifest: {
@@ -35,6 +35,9 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
+        // Fontlar ve dinamik varlıklar ?v=... gibi versiyon query'leri ile çağrıldığında
+        // Workbox precache eşleşmesinin bozulmasını engeller (çevrimdışı ikon kaybolması çözümü)
+        ignoreURLParametersMatching: [/.*/],
         runtimeCaching: [
           {
             // PDF Türkçe fontu (DejaVu, jsDelivr CDN) — ilk çevrimiçi kullanımdan sonra cache
