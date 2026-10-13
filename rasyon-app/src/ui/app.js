@@ -353,15 +353,22 @@ async function initCloud() {
   if (btn) btn.addEventListener('click', () => openAuthModal());
   onSyncStatus(updateCloudButton);
   // Oturum değişimi → senkronu başlat/durdur (INITIAL_SESSION ile açılışta da çalışır)
-  await onAuthChange(async (event, session) => {
+  await onAuthChange((event, session) => {
     if (session?.user) {
       if (session.user.user_metadata?.ai_activated) {
         localStorage.setItem('ai_activated', 'true');
       }
-      await startSync(session.user);
       refreshFarmButton();
       updateAiTabUI();
-      renderTab(activeTab);
+      // KRİTİK (Deadlock Önleme): Supabase onAuthStateChange iç kilidi (GoTrue auth lock)
+      // callback tamamlanana kadar bırakmaz. İçeride await startSync / client.from(...)
+      // çağrılırsa sorgular kilit bekleyip zaman aşımına düşer. setTimeout(0) ile
+      // callback anında döner, kilit çözülür ve senkronizasyon anında (<1s) tamamlanır.
+      setTimeout(async () => {
+        await startSync(session.user);
+        refreshFarmButton();
+        renderTab(activeTab);
+      }, 0);
     } else if (event === 'SIGNED_OUT') {
       localStorage.removeItem('ai_activated');
       stopSync();
