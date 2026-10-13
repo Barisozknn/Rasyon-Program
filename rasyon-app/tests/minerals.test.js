@@ -13,38 +13,44 @@ function withinTolerance(actual, expected, tol = TOLERANCE) {
 }
 
 describe('Kalsiyum Gereksinimleri', () => {
-  it('Ca absorbed idame: 0.031 × 600^0.75 ≈ 3.758 g/gün ±%2', () => {
-    const result = calcCalcium(600, 40);
+  it('Ca absorbed idame (NRC 2001): 0.031 × 600^0.75 ≈ 3.758 g/gün ±%2', () => {
+    const result = calcCalcium(600, 40, 1.22, false, 0, 2, { system: 'NRC2001' });
     expect(withinTolerance(result.maintenance, 3.758)).toBe(true);
   });
 
-  it('Ca laktasyon absorbed: 40 × 1.22 = 48.8 g/gün ±%2', () => {
-    const result = calcCalcium(600, 40);
+  it('Ca laktasyon absorbed (NRC 2001): 40 × 1.22 = 48.8 g/gün ±%2', () => {
+    const result = calcCalcium(600, 40, 1.22, false, 0, 2, { system: 'NRC2001' });
     expect(withinTolerance(result.lactation, 48.8)).toBe(true);
   });
 
-  it('Ca diyet gereksinimi (parity 2+): absorbed / 0.38', () => {
-    const result = calcCalcium(600, 40, 1.22, false, 0, 2);
+  it('Ca diyet gereksinimi (NRC 2001, parity 2+): absorbed / 0.38', () => {
+    const result = calcCalcium(600, 40, 1.22, false, 0, 2, { system: 'NRC2001' });
     const expectedDietary = (3.758 + 48.8) / 0.38;
     expect(withinTolerance(result.dietary, expectedDietary)).toBe(true);
   });
 
   it('Yüksek verimli inek daha fazla Ca gerektirir', () => {
-    const high = calcCalcium(600, 45);
-    const low = calcCalcium(600, 20);
+    const high = calcCalcium(600, 45, 1.22, false, 0, 2, { system: 'NRC2001' });
+    const low = calcCalcium(600, 20, 1.22, false, 0, 2, { system: 'NRC2001' });
     expect(high.dietary).toBeGreaterThan(low.dietary);
   });
 
   it('Total absorbed Ca > idame Ca (laktasyondaki inek)', () => {
-    const result = calcCalcium(600, 35);
+    const result = calcCalcium(600, 35, 1.22, false, 0, 2, { system: 'NRC2001' });
     expect(result.totalAbsorbed).toBeGreaterThan(result.maintenance);
   });
 
   it('FAZ 13.7: primipar (parite 1) emilimi 0.45 (eski hatalı 0.50 değil)', () => {
-    const primi = calcCalcium(600, 40, 1.22, false, 0, 1);
+    const primi = calcCalcium(600, 40, 1.22, false, 0, 1, { system: 'NRC2001' });
     expect(primi.absorption).toBe(0.45);
     const expectedDietary = (3.758 + 48.8) / 0.45;
     expect(withinTolerance(primi.dietary, expectedDietary)).toBe(true);
+  });
+
+  it('NASEM 2021 Ca: 0.9 × DMI idame + 1.03 × Süt laktasyon', () => {
+    const result = calcCalcium(600, 40, 1.22, false, 0, 2, { system: 'NASEM2021', dmi: 22 });
+    expect(result.maintenance).toBe(19.8);
+    expect(result.lactation).toBe(41.2);
   });
 
   it('FAZ 13.7: kuru dönem (isDry) emilimi 0.32', () => {
@@ -102,9 +108,9 @@ describe('Sodyum Gereksinimleri', () => {
 });
 
 describe('İz Mineraller', () => {
-  it('20 kg KMT için Zn minimumu 800 mg/gün', () => {
+  it('20 kg KMT için Zn minimumu 1300 mg/gün (NASEM 2021: 65 mg/kg KM)', () => {
     const trace = calcTraceMinerals(20);
-    expect(trace.zn.minMgDay).toBe(800);
+    expect(trace.zn.minMgDay).toBe(1300);
   });
 
   it('Tüm iz mineraller için min < max', () => {

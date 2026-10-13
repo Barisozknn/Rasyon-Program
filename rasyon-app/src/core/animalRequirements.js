@@ -122,7 +122,7 @@ export function compositionForStage(stage = 'early', animal = null, options = {}
         nfc_pct:   { max: 38 },
         peNDF_pct: { min: 27 },
         forage_pct:{ min: 50,   max: 80 },
-        dcad_meq:  { min: -15,  max: -10 },
+        dcad_meq:  { min: -15,  max: -5 },  // NASEM 2021: anyonik rasyon -15..-5 mEq/100g KM
         rdp_pct:   { min: 8 },   // FAZ 14.5: geçiş dönemi
         starch_pct:{ max: 26 },  // FAZ 14.6: close-up — laktasyona adaptasyon için orta nişasta
         sugar_pct: { max: 7 },

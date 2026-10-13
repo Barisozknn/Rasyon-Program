@@ -3,9 +3,8 @@
  * Kaynak: NRC 2001 Bölüm 6 + NASEM 2021 Bölüm 7 (Mineraller)
  *
  * FAZ 13.7: Mg/P/Ca emilim & idame katsayıları bilimsel sisteme göre ayrıldı.
- * Önceden modül "NRC 2001" etiketliydi ama Mg için NASEM değeri (0.003) ve
- * P için hatalı BW-bazlı lojik kullanıyordu. Artık `system` parametresiyle
- * doğru kaynak seçilir (default NASEM 2021, pipeline ile tutarlı).
+ * DÜZELTME (2026-10): Zn minimum 40 → 65 mg/kg KM (NASEM 2021 Bölüm 7).
+ * Vitaminler gibi iz mineral gereksinimleri de NASEM 2021 ile güncellendi.
  */
 
 // ─── BİLİMSEL SİSTEM KATSAYILARI (FAZ 13.7) ─────────────────────────────────
@@ -248,25 +247,28 @@ export function calcChlorine(dmi) {
 // ─── İZ MİNERALLER ─────────────────────────────────────────────────────────
 
 /**
- * İz Mineral Gereksinimleri (NRC 2001 Tablo 6-2)
+ * İz Mineral Gereksinimleri — NASEM 2021 Bölüm 7 (güncellendi)
+ * NRC 2001 Tablo 6-2'den güncellenen değerler: Zn 40→65, Cu 10→11 mg/kg KM
  * @param {number} dmi - Kuru madde tüketimi (kg/gün)
  * @returns {object} mg/gün bazında gereksinimler ve sınırlar
  */
 export function calcTraceMinerals(dmi) {
   return {
     zn: {
-      minMgKgDM: 40,
+      minMgKgDM: 65,    // NASEM 2021 Bölüm 7: 65 mg/kg KM (NRC 2001: 40 — güncellendi)
       maxMgKgDM: 500,
-      minMgDay: dmi * 40,
+      minMgDay: dmi * 65,
       maxMgDay: dmi * 500,
       function: 'İmmünite, tırnak sağlığı, fertilite',
+      source: 'NASEM 2021 Bölüm 7',
     },
     cu: {
-      minMgKgDM: 10,
+      minMgKgDM: 11,    // NASEM 2021 Bölüm 7: 11 mg/kg KM (NRC 2001: 10)
       maxMgKgDM: 40,
-      minMgDay: dmi * 10,
+      minMgDay: dmi * 11,
       maxMgDay: dmi * 40,
       function: 'Oksidatif savunma, pigmentasyon',
+      source: 'NASEM 2021 Bölüm 7',
     },
     mn: {
       minMgKgDM: 20,
@@ -274,6 +276,7 @@ export function calcTraceMinerals(dmi) {
       minMgDay: dmi * 20,
       maxMgDay: dmi * 1000,
       function: 'Reproduktif enzimler',
+      source: 'NASEM 2021 Bölüm 7',
     },
     se: {
       minMgKgDM: 0.30,
@@ -281,6 +284,7 @@ export function calcTraceMinerals(dmi) {
       minMgDay: dmi * 0.30,
       maxMgDay: dmi * 2.0,
       function: 'E vitamini sinerjisi, miyopati önleme',
+      source: 'NASEM 2021 Bölüm 7',
     },
     i: {
       minMgKgDM: 0.40,
@@ -288,6 +292,7 @@ export function calcTraceMinerals(dmi) {
       minMgDay: dmi * 0.40,
       maxMgDay: dmi * 50,
       function: 'Tiroid işlevi',
+      source: 'NASEM 2021 Bölüm 7',
     },
     co: {
       minMgKgDM: 0.11,
@@ -295,6 +300,7 @@ export function calcTraceMinerals(dmi) {
       minMgDay: dmi * 0.11,
       maxMgDay: dmi * 25,
       function: 'B12 sentezi',
+      source: 'NASEM 2021 Bölüm 7',
     },
     fe: {
       minMgKgDM: 50,
@@ -302,9 +308,11 @@ export function calcTraceMinerals(dmi) {
       minMgDay: dmi * 50,
       maxMgDay: dmi * 500,
       function: 'Hemoglobin',
+      source: 'NASEM 2021 Bölüm 7',
     },
   };
 }
+
 
 // ─── DCAD ────────────────────────────────────────────────────────────────────
 

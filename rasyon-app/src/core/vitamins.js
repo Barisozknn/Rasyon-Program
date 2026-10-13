@@ -8,75 +8,94 @@
 
 /**
  * A Vitamini Gereksinimi
- * NASEM 2021 Bölüm 8: laktasyon 110, geçiş 150, kuru 80 IU/kg BW
- * (NRC 2001 sabit 75 IU/kg idi — geçiş için yetersiz bulundu)
- * @param {number} bw     - Canlı ağırlık (kg)
- * @param {string} period - 'lactation' | 'transition' | 'dry'
- * @returns {object} { minIU, maxIU, recommendedIU }
+ * NASEM 2021 Bölüm 8: Tüm dönemlerde 110 IU/kg BW (baz değer)
+ * Ek: >35 kg/gün süt veren ineklerde her ilave kg süt için +1000 IU/gün
+ * (NRC 2001 sabit 75 IU/kg idi; NASEM 2021 kuru/geçiş için değer değiştirmedi — 110 IU/kg)
+ * @param {number} bw          - Canlı ağırlık (kg)
+ * @param {string} period      - 'lactation' | 'transition' | 'dry'
+ * @param {number} [milkYield] - Süt verimi (kg/gün) — yüksek verim bonusu için
+ * @returns {object} { baseIU, highYieldBonus, minIU, maxIU, recommendedIU }
  */
-export function vitaminA(bw, period = 'lactation') {
-  // NASEM 2021 güncellenmiş katsayıları
-  const rates = {
-    lactation:  { min: 90,  max: 150, recommended: 110 },
-    transition: { min: 130, max: 180, recommended: 150 },  // Geçiş için artırıldı
-    dry:        { min: 70,  max: 110, recommended: 80 },
-  };
-  const rate = rates[period] || rates.lactation;
+export function vitaminA(bw, period = 'lactation', milkYield = 0) {
+  // NASEM 2021: tüm dönemler için baz 110 IU/kg BW
+  const baseRate = 110;
+  const baseIU = Math.round(bw * baseRate);
+
+  // Yüksek verim bonusu: >35 kg süt/gün — her kg için +1000 IU (NASEM 2021 Bölüm 8)
+  // Her 1 kg süt ~1000 IU VitA salgılar; bu kayıp karşılanmalıdır
+  const my = Number(milkYield) || 0;
+  const highYieldBonus = (period === 'lactation' && my > 35)
+    ? Math.round(1000 * (my - 35))
+    : 0;
+
   return {
-    minIU: Math.round(bw * rate.min),
-    maxIU: Math.round(bw * rate.max),
-    recommendedIU: Math.round(bw * rate.recommended),
+    baseIU,
+    highYieldBonus,
+    minIU: Math.round(bw * 90),              // pratik alt sınır
+    maxIU: Math.round(bw * 150),             // toksisite sınırının altında güvenli üst sınır
+    recommendedIU: baseIU + highYieldBonus,  // toplam günlük öneri
     unit: 'IU/gün',
-    source: 'NASEM 2021',
-    note: period === 'transition' ? 'Geçiş döneminde fertilite & immün desteği' : null,
+    source: 'NASEM 2021 Bölüm 8',
+    note: highYieldBonus > 0
+      ? `Yüksek verim bonusu: +${highYieldBonus.toLocaleString()} IU/gün (>${35} kg süt)`
+      : null,
   };
 }
 
 /**
  * D Vitamini Gereksinimi
- * NASEM 2021: laktasyon 30 IU/kg BW, geçiş 50 IU/kg, kuru 35 IU/kg
- * (NRC 2001'de baz 1000 IU/100kg = 10 IU/kg idi — günümüz pratiği daha yüksek)
+ * NASEM 2021 Bölüm 8:
+ *   Laktasyon: 40 IU/kg BW (immünite, bağırsak bütünlüğü, Ca metabolizması — artırıldı)
+ *   Kuru / Geçiş: 30 IU/kg BW
+ * UYARI: NASEM 2021'de laktasyon dönemi DAHA YÜKSEK (önceki uygulamada tersiydi).
  * @param {number} bw     - Canlı ağırlık (kg)
  * @param {string} period - 'lactation' | 'transition' | 'dry'
  * @returns {object} { minIU, recommendedIU }
  */
 export function vitaminD(bw, period = 'lactation') {
   const rates = {
-    lactation:  { min: 22, recommended: 30 },
-    transition: { min: 40, recommended: 50 },  // Hipokalsemi önleme — Goff 2014
-    dry:        { min: 25, recommended: 35 },
+    lactation:  { min: 32, recommended: 40 }, // NASEM 2021: 40 IU/kg BW — immünite + Ca
+    transition: { min: 24, recommended: 30 }, // NASEM 2021: 30 IU/kg BW
+    dry:        { min: 24, recommended: 30 }, // NASEM 2021: 30 IU/kg BW
   };
   const rate = rates[period] || rates.lactation;
   return {
     minIU: Math.round(bw * rate.min),
     recommendedIU: Math.round(bw * rate.recommended),
     unit: 'IU/gün',
-    source: 'NASEM 2021',
-    note: period === 'transition' ? 'Hipokalsemi önleme için artırılmış doz (Goff 2014)' : null,
+    source: 'NASEM 2021 Bölüm 8',
+    note: period === 'lactation'
+      ? 'Laktasyonda 40 IU/kg BW (NASEM 2021 — immünite, bağırsak bütünlüğü, Ca metabolizması)'
+      : 'Kuru/geçiş döneminde 30 IU/kg BW (NASEM 2021)',
   };
 }
 
 /**
  * E Vitamini Gereksinimi
- * NASEM 2021: laktasyon 0.8 IU/kg BW, geçiş 2.0 IU/kg (önceden 1.6), kuru 1.6 IU/kg
- * Mastitis önleme ve retained placenta için Weiss (1998) çalışması bazlı
+ * NASEM 2021 Bölüm 8:
+ *   Laktasyon:        0.8 IU/kg BW
+ *   Far-off kuru:     1.6 IU/kg BW
+ *   Geçiş / Close-up: 3.0 IU/kg BW (NASEM 2021 güncellemesi — önceki 2.0'dan artırıldı)
+ * Bilimsel temel: Weiss (1998), Weiss & Spears (2006) — mastitis önleme, retained placenta
  * @param {number} bw     - Canlı ağırlık (kg)
  * @param {string} period - 'lactation' | 'transition' | 'dry'
  * @returns {object} { minIU, recommendedIU }
  */
 export function vitaminE(bw, period = 'lactation') {
   const rates = {
-    lactation:  { min: 0.6, recommended: 0.8 },
-    transition: { min: 1.6, recommended: 2.0 },  // NASEM 2021 — Weiss 1998
-    dry:        { min: 1.0, recommended: 1.6 },
+    lactation:  { min: 0.6, recommended: 0.8 },  // NASEM 2021
+    transition: { min: 2.0, recommended: 3.0 },  // NASEM 2021: 3.0 IU/kg BW (geçiş artırıldı)
+    dry:        { min: 1.0, recommended: 1.6 },  // NASEM 2021 (far-off)
   };
   const rate = rates[period] || rates.lactation;
   return {
     minIU: Math.round(bw * rate.min),
     recommendedIU: Math.round(bw * rate.recommended),
     unit: 'IU/gün',
-    source: 'NASEM 2021',
-    note: period === 'transition' ? 'İmmün + mastitis + retained placenta önleme (Weiss 1998)' : null,
+    source: 'NASEM 2021 Bölüm 8',
+    note: period === 'transition'
+      ? 'Geçiş dönemi: 3.0 IU/kg BW (NASEM 2021) — mastitis + retained placenta önleme (Weiss 1998)'
+      : null,
   };
 }
 
@@ -323,7 +342,7 @@ function round1(v) { return Math.round(v * 10) / 10; }
 export function calcVitaminRequirements(animal, period = 'lactation') {
   const { bw, milkYield, dim, thi } = animal;
   return {
-    vitA: vitaminA(bw, period),
+    vitA: vitaminA(bw, period, milkYield),  // NASEM 2021: >35 kg sütte dinamik bonus
     vitD: vitaminD(bw, period),
     vitE: vitaminE(bw, period),
     bcarotene: bcarotene(period),                       // FAZ 10C

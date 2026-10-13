@@ -55,10 +55,11 @@ describe('NASEM 2021 Toplam NEL Karşılaştırması', () => {
     expect(nasem.total).toBeGreaterThan(nrc.total);
   });
 
-  it('Fark sadece idame bileşeninden kaynaklanmalı (laktasyon aynı)', () => {
+  it('NASEM 2021 laktasyon NEL gerçek protein katsayısı (0.0585) nedeniyle NRC 2001\'den (0.0547) biraz yüksektir', () => {
     const nrc = calcNELRequirements(testAnimal);
     const nasem = calcNELRequirementsNASEM(testAnimal);
-    expect(nrc.lactation).toBeCloseTo(nasem.lactation, 1);
+    expect(nasem.lactation).toBeGreaterThan(nrc.lactation);
+    expect(nasem.lactation).toBeCloseTo(25.22, 1);
   });
 
   it('compareNRCvsNASEM doğru fark yüzdesi (~%15-20 arası)', () => {

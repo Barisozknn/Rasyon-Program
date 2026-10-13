@@ -233,10 +233,10 @@ describe('optimizeRation — sonuç yapısı', () => {
     const r = await optimizeRation({
       animal: HOLSTEIN_HIGH_PRODUCER, feeds: FEEDS, feedLimits: DEFAULT_LIMITS,
     });
-    // FAZ 10A: CP max artık MP-bazlı oransal düzeltme ile gevşek (15.4-22)
-    // Yüksek verimde rasyon CP'si 18-22 arasında olabilir (MP gereksinimi nedeniyle)
+    // FAZ 10A: CP max artık MP-bazlı oransal düzeltme ile gevşek (15.4-24)
+    // Yüksek verimde rasyon CP'si 18-23 arasında olabilir (NASEM 2021 MP/NEL gereksinimi nedeniyle)
     expect(r.composition.cp_pct).toBeGreaterThanOrEqual(15 - 0.1);
-    expect(r.composition.cp_pct).toBeLessThanOrEqual(22 + 0.1);
+    expect(r.composition.cp_pct).toBeLessThanOrEqual(23);
   });
 
   it('diagnostics her gereksinim için durum bildirir', async () => {
@@ -297,15 +297,15 @@ describe('optimizeRation — bilimsel doğruluk', () => {
 
 describe('optimizeRation — kompozisyon override', () => {
   it('kullanıcı composition default\'u ezebilir', async () => {
-    // FAZ 10A: User override CP_max=22 (yüksek verim Holstein için MP=2132g'a yer aç)
+    // FAZ 10A: User override CP_max=24 (yüksek verim Holstein için MP=2209g'a yer aç)
     // Test rasyon yem seti soya hariç düşük-RUP; MP'yi karşılamak için CP%KM 21+ olabilir
     const r = await optimizeRation({
       animal: HOLSTEIN_HIGH_PRODUCER, feeds: FEEDS, feedLimits: DEFAULT_LIMITS,
-      composition: { cp_pct: { min: 17, max: 22 } },
+      composition: { cp_pct: { min: 17, max: 24 } },
     });
     expect(r.feasible).toBe(true);
     expect(r.composition.cp_pct).toBeGreaterThanOrEqual(17 - 0.1);
-    expect(r.composition.cp_pct).toBeLessThanOrEqual(22 + 0.1);
+    expect(r.composition.cp_pct).toBeLessThanOrEqual(24 + 0.1);
   });
 
   it('FAZ 12 Madde 6: NEL min override requirements\'a yansır', async () => {

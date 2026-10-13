@@ -16,33 +16,31 @@ describe('vitaminA (NASEM 2021)', () => {
     expect(r.recommendedIU).toBeCloseTo(650 * 110, -1);
   });
 
-  it('Geçiş dönemi: 150 IU/kg BW (NASEM artırımı)', () => {
+  it('Geçiş dönemi: 110 IU/kg BW (NASEM 2021 baz)', () => {
     const r = vitaminA(650, 'transition');
-    expect(r.recommendedIU).toBeCloseTo(650 * 150, -1);
+    expect(r.recommendedIU).toBeCloseTo(650 * 110, -1);
   });
 
-  it('Geçiş > Laktasyon > Kuru', () => {
-    const trans = vitaminA(650, 'transition');
-    const lact = vitaminA(650, 'lactation');
-    const dry = vitaminA(650, 'dry');
-    expect(trans.recommendedIU).toBeGreaterThan(lact.recommendedIU);
-    expect(lact.recommendedIU).toBeGreaterThan(dry.recommendedIU);
+  it('Yüksek verim bonusu: >35 kg sütte her kg için +1000 IU/gün', () => {
+    const normal = vitaminA(650, 'lactation', 30);
+    const high = vitaminA(650, 'lactation', 45);
+    expect(high.recommendedIU).toBe(normal.recommendedIU + 10000);
   });
 });
 
 describe('vitaminD (NASEM 2021)', () => {
-  it('Laktasyon: 30 IU/kg BW', () => {
+  it('Laktasyon: 40 IU/kg BW (NASEM 2021 immünite + Ca)', () => {
     const r = vitaminD(650, 'lactation');
+    expect(r.recommendedIU).toBeCloseTo(650 * 40, -1);
+  });
+
+  it('Geçiş dönemi: 30 IU/kg BW', () => {
+    const r = vitaminD(650, 'transition');
     expect(r.recommendedIU).toBeCloseTo(650 * 30, -1);
   });
 
-  it('Geçiş dönemi: ~50 IU/kg BW', () => {
-    const r = vitaminD(650, 'transition');
-    expect(r.recommendedIU).toBeCloseTo(650 * 50, -1);
-  });
-
-  it('Geçiş dönemi laktasyondan yüksek', () => {
-    expect(vitaminD(650, 'transition').recommendedIU).toBeGreaterThan(vitaminD(650, 'lactation').recommendedIU);
+  it('Laktasyon dönemi geçiş döneminden yüksektir (NASEM 2021)', () => {
+    expect(vitaminD(650, 'lactation').recommendedIU).toBeGreaterThan(vitaminD(650, 'transition').recommendedIU);
   });
 });
 
@@ -50,8 +48,8 @@ describe('vitaminE (NASEM 2021)', () => {
   it('Laktasyon: 0.8 IU/kg BW', () => {
     expect(vitaminE(650, 'lactation').recommendedIU).toBeCloseTo(650 * 0.8, 0);
   });
-  it('Geçiş dönemi: 2.0 IU/kg BW (Weiss 1998)', () => {
-    expect(vitaminE(650, 'transition').recommendedIU).toBeCloseTo(650 * 2.0, 0);
+  it('Geçiş dönemi: 3.0 IU/kg BW (NASEM 2021 güncellemesi — Weiss 1998)', () => {
+    expect(vitaminE(650, 'transition').recommendedIU).toBeCloseTo(650 * 3.0, 0);
   });
 });
 
@@ -133,12 +131,10 @@ describe('calcVitaminRequirements', () => {
     expect(r.choline).toBeDefined();
   });
 
-  it('Geçiş döneminde tüm yağ-çözünür vitaminler artırılır', () => {
+  it('Geçiş döneminde Vit E ve b-karoten artırılır (NASEM 2021)', () => {
     const animal = { bw: 650, milkYield: 0, dim: 0 };
     const lact = calcVitaminRequirements(animal, 'lactation');
     const trans = calcVitaminRequirements(animal, 'transition');
-    expect(trans.vitA.recommendedIU).toBeGreaterThan(lact.vitA.recommendedIU);
-    expect(trans.vitD.recommendedIU).toBeGreaterThan(lact.vitD.recommendedIU);
     expect(trans.vitE.recommendedIU).toBeGreaterThan(lact.vitE.recommendedIU);
     expect(trans.bcarotene.recommendedMg).toBeGreaterThan(lact.bcarotene.recommendedMg);
   });

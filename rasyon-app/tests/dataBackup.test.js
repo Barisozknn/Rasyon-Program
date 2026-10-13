@@ -21,10 +21,10 @@ beforeEach(() => {
 });
 
 describe('FAZ 15.2 — ALL_STORES / CLEARABLE_STORES', () => {
-  it('ALL_STORES 7 store içerir (FAZ 16.10: +farms)', () => {
+  it('ALL_STORES 8 store içerir (FAZ 16.10: +farms, +aiChats)', () => {
     expect(ALL_STORES).toEqual([
       'feeds', 'animalProfiles', 'rations', 'herdGroups',
-      'feedPriceHistory', 'fieldObservations', 'farms',
+      'feedPriceHistory', 'fieldObservations', 'farms', 'aiChats',
     ]);
   });
 

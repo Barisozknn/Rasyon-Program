@@ -5,7 +5,7 @@
  *
  * Kritik değişiklikler:
  *   1. İdame NEL katsayısı: 0.08 → 0.10 × BW^0.75 (+%25)
- *   2. Laktasyon NEL verimliliği: 0.64 → 0.66
+ *   2. Süt NEL protein katsayısı: 0.0547 (ham protein) → 0.0585 (gerçek protein)
  *   3. Gebelik enerji modeli güncellendi (fetal büyüme, 0.00274 katsayı)
  *   4. BCS mobilizasyon: 62.56 → 84 Mcal/BCS birim
  *   5. MP idame: faktöriyel idrar + dışkı + tüy/deri modeli
@@ -14,12 +14,29 @@
  * FAZ 13.1: pipeline'a tam bağlama — calcNELRequirementsNASEM ve
  * calcMPRequirementsNASEM artık nrc2001.js'in tam paritesine sahiptir
  * (heatStress, pregnancyMonth fallback dahil).
+ *
+ * DÜZELTME (2026-10): nelMilkContentNASEM ayrıştırıldı — NRC 2001'in ham
+ * protein katsayısı (0.0547) artık NASEM modunda kullanılmıyor;
+ * NASEM 2021 gerçek protein katsayısı (0.0585) uygulanıyor.
  */
 
-import { nelMilkContent, nelLactation, nelActivity, mpLactation, mpPregnancy } from './nrc2001.js';
+import { nelLactation, nelActivity, mpPregnancy } from './nrc2001.js';
 import { adjustNELMaintenanceForHeat } from './heatStress.js';
 
 // ─── NASEM 2021 ENERJİ GEREKSİNİMLERİ ───────────────────────────────────────
+
+/**
+ * Sütün NEL İçeriği — NASEM 2021
+ * NRC 2001'den fark: protein katsayısı ham protein (0.0547) → gerçek protein (0.0585)
+ * Kaynak: NASEM 2021 Bölüm 3; Tyrrell & Reid 1965 güncellenmişi
+ * @param {number} fat      - Süt yağı (%)
+ * @param {number} protein  - Süt proteini (%) — gerçek/true protein kullanılır
+ * @param {number} lactose  - Süt laktozu (%, varsayılan 4.8)
+ * @returns {number} NEL (Mcal/kg süt)
+ */
+export function nelMilkContentNASEM(fat, protein, lactose = 4.8) {
+  return 0.0929 * fat + 0.0585 * protein + 0.0395 * lactose;
+}
 
 /**
  * NEL İdame Gereksinimi — NASEM 2021
@@ -64,7 +81,8 @@ export function calcNELRequirementsNASEM(animal) {
     ? gestDays
     : (Number.isFinite(pregnancyMonth) ? pregnancyMonth * 30 : 0);
 
-  const nelMilk = nelMilkContent(milkFat, milkProtein, milkLactose);
+  // NASEM 2021: gerçek protein katsayısı 0.0585 (NRC 2001: 0.0547 ham protein)
+  const nelMilk = nelMilkContentNASEM(milkFat, milkProtein, milkLactose ?? 4.8);
   let maintenance = nelMaintenanceNASEM(bw);
 
   // Isı stresi düzeltmesi — idame enerjisi %5-20 artar (West et al. 2003)

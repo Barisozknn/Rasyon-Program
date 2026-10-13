@@ -164,9 +164,9 @@ export function interpretMeasuredUrinePH(measuredPH, cowPeriod = 'transition', b
  */
 export function interpretDCAD(dcad, cowPeriod = 'lactation') {
   const targets = {
-    lactation:    { min: 25, max: 40,   label: 'Laktasyon' },
-    transition:   { min: -15, max: -10, label: 'Yakın-Kuru (Asidojenik)' },
-    dry_faroff:   { min: 15, max: 25,   label: 'Kuru Dönem' },
+    lactation:    { min: 25, max: 40,  label: 'Laktasyon' },
+    transition:   { min: -15, max: -5, label: 'Yakın-Kuru (Asidojenik)' }, // NASEM 2021: -15 ile -5 mEq/100g KM
+    dry_faroff:   { min: 15, max: 25,  label: 'Kuru Dönem' },
   };
 
   const target = targets[cowPeriod] || targets.lactation;
