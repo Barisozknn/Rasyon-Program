@@ -1037,21 +1037,21 @@ function renderFeedCostCard(feedCostMap, forageCost, concentrateCost, otherCost)
   return `
     <div class="dash-card">
       <div class="dash-card-title"><i class="ti ti-chart-pie"></i> ${t('dashboard.cost_breakdown') || 'Maliyet Dağılımı'}</div>
-      <div style="display:flex; gap:1rem; align-items:center; margin-top:0.5rem">
-        <div style="width: 100px; height: 100px; position:relative; flex-shrink:0;">
+      <div style="display:flex; gap:0.75rem; align-items:center; margin-top:0.5rem; min-width:0; overflow:hidden;">
+        <div style="width: 95px; height: 95px; position:relative; flex-shrink:0;">
           <canvas id="dash-feed-cost-chart"></canvas>
           <div style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); text-align:center; color:var(--text-main); line-height: 1.2; width: 100%;">
-             <div style="font-weight:700; font-size:0.95rem;">${totalCost.toLocaleString(undefined, {notation: "compact", maximumFractionDigits: 1})} ₺</div>
-             <div style="font-size:0.6rem; font-weight:normal; color:var(--text-muted); text-transform:uppercase;">${t('dashboard.daily_label') || 'GÜNLÜK'}</div>
+             <div style="font-weight:700; font-size:0.9rem;">${totalCost.toLocaleString(undefined, {notation: "compact", maximumFractionDigits: 1})} ₺</div>
+             <div style="font-size:0.55rem; font-weight:normal; color:var(--text-muted); text-transform:uppercase;">${t('dashboard.daily_label') || 'GÜNLÜK'}</div>
           </div>
         </div>
-        <div style="flex: 1; font-size: 0.85rem;">
-          <div style="font-weight:600; margin-bottom:0.4rem; color:var(--text-muted);">${t('dashboard.top_expenses') || 'En Çok Harcananlar'}</div>
-          <ul style="list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:0.3rem;">
+        <div style="flex: 1; min-width: 0; font-size: 0.82rem; overflow:hidden;">
+          <div style="font-weight:600; margin-bottom:0.4rem; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${t('dashboard.top_expenses') || 'En Çok Harcananlar'}</div>
+          <ul style="list-style:none; padding:0; margin:0; display:flex; flex-direction:column; gap:0.35rem; min-width:0;">
             ${top3.map((f, i) => `
-              <li style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex: 1; margin-right: 0.5rem;" title="${escHtml(f.name)}">${i+1}. ${escHtml(f.name)}</span>
-                <b style="color:var(--text-main); flex-shrink: 0;">${f.cost.toLocaleString(undefined, {maximumFractionDigits:0})} ₺</b>
+              <li style="display:flex; justify-content:space-between; align-items:center; min-width:0; gap:0.4rem;">
+                <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex: 1; min-width: 0;" title="${escHtml(f.name)}">${i+1}. ${escHtml(f.name)}</span>
+                <b style="color:var(--text-main); flex-shrink: 0; white-space: nowrap; font-variant-numeric: tabular-nums;">${f.cost.toLocaleString(undefined, {maximumFractionDigits:0})} ₺</b>
               </li>
             `).join('')}
           </ul>

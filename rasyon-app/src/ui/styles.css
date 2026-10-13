@@ -2384,6 +2384,7 @@ details.acc-panel table.diag-table {
   flex-direction: column;
   gap: 0.6rem;
   min-height: 180px;
+  overflow: hidden;
 }
 
 .dash-card-title {
