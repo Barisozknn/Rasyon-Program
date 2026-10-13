@@ -1915,7 +1915,8 @@
   "pwa": {
     "new_version": "A new version is ready!",
     "refresh": "Refresh",
-    "close": "Close"
+    "close": "Close",
+    "offline_ready": "Application is ready for offline use."
   },
   "static": {
     "tab_help": "What is this tab for?",

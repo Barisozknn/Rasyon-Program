@@ -192,7 +192,9 @@ function updateAppUIStrings() {
       const text = String(translated).replace(/^\s*[\p{Extended_Pictographic}☀-➿️‍]+\s*/u, '').trim();
 
       const label = btn.querySelector('.tab-label, .bn-label, .mi-label');
-      if (!label) {
+      if (label) {
+        label.textContent = text;
+      } else {
         // Eğer span silinmişse veya yapısı bozulmuşsa, butonun içindeki son text node'unu ez
         Array.from(btn.childNodes).forEach(node => {
           if (node.nodeType === Node.TEXT_NODE && node.nodeValue.trim().length > 0) {
@@ -555,15 +557,22 @@ async function init() {
     onNeedRefresh() {
       const pwaToast = document.getElementById('pwa-toast');
       if (pwaToast) {
+        const msgSpan = pwaToast.querySelector('[data-i18n="pwa.new_version"]');
+        const refreshBtn = document.getElementById('pwa-refresh');
+        const closeBtn = document.getElementById('pwa-close');
+        if (msgSpan) msgSpan.textContent = t('pwa.new_version');
+        if (refreshBtn) refreshBtn.textContent = t('pwa.refresh');
+        if (closeBtn) closeBtn.textContent = t('pwa.close');
+
         pwaToast.classList.remove('hidden');
         // render frame'den sonra animasyonu tetikle
         requestAnimationFrame(() => pwaToast.classList.add('show'));
 
-        document.getElementById('pwa-refresh')?.addEventListener('click', () => {
+        refreshBtn?.addEventListener('click', () => {
           updateSW(true);
         });
 
-        document.getElementById('pwa-close')?.addEventListener('click', () => {
+        closeBtn?.addEventListener('click', () => {
           pwaToast.classList.remove('show');
           setTimeout(() => pwaToast.classList.add('hidden'), 300);
         });
@@ -571,7 +580,7 @@ async function init() {
     },
     onOfflineReady() {
       if (!offlineReadyToastShown) {
-        showToast('Uygulama çevrimdışı kullanım için hazır.', 'success');
+        showToast(t('pwa.offline_ready'), 'success');
         offlineReadyToastShown = true;
       }
     },

@@ -7,7 +7,7 @@ export default defineConfig({
   plugins: [
     // FAZ 15.3 — PWA: çevrimdışı çalışma + mobil install
     VitePWA({
-      registerType: 'autoUpdate',      // Yeni sürüm inince arka planda otomatik günceller
+      registerType: 'prompt',          // Yeni sürüm inince kullanıcıya bildirimi tetikler (onNeedRefresh)
       injectRegister: 'auto',          // register script index.html'e otomatik enjekte
       includeAssets: ['favicon.png', 'apple-touch-icon.png'],
       manifest: {

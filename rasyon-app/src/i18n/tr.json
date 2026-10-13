@@ -1915,7 +1915,8 @@
   "pwa": {
     "new_version": "Yeni bir sürüm hazır!",
     "refresh": "Yenile",
-    "close": "Kapat"
+    "close": "Kapat",
+    "offline_ready": "Uygulama çevrimdışı kullanım için hazır."
   },
   "static": {
     "tab_help": "Bu sekme ne işe yarar?",
