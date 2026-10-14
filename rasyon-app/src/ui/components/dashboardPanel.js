@@ -14,7 +14,9 @@ import {
   rationGetAll,
   feedGetAll,
   getActiveFarmId,
-  farmGetById
+  farmGetById,
+  compareObservationsDesc,
+  compareObservationsAsc
 } from '../../data/db.js';
 import { calcEconomics } from '../../core/economics.js';
 import { calcLinearTrend } from '../../core/observationAnalysis.js';
@@ -56,10 +58,8 @@ export async function renderDashboardPanel(container, state, options = {}) {
   ]);
 
   // observationGetAll() IndexedDB primary-key (ekleme) sırasında döner —
-  // tarih sıralı DEĞİL. "En yeni ilk" mantığı için tarihe göre azalan sırala.
-  const observations = [...observationsRaw].sort(
-    (a, b) => new Date(b.date || 0) - new Date(a.date || 0)
-  );
+  // tarih ve kayıt zamanı (saat, dakika, saniye) sıralı olarak en yeni ilk azalan sırala.
+  const observations = [...observationsRaw].sort(compareObservationsDesc);
 
   const lastResult = state.rationResult || null;
   const lastAt = state.lastOptimizedAt ? new Date(state.lastOptimizedAt) : null;
@@ -73,6 +73,7 @@ export async function renderDashboardPanel(container, state, options = {}) {
   // Sürü-ölçek IOFC tahmini — Çiftlik Panelindeki profillere atalı rasyonları topla
   let iofcEstimate = null;
   let productionEstimate = null;
+  let feedIntakeEstimate = null;
   let totalAssignedDailyIOFC = 0;
   let totalAssignedCows = 0;
   let totalAssignedMilkYield = 0;
@@ -87,12 +88,37 @@ export async function renderDashboardPanel(container, state, options = {}) {
   let concentrateCost = 0;
   let otherCost = 0;
 
+  let totalAssignedAsFedKg = 0;
+  let totalForageDmKg = 0;
+  let totalConcentrateDmKg = 0;
+  let totalOtherDmKg = 0;
+  let totalForageAsFedKg = 0;
+  let totalConcentrateAsFedKg = 0;
+  let totalOtherAsFedKg = 0;
+
+  let includeDryInIofc = localStorage.getItem('dashIncludeDryInIofc') !== 'false';
+
+  // Sürü sağmal ve kuru inek mevcudunu profiller/gruplar üzerinden hesapla
+  let dryAnimalCount = 0;
+  let lactatingAnimalCount = 0;
+  if (profiles && profiles.length > 0) {
+    profiles.forEach(p => {
+      const groupSize = groups.find(g => g.id === p.groupId)?.animalCount ?? 0;
+      const pStage = p.lactationStage || p.animal?.lactationStage;
+      const isDry = pStage === 'far_off' || pStage === 'close_up';
+      if (isDry) dryAnimalCount += groupSize;
+      else lactatingAnimalCount += groupSize;
+    });
+  }
+  if (lactatingAnimalCount === 0 && totalAnimals > 0) {
+    lactatingAnimalCount = Math.max(0, totalAnimals - dryAnimalCount);
+  }
+
   if (profiles && profiles.length > 0) {
     profiles.forEach(p => {
       const groupSize = groups.find(g => g.id === p.groupId)?.animalCount ?? 0;
       if (groupSize === 0) return;
 
-      let includeDryInIofc = localStorage.getItem('dashIncludeDryInIofc') !== 'false';
       const pStage = p.lactationStage || p.animal?.lactationStage; const isDry = pStage === 'far_off' || pStage === 'close_up';
       if (!includeDryInIofc && isDry) return;
 
@@ -142,12 +168,25 @@ export async function renderDashboardPanel(container, state, options = {}) {
               }
               feedCostMap[fId].cost += cost;
               const asFedKg = item.asFedKg || (item.dmKg / dmFrac) || 0;
+              const dmKg = item.dmKg || (asFedKg * dmFrac) || 0;
               feedCostMap[fId].dailyKg += asFedKg * groupSize;
               
+              totalAssignedAsFedKg += asFedKg * groupSize;
+
               const cat = feedCostMap[fId].category;
-              if (cat === 'roughage') forageCost += cost;
-              else if (cat === 'grain' || cat === 'protein' || cat === 'byproduct') concentrateCost += cost;
-              else otherCost += cost;
+              if (cat === 'roughage') {
+                forageCost += cost;
+                totalForageDmKg += dmKg * groupSize;
+                totalForageAsFedKg += asFedKg * groupSize;
+              } else if (cat === 'grain' || cat === 'protein' || cat === 'byproduct') {
+                concentrateCost += cost;
+                totalConcentrateDmKg += dmKg * groupSize;
+                totalConcentrateAsFedKg += asFedKg * groupSize;
+              } else {
+                otherCost += cost;
+                totalOtherDmKg += dmKg * groupSize;
+                totalOtherAsFedKg += asFedKg * groupSize;
+              }
             });
           }
         }
@@ -185,6 +224,30 @@ export async function renderDashboardPanel(container, state, options = {}) {
       assignedCows: lactatingAssignedCows
     };
 
+    // Katkı ve mineraller kesif yem bloğuna dahil edilir; toplam rasyon kuru maddesi paydadır
+    const totalDietDm = totalForageDmKg + totalConcentrateDmKg + totalOtherDmKg;
+    const totalConcAndOtherDm = totalConcentrateDmKg + totalOtherDmKg;
+    const totalConcAndOtherAsFed = totalConcentrateAsFedKg + totalOtherAsFedKg;
+
+    const rawForagePct = totalDietDm > 0 ? (totalForageDmKg / totalDietDm) * 100 : 0;
+    const rawConcPct = totalDietDm > 0 ? (totalConcAndOtherDm / totalDietDm) * 100 : 0;
+    const avgDmiPerCow = totalAssignedCows > 0 ? (totalAssignedDMI / totalAssignedCows) : 0;
+
+    feedIntakeEstimate = {
+      totalAsFed_kg: totalAssignedAsFedKg,
+      totalDmi_kg: totalAssignedDMI,
+      avgDmiPerCow: avgDmiPerCow,
+      foragePct: rawForagePct,
+      concentratePct: rawConcPct,
+      forageDm_kg: totalForageDmKg,
+      concentrateDm_kg: totalConcentrateDmKg,
+      otherDm_kg: totalOtherDmKg,
+      forageAsFed_kg: totalForageAsFedKg,
+      concentrateAsFed_kg: totalConcAndOtherAsFed,
+      otherAsFed_kg: totalOtherAsFedKg,
+      assignedCows: totalAssignedCows
+    };
+
   } else if (lastResult?.feasible && totalAnimals > 0) {
     // Çiftlik panelinde hiç rasyon ataması yoksa eski mantık (tekil rasyon x toplam hayvan)
     const econ = calcEconomics({
@@ -211,6 +274,57 @@ export async function renderDashboardPanel(container, state, options = {}) {
       dmi_kg: econ.daily.dmi_kg * totalAnimals,
       revenue_tl: econ.daily.revenue_tl * totalAnimals,
       fe: (lastAnimal.lactationStage !== 'far_off' && lastAnimal.lactationStage !== 'close_up') ? econ.daily.feedEfficiency : 0,
+      assignedCows: totalAnimals
+    };
+
+    let fallbackAsFed = 0;
+    let fallbackForageDm = 0;
+    let fallbackConcDm = 0;
+    let fallbackOtherDm = 0;
+    let fallbackForageAsFed = 0;
+    let fallbackConcAsFed = 0;
+    let fallbackOtherAsFed = 0;
+
+    (lastResult.items || []).forEach(it => {
+      const fId = it.feedId || it.id;
+      const feedDef = feeds.find(f => f.id === fId);
+      const cat = feedDef?.category || it.category || 'other';
+      const dmFrac = feedDef ? ((feedDef.dm || 100) / 100) : 1;
+      const asFed = it.asFedKg || (it.dmKg / dmFrac) || 0;
+      const dm = it.dmKg || (asFed * dmFrac) || 0;
+      fallbackAsFed += asFed * totalAnimals;
+      if (cat === 'roughage') {
+        fallbackForageDm += dm * totalAnimals;
+        fallbackForageAsFed += asFed * totalAnimals;
+      } else if (cat === 'grain' || cat === 'protein' || cat === 'byproduct') {
+        fallbackConcDm += dm * totalAnimals;
+        fallbackConcAsFed += asFed * totalAnimals;
+      } else {
+        fallbackOtherDm += dm * totalAnimals;
+        fallbackOtherAsFed += asFed * totalAnimals;
+      }
+    });
+
+    const totalDietDm = fallbackForageDm + fallbackConcDm + fallbackOtherDm;
+    const totalConcAndOtherDm = fallbackConcDm + fallbackOtherDm;
+    const totalConcAndOtherAsFed = fallbackConcAsFed + fallbackOtherAsFed;
+
+    const rawForagePct = totalDietDm > 0 ? (fallbackForageDm / totalDietDm) * 100 : 0;
+    const rawConcPct = totalDietDm > 0 ? (totalConcAndOtherDm / totalDietDm) * 100 : 0;
+    const achievedDmi = lastResult.dmi?.achieved_kg || (totalDietDm > 0 ? totalDietDm / totalAnimals : 0);
+
+    feedIntakeEstimate = {
+      totalAsFed_kg: fallbackAsFed,
+      totalDmi_kg: achievedDmi * totalAnimals,
+      avgDmiPerCow: achievedDmi,
+      foragePct: rawForagePct,
+      concentratePct: rawConcPct,
+      forageDm_kg: fallbackForageDm,
+      concentrateDm_kg: fallbackConcDm,
+      otherDm_kg: fallbackOtherDm,
+      forageAsFed_kg: fallbackForageAsFed,
+      concentrateAsFed_kg: totalConcAndOtherAsFed,
+      otherAsFed_kg: fallbackOtherAsFed,
       assignedCows: totalAnimals
     };
   }
@@ -295,14 +409,21 @@ export async function renderDashboardPanel(container, state, options = {}) {
         </div>
       </div>
 
-      <!-- 5 ana kart -->
+      <!-- Sürü Hesaplama Kapsamı Toolbar (Pills) -->
+      ${renderScopeBar(includeDryInIofc, lactatingAnimalCount, totalAnimals)}
+
+      <!-- 6 ana kart -->
       <div class="dashboard-grid">
         ${renderLastRationCard(lastResult, lastAt, lastAnimal, milkPrice, units)}
         ${renderHerdStatusCard(profiles, groups, totalAnimals)}
         ${renderIOFCCard(iofcEstimate, totalAnimals, iofcTrendPct)}
         ${renderProductionCard(productionEstimate, totalAnimals, prodTrendPct)}
-        ${renderRemindersCard(reminders)}\n        ${renderFeedCostCard(feedCostMap, forageCost, concentrateCost, otherCost)}
+        ${renderFeedIntakeCard(feedIntakeEstimate, totalAnimals)}
+        ${renderFeedCostCard(feedCostMap, forageCost, concentrateCost, otherCost)}
       </div>
+
+      <!-- Hatırlatıcılar & Uyarılar (Yatay kart) -->
+      ${renderRemindersCard(reminders)}
 
       <!-- Trend grafiği -->
       <div class="card mt-2">
@@ -341,18 +462,36 @@ export async function renderDashboardPanel(container, state, options = {}) {
     </div>
   `;
 
-  // Hızlı işlem butonlarını bağla
+  // Hızlı işlem ve uyarı navigasyon butonlarını bağla
   container.querySelectorAll('[data-nav]').forEach(btn => {
-    btn.addEventListener('click', () => onNavigate(btn.dataset.nav));
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onNavigate(btn.dataset.nav, {
+        profileId: btn.dataset.profileId || null,
+        obsId: btn.dataset.obsId || null,
+        metric: btn.dataset.metric || null,
+      });
+    });
   });
 
-  const dryToggle = container.querySelector('#dashIncludeDryToggle');
-  if (dryToggle) {
-    dryToggle.addEventListener('change', (e) => {
-      localStorage.setItem('dashIncludeDryInIofc', e.target.checked ? 'true' : 'false');
+  // Tıklanabilir hatırlatıcı kartlarına tıklandığında ok butonunu tetikle
+  container.querySelectorAll('.dash-reminder[data-clickable="true"]').forEach(item => {
+    item.addEventListener('click', (e) => {
+      if (e.target.closest('[data-nav]')) return;
+      const btn = item.querySelector('[data-nav]');
+      if (btn) btn.click();
+    });
+  });
+
+  // Sürü hesaplama kapsamı segmentli butonları
+  container.querySelectorAll('.dash-scope-pill').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const scope = btn.dataset.scope;
+      const includeDry = scope === 'all';
+      localStorage.setItem('dashIncludeDryInIofc', includeDry ? 'true' : 'false');
       renderDashboardPanel(container, state, options);
     });
-  }
+  });
 
   // Mini trend grafiği
   if (sevenDayObs.length >= 2) {
@@ -361,6 +500,29 @@ export async function renderDashboardPanel(container, state, options = {}) {
 }
 
 // ─── Kart Render'ları ────────────────────────────────────────────────────────
+
+function renderScopeBar(includeDry, lactatingCount, totalCount) {
+  return `
+    <div class="dash-scope-bar">
+      <div class="dash-scope-info">
+        <i class="ti ti-adjustments-horizontal"></i>
+        <span class="dash-scope-title">${t('dashboard.herd_calc_scope') || 'Sürü Hesaplama Kapsamı:'}</span>
+        <span class="dash-scope-desc text-muted">${includeDry ? (t('dashboard.scope_desc_all') || 'Tüm sürü ve kuru dönem grupları dahil') : (t('dashboard.scope_desc_lactating') || 'Yalnızca aktif süt veren laktasyon grupları')}</span>
+      </div>
+      <div class="dash-scope-pills" role="group" aria-label="${t('dashboard.herd_calc_scope') || 'Sürü Hesaplama Kapsamı'}">
+        <button type="button" class="dash-scope-pill ${!includeDry ? 'active' : ''}" data-scope="lactating" title="${t('dashboard.scope_lactating_tip') || 'Kuru dönemleri hesaplamadan çıkarır'}">
+          <i class="ti ti-droplet"></i>
+          <span>${t('dashboard.scope_lactating_only') || 'Sadece Sağmallar'}</span>
+          <span class="dash-scope-badge">${lactatingCount.toLocaleString()} ${t('dashboard.head_unit') || 'Baş'}</span>
+        </button>
+        <button type="button" class="dash-scope-pill ${includeDry ? 'active' : ''}" data-scope="all" title="${t('dashboard.scope_all_tip') || 'Kuru dönem gruplarını hesaplamaya dahil eder'}">
+          <i class="ti ti-leaf"></i>
+          <span>${t('dashboard.scope_include_dry') || 'Kuru Dönemler Dahil'}</span>
+          <span class="dash-scope-badge">${totalCount.toLocaleString()} ${t('dashboard.head_unit') || 'Baş'}</span>
+        </button>
+      </div>
+    </div>`;
+}
 
 function renderLastRationCard(result, lastAt, animal, milkPrice, units = 'metric') {
   if (!result) {
@@ -508,18 +670,7 @@ function renderIOFCCard(iofc, totalAnimals, trend) {
   if (!iofc) {
     return `
       <div class="dash-card">
-        <div class="dash-card-title" style="display:flex; justify-content:space-between; align-items:center;">
-        <div><i class="ti ti-coins"></i> ${t('dashboard.estimated_iofc')}</div>
-        <label class="m-0 d-flex align-items-center gap-2" style="cursor: pointer; user-select: none;">
-          <span style="font-size: 0.75rem; color: var(--text-secondary); font-weight: normal;">${t('dashboard.include_dry')}</span>
-          <div class="custom-toggle-switch">
-            <input type="checkbox" id="dashIncludeDryToggle" ${localStorage.getItem('dashIncludeDryInIofc') !== 'false' ? 'checked' : ''}>
-            <div class="custom-toggle-switch-bg">
-              <div class="custom-toggle-switch-handle"></div>
-            </div>
-          </div>
-        </label>
-      </div>
+        <div class="dash-card-title"><i class="ti ti-coins"></i> ${t('dashboard.estimated_iofc')}</div>
         <div class="empty-state" style="padding:1rem">
           <p class="text-muted">
             ${totalAnimals === 0
@@ -539,18 +690,7 @@ function renderIOFCCard(iofc, totalAnimals, trend) {
 
   return `
     <div class="dash-card">
-      <div class="dash-card-title" style="display:flex; justify-content:space-between; align-items:center;">
-        <div><i class="ti ti-coins"></i> ${t('dashboard.estimated_iofc')}</div>
-        <label class="m-0 d-flex align-items-center gap-2" style="cursor: pointer; user-select: none;">
-          <span style="font-size: 0.75rem; color: var(--text-secondary); font-weight: normal;">${t('dashboard.include_dry')}</span>
-          <div class="custom-toggle-switch">
-            <input type="checkbox" id="dashIncludeDryToggle" ${localStorage.getItem('dashIncludeDryInIofc') !== 'false' ? 'checked' : ''}>
-            <div class="custom-toggle-switch-bg">
-              <div class="custom-toggle-switch-handle"></div>
-            </div>
-          </div>
-        </label>
-      </div>
+      <div class="dash-card-title"><i class="ti ti-coins"></i> ${t('dashboard.estimated_iofc')}</div>
       <div class="dash-stats-row">
         <div class="dash-stat">
           <div class="dash-stat-val" style="color:${statusColor}">${fmt(iofc.perCow, 0)}</div>
@@ -589,30 +729,42 @@ function renderIOFCCard(iofc, totalAnimals, trend) {
 function renderRemindersCard(reminders) {
   if (reminders.length === 0) {
     return `
-      <div class="dash-card">
-        <div class="dash-card-title"><i class="ti ti-circle-check"></i> ${t('dashboard.reminders')}</div>
-        <div class="empty-state" style="padding:1rem">
+      <div class="card mt-2">
+        <div class="card-title">
+          <i class="ti ti-circle-check"></i> ${t('dashboard.reminders')}
+          <span class="text-small text-muted" style="font-weight:400;margin-left:auto">0</span>
+        </div>
+        <div class="empty-state" style="padding:1.5rem">
           <p class="text-muted">${t('dashboard.no_reminders')}</p>
         </div>
       </div>`;
   }
 
   return `
-    <div class="dash-card">
-      <div class="dash-card-title">
+    <div class="card mt-2">
+      <div class="card-title">
         <i class="ti ti-alert-triangle"></i> ${t('dashboard.reminders')}
-        <span class="text-small text-muted" style="font-weight:400;margin-left:auto">${reminders.length}</span>
+        <span class="text-small text-muted" style="font-weight:400;margin-left:auto">
+          ${reminders.length}
+        </span>
       </div>
       <ul class="dash-reminders">
         ${reminders.map(r => `
-          <li class="dash-reminder dash-reminder-${r.level}">
+          <li class="dash-reminder dash-reminder-${r.level}" ${r.nav ? 'data-clickable="true"' : ''}>
             <span class="dash-reminder-icon"><i class="ti ${r.icon}"></i></span>
             <div class="dash-reminder-body">
               <div class="dash-reminder-title">${escHtml(r.title)}</div>
+              ${r.meta ? `
+                <div class="dash-reminder-meta">
+                  ${r.meta.profile ? `<span class="dash-meta-badge"><i class="ti ti-user-circle"></i> <strong>${t('dashboard.obs_profile_label')}:</strong> ${escHtml(r.meta.profile)}</span>` : ''}
+                  ${r.meta.observation ? `<span class="dash-meta-badge"><i class="ti ti-report-analytics"></i> <strong>${t('dashboard.obs_param_label')}:</strong> ${escHtml(r.meta.observation)}</span>` : ''}
+                  ${r.meta.record ? `<span class="dash-meta-badge"><i class="ti ti-calendar"></i> <strong>${t('dashboard.obs_record_label')}:</strong> ${escHtml(r.meta.record)}</span>` : ''}
+                </div>
+              ` : ''}
               <div class="dash-reminder-text">${escHtml(r.text)}</div>
             </div>
             ${r.nav
-              ? `<button class="btn btn-sm btn-secondary" data-nav="${r.nav}" aria-label="Git"><i class="ti ti-arrow-right"></i></button>`
+              ? `<button class="btn btn-sm btn-secondary dash-reminder-action" data-nav="${escHtml(r.nav)}" ${r.profileId ? `data-profile-id="${escHtml(r.profileId)}"` : ''} ${r.obsId ? `data-obs-id="${escHtml(r.obsId)}"` : ''} ${r.metric ? `data-metric="${escHtml(r.metric)}"` : ''} aria-label="Git" title="Gözleme Git"><i class="ti ti-arrow-right"></i></button>`
               : ''}
           </li>
         `).join('')}
@@ -622,7 +774,7 @@ function renderRemindersCard(reminders) {
 
 // ─── Hatırlatıcı Üreteç ───────────────────────────────────────────────────────
 
-function buildReminders({ lastResult, observations, profiles, animal = {}, stockTracking = {}, groups = [], rations = [], feedCostMap = {} }) {
+export function buildReminders({ lastResult, observations, profiles, animal = {}, stockTracking = {}, groups = [], rations = [], feedCostMap = {} }) {
   const reminders = [];
 
   // Rasyon durumu uyarıları
@@ -734,75 +886,200 @@ function buildReminders({ lastResult, observations, profiles, animal = {}, stock
     }
   });
 
-  // Gözlem trendi uyarıları (en son profilin son 4 gözlemi)
-  if (observations.length >= 2 && profiles.length > 0) {
-    // En son gözlem alınan profil ID
-    const lastObsProfile = observations[0]?.profileId;
-    const profileObs = observations
-      .filter(o => o.profileId === lastObsProfile)
-      .slice(0, 8);   // son 8 ölçüm
-    const profile = profiles.find(p => p.id === lastObsProfile);
-
-    if (profile && profileObs.length >= 2) {
-      const series = [...profileObs].reverse();
-      const bcs = calcLinearTrend(series.map(o => o.bcs).filter(Number.isFinite));
-      const my  = calcLinearTrend(series.map(o => o.milkYield).filter(Number.isFinite));
-
-      const pname = profile.name || profile.id;
-      if (bcs && bcs.slope < -0.05) {
-        reminders.push({
-          level: 'warn',
-          icon: 'ti-trending-down',
-          title: t('dashboard.rem_bcs_down_t', { name: pname }),
-          text: t('dashboard.rem_bcs_down_x', { slope: bcs.slope.toFixed(3) }),
-          nav: 'observations',
-        });
-      } else if (bcs && bcs.slope > 0.05) {
-        reminders.push({
-          level: 'warn',
-          icon: 'ti-trending-up',
-          title: t('dashboard.rem_bcs_up_t', { name: pname }),
-          text: t('dashboard.rem_bcs_up_x', { slope: bcs.slope.toFixed(3) }),
-          nav: 'observations',
-        });
-      }
-
-      if (my && my.slope < -0.5) {
-        reminders.push({
-          level: 'warn',
-          icon: 'ti-trending-down',
-          title: t('dashboard.rem_my_down_t', { name: pname }),
-          text: t('dashboard.rem_my_down_x', { slope: my.slope.toFixed(2) }),
-          nav: 'observations',
-        });
-      }
-    }
-  }
-
-  // Gözlem güncelleme hatırlatıcısı (uzun süre kayıt yoksa)
+  // Gözlem trendi uyarıları (her profil için son ölçümler)
   if (profiles.length > 0 && observations.length > 0) {
-    const latestObsDate = new Date(observations[0].date);
-    const daysSince = (Date.now() - latestObsDate.getTime()) / (1000 * 60 * 60 * 24);
-    if (daysSince > 14) {
+    const fmtDate = (dStr) => {
+      if (!dStr) return '';
+      const d = new Date(dStr);
+      return isNaN(d.getTime()) ? dStr : d.toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', year: 'numeric' });
+    };
+
+    profiles.forEach(profile => {
+      const profileObs = observations
+        .filter(o => o.profileId === profile.id)
+        .sort(compareObservationsDesc)
+        .slice(0, 8);   // son 8 ölçüm (en yeni ilk)
+
+      if (profileObs.length >= 2) {
+        const series = [...profileObs].reverse(); // kronolojik
+        const bcsObs = profileObs.filter(o => Number.isFinite(o.bcs));
+        const myObs = profileObs.filter(o => Number.isFinite(o.milkYield));
+
+        const bcs = calcLinearTrend(series.map(o => o.bcs).filter(Number.isFinite));
+        const my  = calcLinearTrend(series.map(o => o.milkYield).filter(Number.isFinite));
+
+        const group = groups.find(g => g.id === profile.groupId);
+        const profileDisplayName = profile.name || profile.id;
+        const profileFullName = group ? `${profileDisplayName} (${group.name})` : profileDisplayName;
+
+        if (bcs && bcs.slope < -0.05) {
+          const latestBcs = bcsObs[0];
+          const earliestBcs = bcsObs[bcsObs.length - 1];
+          const dateStr = fmtDate(latestBcs?.date);
+          const recordInfo = latestBcs 
+            ? `${dateStr} (${latestBcs.bcs.toFixed(2)} BCS, son ${bcsObs.length} kayıt)` 
+            : `Son ${profileObs.length} kayıt`;
+
+          reminders.push({
+            level: 'warn',
+            icon: 'ti-trending-down',
+            title: t('dashboard.rem_bcs_down_t', { name: profileDisplayName }),
+            text: t('dashboard.rem_bcs_down_x', { slope: bcs.slope.toFixed(3) }) + (earliestBcs && latestBcs && bcsObs.length > 1 ? ` (${earliestBcs.bcs.toFixed(2)} → ${latestBcs.bcs.toFixed(2)})` : ''),
+            nav: 'observations',
+            profileId: profile.id,
+            obsId: latestBcs?.id || profileObs[0]?.id,
+            metric: 'bcs',
+            meta: {
+              profile: profileFullName,
+              observation: t('dashboard.obs_bcs_name'),
+              record: recordInfo,
+            }
+          });
+        } else if (bcs && bcs.slope > 0.05) {
+          const latestBcs = bcsObs[0];
+          const earliestBcs = bcsObs[bcsObs.length - 1];
+          const dateStr = fmtDate(latestBcs?.date);
+          const recordInfo = latestBcs 
+            ? `${dateStr} (${latestBcs.bcs.toFixed(2)} BCS, son ${bcsObs.length} kayıt)` 
+            : `Son ${profileObs.length} kayıt`;
+
+          reminders.push({
+            level: 'warn',
+            icon: 'ti-trending-up',
+            title: t('dashboard.rem_bcs_up_t', { name: profileDisplayName }),
+            text: t('dashboard.rem_bcs_up_x', { slope: bcs.slope.toFixed(3) }) + (earliestBcs && latestBcs && bcsObs.length > 1 ? ` (${earliestBcs.bcs.toFixed(2)} → ${latestBcs.bcs.toFixed(2)})` : ''),
+            nav: 'observations',
+            profileId: profile.id,
+            obsId: latestBcs?.id || profileObs[0]?.id,
+            metric: 'bcs',
+            meta: {
+              profile: profileFullName,
+              observation: t('dashboard.obs_bcs_name'),
+              record: recordInfo,
+            }
+          });
+        }
+
+        if (my && my.slope < -0.5) {
+          const latestMy = myObs[0];
+          const earliestMy = myObs[myObs.length - 1];
+          const dateStr = fmtDate(latestMy?.date);
+          const recordInfo = latestMy 
+            ? `${dateStr} (${latestMy.milkYield.toFixed(1)} kg, son ${myObs.length} kayıt)` 
+            : `Son ${profileObs.length} kayıt`;
+
+          reminders.push({
+            level: 'warn',
+            icon: 'ti-trending-down',
+            title: t('dashboard.rem_my_down_t', { name: profileDisplayName }),
+            text: t('dashboard.rem_my_down_x', { slope: my.slope.toFixed(2) }) + (earliestMy && latestMy && myObs.length > 1 ? ` (${earliestMy.milkYield.toFixed(1)} → ${latestMy.milkYield.toFixed(1)} kg)` : ''),
+            nav: 'observations',
+            profileId: profile.id,
+            obsId: latestMy?.id || profileObs[0]?.id,
+            metric: 'milkYield',
+            meta: {
+              profile: profileFullName,
+              observation: t('dashboard.obs_my_name'),
+              record: recordInfo,
+            }
+          });
+        }
+      }
+    });
+
+    // Gözlem güncelleme hatırlatıcısı (uzun süre kayıt yapılmayan profiller)
+    const overdueProfiles = [];
+    profiles.forEach(profile => {
+      const pObs = observations.filter(o => o.profileId === profile.id);
+      if (pObs.length > 0) {
+        const latestObsDate = new Date(pObs[0].date);
+        const daysSince = (Date.now() - latestObsDate.getTime()) / (1000 * 60 * 60 * 24);
+        if (daysSince > 14) {
+          overdueProfiles.push({ profile, pObs, daysSince: Math.floor(daysSince) });
+        }
+      }
+    });
+
+    if (overdueProfiles.length === 1) {
+      const { profile, pObs, daysSince } = overdueProfiles[0];
+      const group = groups.find(g => g.id === profile.groupId);
+      const profileDisplayName = profile.name || profile.id;
+      const profileFullName = group ? `${profileDisplayName} (${group.name})` : profileDisplayName;
+      const dStr = fmtDate(pObs[0].date);
       reminders.push({
         level: 'info',
         icon: 'ti-calendar',
-        title: t('dashboard.rem_obs_late_t'),
-        text: t('dashboard.rem_obs_late_x', { d: Math.floor(daysSince) }),
+        title: t('dashboard.rem_obs_late_t') + ` (${profileDisplayName})`,
+        text: t('dashboard.rem_obs_late_x', { d: daysSince }),
         nav: 'observations',
+        profileId: profile.id,
+        obsId: pObs[0].id,
+        meta: {
+          profile: profileFullName,
+          observation: t('obs.title') || 'Saha Gözlemleri',
+          record: `Son kayıt: ${dStr} (${daysSince} gün önce)`,
+        }
+      });
+    } else if (overdueProfiles.length > 1) {
+      const names = overdueProfiles.map(o => o.profile.name || o.profile.id);
+      const previewNames = names.slice(0, 3).join(', ') + (names.length > 3 ? ` ve ${names.length - 3} profil daha` : '');
+      const minDays = Math.min(...overdueProfiles.map(o => o.daysSince));
+      reminders.push({
+        level: 'info',
+        icon: 'ti-calendar',
+        title: `${t('dashboard.rem_obs_late_t')} (${overdueProfiles.length} Profil)`,
+        text: `${previewNames} için en son ${minDays}+ gündür gözlem girilmedi. Haftalık ölçüm önerilir.`,
+        nav: 'observations',
+        profileId: overdueProfiles[0].profile.id,
+        meta: {
+          profile: `${overdueProfiles.length} profil gecikmiş`,
+          observation: t('obs.title') || 'Saha Gözlemleri',
+          record: previewNames,
+        }
       });
     }
   }
 
-  // Profil var ama gözlem yok
-  if (profiles.length > 0 && observations.length === 0) {
-    reminders.push({
-      level: 'info',
-      icon: 'ti-bulb',
-      title: t('dashboard.rem_no_obs_t'),
-      text: t('dashboard.rem_no_obs_x'),
-      nav: 'observations',
-    });
+  // Profil var ama hiç gözlem yoksa (özet kart)
+  if (profiles.length > 0) {
+    const profilesWithObs = new Set(observations.map(o => o.profileId));
+    const missingProfiles = profiles.filter(p => !profilesWithObs.has(p.id));
+
+    if (missingProfiles.length === 1) {
+      const profile = missingProfiles[0];
+      const group = groups.find(g => g.id === profile.groupId);
+      const profileDisplayName = profile.name || profile.id;
+      const profileFullName = group ? `${profileDisplayName} (${group.name})` : profileDisplayName;
+      reminders.push({
+        level: 'info',
+        icon: 'ti-bulb',
+        title: t('dashboard.rem_no_obs_t') + ` (${profileDisplayName})`,
+        text: t('dashboard.rem_no_obs_x'),
+        nav: 'observations',
+        profileId: profile.id,
+        meta: {
+          profile: profileFullName,
+          observation: t('obs.title') || 'Saha Gözlemleri',
+          record: 'Henüz kayıt girilmedi',
+        }
+      });
+    } else if (missingProfiles.length > 1) {
+      const names = missingProfiles.map(p => p.name || p.id);
+      const previewNames = names.slice(0, 3).join(', ') + (names.length > 3 ? ` ve ${names.length - 3} profil daha` : '');
+      reminders.push({
+        level: 'info',
+        icon: 'ti-bulb',
+        title: `${t('dashboard.rem_no_obs_t')} (${missingProfiles.length} Profil)`,
+        text: `${previewNames} için henüz saha gözlem kaydı girilmedi.`,
+        nav: 'observations',
+        profileId: missingProfiles[0].id,
+        meta: {
+          profile: `${missingProfiles.length} profil`,
+          observation: t('obs.title') || 'Saha Gözlemleri',
+          record: previewNames,
+        }
+      });
+    }
   }
 
   // Stok Takibi uyarıları
@@ -842,6 +1119,10 @@ function buildReminders({ lastResult, observations, profiles, animal = {}, stock
     });
   }
 
+  // Öncelik sırasına göre sırala: danger > warn > info
+  const levelOrder = { danger: 1, warn: 2, info: 3 };
+  reminders.sort((a, b) => (levelOrder[a.level] || 99) - (levelOrder[b.level] || 99));
+
   return reminders;
 }
 
@@ -852,7 +1133,7 @@ function filterLastDays(observations, days) {
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
   return observations
     .filter(o => o.date && new Date(o.date).getTime() >= cutoff)
-    .sort((a, b) => new Date(a.date) - new Date(b.date));   // kronolojik
+    .sort(compareObservationsAsc);   // kronolojik
 }
 
 function drawTrendChart(canvas, observations) {
@@ -862,9 +1143,16 @@ function drawTrendChart(canvas, observations) {
     trendChartInstance = null;
   }
 
-  const labels = observations.map(o =>
-    new Date(o.date).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit' })
-  );
+  const labels = observations.map(o => {
+    const d = new Date(o.date);
+    const dateStr = d.toLocaleDateString(undefined, { day: '2-digit', month: '2-digit' });
+    const hasTime = !isNaN(d.getTime()) && (d.getHours() !== 0 || d.getMinutes() !== 0 || d.getSeconds() !== 0);
+    const timeObj = hasTime ? d : (o._createdAt ? new Date(o._createdAt) : null);
+    const timeStr = timeObj && !isNaN(timeObj.getTime())
+      ? ` ${timeObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+      : '';
+    return dateStr + timeStr;
+  });
   const myData  = observations.map(o => o.milkYield ?? null);
   const bcsData = observations.map(o => o.bcs ?? null);
   const dmiData = observations.map(o => o.dmiActual ?? null);
@@ -951,13 +1239,24 @@ function renderProductionCard(prod, totalAnimals, trend) {
     trendHtml = `<div style="font-size: 0.75rem; font-weight: 600; color: ${color}; display: flex; align-items: center; gap: 0.2rem; justify-content: center; margin-top: 0.2rem;"><i class="ti ${icon}"></i> ${sign}${trend.toFixed(1)}%</div>`;
   }
 
-  if (!prod) return '';
+  if (!prod) {
+    return `
+      <div class="dash-card">
+        <div class="dash-card-title"><i class="ti ti-activity"></i> ${t('dashboard.production_perf') || 'Sürü Performansı & Üretim'}</div>
+        <div class="empty-state" style="padding:1rem">
+          <p class="text-muted">${totalAnimals === 0 ? t('dashboard.iofc_no_herd') : (t('dashboard.prod_no_data') || 'Sürü performansı için rasyon atanmış profil bulunamadı.')}</p>
+          <button class="btn btn-sm btn-primary mt-1" data-nav="${totalAnimals === 0 ? 'animal' : 'herd'}">
+            ${totalAnimals === 0 ? t('dashboard.go_profile') : (t('dashboard.herd_optimize') || 'Sürü Modu')}
+          </button>
+        </div>
+      </div>`;
+  }
 
   const feColor = prod.fe >= 1.5 ? 'var(--success)' : prod.fe >= 1.3 ? 'var(--primary)' : 'var(--warning)';
 
   return `
     <div class="dash-card">
-      <div class="dash-card-title"><i class="ti ti-chart-pie"></i> ${t('dashboard.production_perf') || 'Sürü Performansı & Üretim'}</div>
+      <div class="dash-card-title"><i class="ti ti-activity"></i> ${t('dashboard.production_perf') || 'Sürü Performansı & Üretim'}</div>
       <div class="dash-stats-row">
         <div class="dash-stat">
           <div class="dash-stat-val">
@@ -984,6 +1283,88 @@ function renderProductionCard(prod, totalAnimals, trend) {
       </div>
       <div class="text-small text-muted mt-1" style="line-height:1.4">
         ${t('dashboard.prod_note') || 'ⓘ FE = ECM / DMI. Sadece rasyon atalı gruplar baz alınmıştır.'}
+      </div>
+    </div>`;
+}
+
+function renderFeedIntakeCard(intake, totalAnimals) {
+  if (!intake) {
+    return `
+      <div class="dash-card">
+        <div class="dash-card-title"><i class="ti ti-leaf"></i> ${t('dashboard.feed_intake_title') || 'Yem Tüketimi & TMR Dağılımı (Sürü)'}</div>
+        <div class="empty-state" style="padding:1rem">
+          <p class="text-muted">${totalAnimals === 0 ? t('dashboard.iofc_no_herd') : (t('dashboard.feed_no_data') || 'Yem tüketimi için rasyon atanmış profil bulunamadı.')}</p>
+          <button class="btn btn-sm btn-primary mt-1" data-nav="${totalAnimals === 0 ? 'animal' : 'herd'}">
+            ${totalAnimals === 0 ? t('dashboard.go_profile') : (t('dashboard.herd_optimize') || 'Sürü Modu')}
+          </button>
+        </div>
+      </div>`;
+  }
+
+  const tmrVal = intake.totalAsFed_kg >= 1000
+    ? (intake.totalAsFed_kg / 1000).toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+    : intake.totalAsFed_kg.toLocaleString(undefined, { maximumFractionDigits: 0 });
+  const tmrUnit = intake.totalAsFed_kg >= 1000 ? 'TON/GÜN' : 'KG/GÜN';
+
+  const dmiVal = intake.avgDmiPerCow.toFixed(1);
+
+  let statusColor = 'var(--primary)';
+  let statusText = t('dashboard.forage_ideal') || 'İdeal Rumen Dengesi (%50-65 Kaba)';
+  if (intake.foragePct >= 50 && intake.foragePct <= 65) {
+    statusColor = 'var(--success)';
+    statusText = t('dashboard.forage_ideal') || 'İdeal Rumen Dengesi (%50-65 Kaba)';
+  } else if (intake.foragePct < 40) {
+    statusColor = 'var(--danger)';
+    statusText = t('dashboard.forage_acidosis_risk') || 'Yüksek Asidoz Riski (<%40 Kaba)';
+  } else if (intake.foragePct < 50) {
+    statusColor = 'var(--warning)';
+    statusText = t('dashboard.forage_low') || 'Düşük Kaba Yem (%40-50 Kaba)';
+  } else {
+    statusColor = 'var(--primary)';
+    statusText = t('dashboard.forage_high') || 'Yüksek Kaba Yem (>%65 Kaba)';
+  }
+
+  const foragePctFormatted = intake.foragePct.toFixed(1);
+  const concPctFormatted = intake.concentratePct.toFixed(1);
+  const forageTon = (intake.forageAsFed_kg / 1000).toFixed(1);
+  const concTon = (intake.concentrateAsFed_kg / 1000).toFixed(1);
+
+  return `
+    <div class="dash-card">
+      <div class="dash-card-title"><i class="ti ti-leaf"></i> ${t('dashboard.feed_intake_title') || 'Yem Tüketimi & TMR Dağılımı (Sürü)'}</div>
+      <div class="dash-stats-row">
+        <div class="dash-stat">
+          <div class="dash-stat-val">${tmrVal} <span style="font-size:0.7rem; font-weight:600; color:var(--text-muted);">${tmrUnit}</span></div>
+          <div class="dash-stat-lbl">${t('dashboard.stat_total_tmr') || 'Toplam TMR (Yaş / Gün)'}</div>
+        </div>
+        <div class="dash-stat">
+          <div class="dash-stat-val">${dmiVal} <span style="font-size:0.7rem; font-weight:600; color:var(--text-muted);">KG</span></div>
+          <div class="dash-stat-lbl">${t('dashboard.stat_avg_dmi') || 'Ort. KMT (İnek/Gün)'}</div>
+        </div>
+        <div class="dash-stat">
+          <div class="dash-stat-val" style="font-size:clamp(0.95rem, 3.2vw, 1.25rem); color:${statusColor}">%${foragePctFormatted} / %${concPctFormatted}</div>
+          <div class="dash-stat-lbl">${t('dashboard.stat_forage_conc') || 'Kaba / Kesif'}</div>
+        </div>
+      </div>
+
+      <!-- Kaba / Kesif Görsel Segment Çubuğu -->
+      <div style="margin: 0.55rem 0 0.4rem 0;">
+        <div style="height: 16px; border-radius: 8px; overflow: hidden; display: flex; box-shadow: inset 0 1px 2px rgba(0,0,0,0.12); font-size: 0.65rem; font-weight: 700; color: #fff; line-height: 16px; text-align: center;">
+          <div style="width: ${intake.foragePct}%; background: #10b981; display: flex; align-items: center; justify-content: center; min-width: ${intake.foragePct > 0 ? '20px' : '0'}; transition: width 0.3s ease;" title="Kaba Yem: %${foragePctFormatted} (${forageTon} Ton/Gün)">
+            ${intake.foragePct >= 18 ? `%${Math.round(intake.foragePct)} Kaba` : ''}
+          </div>
+          <div style="width: ${intake.concentratePct}%; background: #3b82f6; display: flex; align-items: center; justify-content: center; min-width: ${intake.concentratePct > 0 ? '20px' : '0'}; transition: width 0.3s ease;" title="Kesif Yem & Katkılar: %${concPctFormatted} (${concTon} Ton/Gün)">
+            ${intake.concentratePct >= 18 ? `%${Math.round(intake.concentratePct)} Kesif & Katkı` : ''}
+          </div>
+        </div>
+      </div>
+
+      <div class="dash-card-iofc">
+        <b style="color:${statusColor}">${statusText}</b>
+        &middot; ${t('dashboard.based_on', { n: intake.assignedCows !== undefined ? intake.assignedCows : totalAnimals })}
+      </div>
+      <div class="text-small text-muted mt-1" style="line-height:1.4">
+        ${t('dashboard.feed_intake_note') || 'ⓘ Çiftlik panelindeki atalı rasyonlara dayanır. Katkı ve mineraller kesif yem grubuna dahildir.'}
       </div>
     </div>`;
 }

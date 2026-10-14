@@ -137,12 +137,17 @@ async function renderFarmEdit(id) {
   body.querySelector('#fe-save').addEventListener('click', async () => {
     const name = body.querySelector('#fe-name').value.trim();
     if (!name) { showToast(t('farm.name_req'), 'warn'); return; }
+    const science = body.querySelector('#fe-science').value;
     await farmPut({
       ...f, name,
       address: body.querySelector('#fe-address').value.trim(),
       advisor: body.querySelector('#fe-advisor').value.trim(),
-      science: body.querySelector('#fe-science').value,
+      science,
     });
+    // Eğer düzenlenen çiftlik aktif çiftlikse ve bilim sistemi seçildiyse genel ayarı da güncelle
+    if (f.id === getActiveFarmId() && science) {
+      saveSettings({ science: { system: science } });
+    }
     showToast(t('farm.saved'), 'success');
     await refreshFarmButton();
     await renderFarmList();

@@ -422,6 +422,11 @@ function setupProfileHandlers(container, state, profiles, groups) {
     delete state.animal._profileId;
     state.animal.name = '';
     state.animal.groupId = '';
+    const d = getSettings().defaults || {};
+    if (Number.isFinite(d.parity)) state.animal.parity = d.parity;
+    if (Number.isFinite(d.bcs)) state.animal.bcs = d.bcs;
+    if (Number.isFinite(d.ambientTemp)) state.animal.ambientTemp = d.ambientTemp;
+    if (Number.isFinite(d.humidity)) state.animal.humidity = d.humidity;
     syncHerdSize('');
     showToast(t('acalc.profile_new'), 'info');
     renderAnimalForm(container, state);

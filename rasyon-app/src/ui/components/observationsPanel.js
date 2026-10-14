@@ -8,6 +8,7 @@
 import {
   animalProfileGetAll, rationGetById, rationGetAll,
   observationAdd, observationGetByProfile, observationDelete, observationDeleteByProfile,
+  compareObservationsDesc
 } from '../../data/db.js';
 import { analyzeObservations, performanceGrade } from '../../core/observationAnalysis.js';
 import { resolveDmiMethod } from '../../core/animalRequirements.js';  // FAZ 17.3: tahmini KMT bilim sistemiyle tutarlı
@@ -52,7 +53,16 @@ function drawObservationCharts(observations, analysis) {
   const series = [...observations].reverse();
   const trendCanvas = document.getElementById('obs-trend-chart');
   if (trendCanvas && series.length >= 2) {
-    const labels = series.map(o => new Date(o.date).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit' }));
+    const labels = series.map(o => {
+      const d = new Date(o.date);
+      const dateStr = d.toLocaleDateString(undefined, { day: '2-digit', month: '2-digit' });
+      const hasTime = !isNaN(d.getTime()) && (d.getHours() !== 0 || d.getMinutes() !== 0 || d.getSeconds() !== 0);
+      const timeObj = hasTime ? d : (o._createdAt ? new Date(o._createdAt) : null);
+      const timeStr = timeObj && !isNaN(timeObj.getTime())
+        ? ` ${timeObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+        : '';
+      return dateStr + timeStr;
+    });
     _obsTrendChart = new Chart(trendCanvas, {
       type: 'line',
       data: {
@@ -119,7 +129,7 @@ function drawObservationCharts(observations, analysis) {
   }
 }
 
-export async function renderObservationsPanel(container, state) {
+export async function renderObservationsPanel(container, state, navParams = null) {
   const [profiles, allRations] = await Promise.all([
     animalProfileGetAll().catch(() => []),
     rationGetAll().catch(() => [])
@@ -148,8 +158,12 @@ export async function renderObservationsPanel(container, state) {
     return;
   }
 
-  // Aktif profil seçimi (state'ten ya da ilkinden)
-  let activeProfileId = state.activeObservationProfileId || profiles[0].id;
+  // Aktif profil seçimi (navParams, state'ten ya da ilkinden)
+  const targetProfileId = navParams?.profileId || state.activeObservationProfileId;
+  let activeProfileId = (targetProfileId && profiles.some(p => p.id === targetProfileId))
+    ? targetProfileId
+    : profiles[0].id;
+  state.activeObservationProfileId = activeProfileId;
   let activeProfile = profiles.find(p => p.id === activeProfileId) || profiles[0];
 
   container.innerHTML = `
@@ -301,6 +315,15 @@ export async function renderObservationsPanel(container, state) {
   // FAZ 22.2: sürü-geneli validasyon — tüm profillerin gözlemlerini topla (profil bağımsız).
   renderHerdValidation(container, profiles).catch(() => { });
 
+  // Dashboard uyarısından navigasyon yapılmışsa ilgili kayda veya trende odaklan
+  const highlightTarget = navParams || state.observationNavHighlight;
+  if (highlightTarget) {
+    state.observationNavHighlight = null;
+    setTimeout(() => {
+      scrollToObservation(container, highlightTarget);
+    }, 150);
+  }
+
   // Profil değişimi
   container.querySelector('#obs-profile-select').addEventListener('change', async (e) => {
     const id = e.target.value;
@@ -318,20 +341,39 @@ export async function renderObservationsPanel(container, state) {
   // Yeni gözlem formu — canlı validasyon (FAZ 15.9)
   attachLiveValidation(container.querySelector('#obs-form'), OBSERVATION_FIELD_BINDINGS);
 
+  let isSubmitting = false;
   container.querySelector('#obs-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     // FAZ 15.9: Submit öncesi validasyon — ihlal varsa toast + focus
     const validation = validateFormElement(e.target, OBSERVATION_FIELD_BINDINGS);
     if (!validation.ok) {
       showToast(summarizeErrors(validation.errors), 'warn');
       return;
     }
+
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    isSubmitting = true;
+    if (submitBtn) submitBtn.disabled = true;
+
     const fd = new FormData(e.target);
-    const date = fd.get('date');
+    const dateVal = fd.get('date');
+    const now = new Date();
+    let obsDate;
+    if (dateVal) {
+      const [y, m, d] = dateVal.split('-').map(Number);
+      // Seçilen tarihi, kaydetme anındaki güncel saat, dakika, saniye ve milisaniye ile otomatik birleştir
+      const localDate = new Date(y, m - 1, d, now.getHours(), now.getMinutes(), now.getSeconds(), now.getMilliseconds());
+      obsDate = localDate.toISOString();
+    } else {
+      obsDate = now.toISOString();
+    }
+
     try {
       await observationAdd({
         profileId: activeProfile.id,
-        date: date ? new Date(date).toISOString() : new Date().toISOString(),
+        date: obsDate,
         milkYield: !Number.isNaN(parseFloat(fd.get('milkYield'))) ? parseFloat(fd.get('milkYield')) : null,
         milkFat: !Number.isNaN(parseFloat(fd.get('milkFat'))) ? parseFloat(fd.get('milkFat')) : null,
         milkProtein: !Number.isNaN(parseFloat(fd.get('milkProtein'))) ? parseFloat(fd.get('milkProtein')) : null,
@@ -351,6 +393,9 @@ export async function renderObservationsPanel(container, state) {
     } catch (err) {
       console.error(err);
       showToast(t('obs.save_err') + err.message, 'error');
+    } finally {
+      isSubmitting = false;
+      if (submitBtn) submitBtn.disabled = false;
     }
   });
 
@@ -664,23 +709,23 @@ function renderAnalysis(a, validations = {}, state, profile, hasRationResult) {
 <table class="diag-table">
         <thead><tr><th>${t('obs.col_param')}</th><th class="num">${t('obs.col_mean')}</th><th class="num">${t('obs.col_minmax')}</th><th class="num">${t('obs.col_slope')}</th><th>${t('obs.col_dir')}</th></tr></thead>
         <tbody>
-          ${a.trend.my ? `<tr>
+          ${a.trend.my ? `<tr id="obs-trend-my" data-metric="milkYield">
             <td>${t('obs.t_milk')}</td>
-            <td class="num">${a.trend.my.mean.toFixed(1)}</td>
+            <td class="num obs-cell-milk">${a.trend.my.mean.toFixed(1)}</td>
             <td class="num">${a.trend.my.min.toFixed(1)} - ${a.trend.my.max.toFixed(1)}</td>
             <td class="num" style="color:${dirColor(a.trend.my)}">${a.trend.my.slope > 0 ? '+' : ''}${a.trend.my.slope.toFixed(2)}</td>
             <td>${dirIcon(a.trend.my)} ${dirText(a.trend.my)}</td>
           </tr>` : ''}
-          ${a.trend.bcs ? `<tr>
+          ${a.trend.bcs ? `<tr id="obs-trend-bcs" data-metric="bcs">
             <td>${t('obs.t_bcs')}</td>
-            <td class="num">${a.trend.bcs.mean.toFixed(2)}</td>
+            <td class="num obs-cell-bcs">${a.trend.bcs.mean.toFixed(2)}</td>
             <td class="num">${a.trend.bcs.min.toFixed(2)} - ${a.trend.bcs.max.toFixed(2)}</td>
             <td class="num" style="color:${dirColor(a.trend.bcs)}">${a.trend.bcs.slope > 0 ? '+' : ''}${a.trend.bcs.slope.toFixed(3)}</td>
             <td>${dirIcon(a.trend.bcs)} ${dirText(a.trend.bcs)}</td>
           </tr>` : ''}
-          ${a.trend.dmi ? `<tr>
+          ${a.trend.dmi ? `<tr id="obs-trend-dmi" data-metric="dmi">
             <td>${t('obs.t_dmi')}</td>
-            <td class="num">${a.trend.dmi.mean.toFixed(1)}</td>
+            <td class="num obs-cell-dmi">${a.trend.dmi.mean.toFixed(1)}</td>
             <td class="num">${a.trend.dmi.min.toFixed(1)} - ${a.trend.dmi.max.toFixed(1)}</td>
             <td class="num" style="color:${dirColor(a.trend.dmi)}">${a.trend.dmi.slope > 0 ? '+' : ''}${a.trend.dmi.slope.toFixed(2)}</td>
             <td>${dirIcon(a.trend.dmi)} ${dirText(a.trend.dmi)}</td>
@@ -822,23 +867,82 @@ function renderHistory(observations) {
         </tr>
       </thead>
       <tbody>
-        ${observations.map(o => `<tr>
-          <td>${new Date(o.date).toLocaleDateString()}</td>
-          <td class="num">${o.milkYield?.toFixed(1) ?? '—'}</td>
-          <td class="num">${o.milkFat?.toFixed(1) ?? '—'}</td>
-          <td class="num">${o.milkProtein?.toFixed(1) ?? '—'}</td>
-          <td class="num">${o.bcs?.toFixed(2) ?? '—'}</td>
-          <td class="num">${o.dmiActual?.toFixed(1) ?? '—'}</td>
-          <td class="num">${o.methane?.toFixed(0) ?? '—'}</td>
-          <td class="num">${o.rumenPh?.toFixed(2) ?? '—'}</td>
-          <td class="num">${o.mun?.toFixed(1) ?? '—'}</td>
-          <td class="num">${o.manureScore?.toFixed(2) ?? '—'}</td>
-          <td class="text-muted text-small">${escHtml(o.notes || '')}</td>
-          <td><button class="btn btn-sm btn-danger btn-del-obs" data-id="${o.id}" aria-label="Sil"><i class="ti ti-trash"></i></button></td>
-        </tr>`).join('')}
+        ${observations.map(o => {
+          const d = new Date(o.date);
+          const dateStr = d.toLocaleDateString();
+          const hasTime = !isNaN(d.getTime()) && (d.getHours() !== 0 || d.getMinutes() !== 0 || d.getSeconds() !== 0);
+          const timeObj = hasTime ? d : (o._createdAt ? new Date(o._createdAt) : null);
+          const timeStr = timeObj && !isNaN(timeObj.getTime())
+            ? timeObj.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+            : '';
+          return `<tr id="obs-row-${escHtml(o.id)}" data-obs-id="${escHtml(o.id)}">
+            <td>
+              <div style="font-weight:600">${dateStr}</div>
+              ${timeStr ? `<div class="text-small text-muted" style="font-size:0.75rem;">${timeStr}</div>` : ''}
+            </td>
+            <td class="num obs-cell-milk">${o.milkYield?.toFixed(1) ?? '—'}</td>
+            <td class="num obs-cell-fat">${o.milkFat?.toFixed(1) ?? '—'}</td>
+            <td class="num obs-cell-protein">${o.milkProtein?.toFixed(1) ?? '—'}</td>
+            <td class="num obs-cell-bcs">${o.bcs?.toFixed(2) ?? '—'}</td>
+            <td class="num obs-cell-dmi">${o.dmiActual?.toFixed(1) ?? '—'}</td>
+            <td class="num obs-cell-methane">${o.methane?.toFixed(0) ?? '—'}</td>
+            <td class="num obs-cell-rumenPh">${o.rumenPh?.toFixed(2) ?? '—'}</td>
+            <td class="num obs-cell-mun">${o.mun?.toFixed(1) ?? '—'}</td>
+            <td class="num obs-cell-manureScore">${o.manureScore?.toFixed(2) ?? '—'}</td>
+            <td class="text-muted text-small">${escHtml(o.notes || '')}</td>
+            <td><button class="btn btn-sm btn-danger btn-del-obs" data-id="${o.id}" aria-label="Sil"><i class="ti ti-trash"></i></button></td>
+          </tr>`;
+        }).join('')}
       </tbody>
     </table>
 </div>
     <p class="text-small text-muted mt-1">${t('obs.total_records', { n: observations.length })}</p>
   `;
+}
+
+/**
+ * Dashboard veya diğer panellerden bir gözleme yönlenildiğinde
+ * ilgili satıra ve/veya trende kaydırıp görsel vurgulama yapar.
+ */
+function scrollToObservation(container, { obsId, metric } = {}) {
+  let targetRow = null;
+  if (obsId) {
+    targetRow = container.querySelector(`#obs-row-${obsId}`);
+  }
+
+  const trendRowKey = (metric === 'milkYield' || metric === 'milk') ? 'my' : metric;
+  const trendRow = trendRowKey ? container.querySelector(`#obs-trend-${trendRowKey}`) : null;
+
+  if (targetRow) {
+    targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    targetRow.classList.add('obs-row-highlight');
+
+    if (metric) {
+      const cellMetric = (metric === 'milkYield') ? 'milk' : metric;
+      const cell = targetRow.querySelector(`.obs-cell-${cellMetric}`);
+      if (cell) cell.classList.add('obs-cell-highlight');
+    }
+
+    if (trendRow) {
+      trendRow.classList.add('obs-row-highlight');
+    }
+
+    setTimeout(() => {
+      targetRow?.classList.remove('obs-row-highlight');
+      trendRow?.classList.remove('obs-row-highlight');
+      const cell = targetRow?.querySelector('.obs-cell-highlight');
+      if (cell) cell.classList.remove('obs-cell-highlight');
+    }, 4500);
+  } else if (trendRow) {
+    trendRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    trendRow.classList.add('obs-row-highlight');
+    setTimeout(() => {
+      trendRow?.classList.remove('obs-row-highlight');
+    }, 4500);
+  } else {
+    const analysisCard = container.querySelector('#obs-analysis-card');
+    if (analysisCard) {
+      analysisCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
 }

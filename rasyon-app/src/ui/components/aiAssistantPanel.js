@@ -1,4 +1,3 @@
-import { state } from '../app.js';
 import { t } from '../i18n.js';
 import { askGemini } from '../../core/aiService.js';
 import { showToast } from '../utils.js';

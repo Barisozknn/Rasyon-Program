@@ -159,3 +159,36 @@ describe('FAZ 16.10 — syncAll + pending count', () => {
     expect(await countPendingChanges()).toBe(0);   // hepsi senkronlandı
   });
 });
+
+describe('FAZ 16.11 — userSettings senkronu', () => {
+  it('bulutta ayar yoksa ilk pull sonrası yerel ayarlar buluta itilir', async () => {
+    const adapter = createMockAdapter();
+    const res = await syncStore(adapter, 'userSettings');
+    expect(res.pushed).toBe(1);
+    const snap = adapter.snapshot('userSettings');
+    expect(snap.length).toBe(1);
+    expect(snap[0].science).toBeDefined();
+    expect(snap[0].defaults).toBeDefined();
+  });
+
+  it('buluttaki güncel ayarlar yerele uygulanır', async () => {
+    const adapter = createMockAdapter({
+      seed: {
+        userSettings: [{
+          id: 'singleton',
+          science: { system: 'NRC2001' },
+          defaults: { ambientTemp: 28, milkPrice_tl: 25 },
+          updatedAt: '2099-01-01T00:00:00.000Z',
+        }],
+      },
+    });
+    const { applied } = await pullStore(adapter, 'userSettings');
+    expect(applied).toBe(1);
+    const { getSettings } = await import('../src/data/settings.js');
+    const s = getSettings();
+    expect(s.science.system).toBe('NRC2001');
+    expect(s.defaults.ambientTemp).toBe(28);
+    expect(s.defaults.milkPrice_tl).toBe(25);
+  });
+});
+

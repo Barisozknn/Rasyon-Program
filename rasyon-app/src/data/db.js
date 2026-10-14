@@ -666,16 +666,38 @@ export async function observationAdd(obs) {
   return rec.id;
 }
 
-/** Belirli profilin tüm gözlemleri (tarih sıralı, yeniden eskiye) */
+/**
+ * Gözlemleri tarihe ve kayıt zamanına (saat, dakika, saniye, _createdAt / updatedAt)
+ * göre azalan (en yeni ilk) sıralar.
+ */
+export function compareObservationsDesc(a, b) {
+  const timeA = new Date(a?.date || 0).getTime();
+  const timeB = new Date(b?.date || 0).getTime();
+  if (timeA !== timeB && !isNaN(timeA) && !isNaN(timeB)) {
+    return timeB - timeA;
+  }
+  const createdA = new Date(a?._createdAt || a?.createdAt || a?.updatedAt || 0).getTime();
+  const createdB = new Date(b?._createdAt || b?.createdAt || b?.updatedAt || 0).getTime();
+  if (createdA !== createdB && !isNaN(createdA) && !isNaN(createdB)) {
+    return createdB - createdA;
+  }
+  return String(b?.id || '').localeCompare(String(a?.id || ''));
+}
+
+export function compareObservationsAsc(a, b) {
+  return compareObservationsDesc(b, a);
+}
+
+/** Belirli profilin tüm gözlemleri (tarih ve kayıt zamanı sıralı, yeniden eskiye) */
 export async function observationGetByProfile(profileId) {
   const db = await getDB();
   const all = await db.getAllFromIndex('fieldObservations', 'by_profileId', profileId);
-  return visible(all).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+  return visible(all).sort(compareObservationsDesc);
 }
 
 export async function observationGetAll() {
   const db = await getDB();
-  return visible(await db.getAll('fieldObservations'));
+  return visible(await db.getAll('fieldObservations')).sort(compareObservationsDesc);
 }
 
 export async function observationDelete(id) {

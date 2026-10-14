@@ -88,9 +88,20 @@ const TABS = ['dashboard', 'animal', 'feeds', 'ration', 'results', 'herd', 'pric
 const BOTTOM_NAV_TABS = ['dashboard', 'animal', 'ration', 'results'];
 let activeTab = 'dashboard';
 
-async function switchTab(tab) {
+async function switchTab(tab, navParams = null) {
   if (!TABS.includes(tab)) return;
   activeTab = tab;
+
+  if (navParams) {
+    if (navParams.profileId) {
+      state.activeObservationProfileId = navParams.profileId;
+    }
+    state.observationNavHighlight = {
+      profileId: navParams.profileId || null,
+      obsId: navParams.obsId || null,
+      metric: navParams.metric || null,
+    };
+  }
 
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.tab === tab);
@@ -110,12 +121,9 @@ async function switchTab(tab) {
 
   // Sekme değişince sonuçlar zum'unu sıfırla
 
-
-
-
   updatePageTitle(tab);   // FAZ 21: üst-bar sayfa başlığı
   await new Promise(resolve => setTimeout(resolve, 15));
-  await renderTab(tab);
+  await renderTab(tab, navParams);
 
   // Sonuçlar/Grafikler sekmesine geçince Chart.js'yi yeniden boyutlandır
   if (tab === 'results') {
@@ -127,7 +135,7 @@ async function switchTab(tab) {
   }
 }
 
-async function renderTab(tab) {
+async function renderTab(tab, navParams = null) {
   const panel = document.getElementById(`tab-${tab}`);
   switch (tab) {
     case 'dashboard': await renderDashboardPanel(panel, state, { onNavigate: switchTab }); break;
@@ -137,10 +145,10 @@ async function renderTab(tab) {
     case 'results': renderResultsPanel(panel, state); break;
     case 'herd': await renderHerdBatchPanel(panel, state); break;
     case 'prices': await renderPriceManager(panel, state); break;
-    case 'observations': await renderObservationsPanel(panel, state); break;
+    case 'observations': await renderObservationsPanel(panel, state, navParams); break;
     case 'ai': renderAiAssistantPanel(panel); break;
     case 'recommendations': await renderRecommendationsPanel(panel, state, { onNavigate: switchTab }); break;
-    case 'settings': await renderSettingsPanel(panel, state, { onSettingsChange: handleSettingsChange }); break;
+    case 'settings': await renderSettingsPanel(panel, state, { onSettingsChange: handleSettingsChange, onAiActivated: updateAiTabUI }); break;
   }
 }
 
@@ -260,9 +268,7 @@ window.addEventListener('language-changed', async () => {
 // ─── Ayarlar Değişikliği ────────────────────────────────────────────────────────
 
 /**
- * Ayarlar kaydedilince global state'i tazeler (FAZ 15.2).
- * Süt fiyatı global olduğundan hemen uygulanır; hayvan varsayılanları (parite/BCS/
- * sıcaklık) mevcut çalışan formu bozmamak için yalnızca init'te uygulanır.
+ * Ayarlar kaydedilince veya buluttan inince global state'i tazeler (FAZ 15.2).
  */
 function handleSettingsChange(settings) {
   if (Number.isFinite(settings?.defaults?.milkPrice_tl)) {
@@ -270,18 +276,28 @@ function handleSettingsChange(settings) {
   }
   // FAZ 15.10: Ayarlar panelinden tema değişince anında uygula
   if (settings?.theme) applyTheme(settings.theme);
+  applySettingsToState();
 }
 
-/** Açılışta ayarların varsayılan değerlerini başlangıç state'ine uygular. */
+/** Açılışta ve ayar güncellendiğinde ayarların varsayılan değerlerini state'e uygular. */
 function applySettingsToState() {
   const s = getSettings();
   const d = s.defaults || {};
-  if (Number.isFinite(d.parity)) state.animal.parity = d.parity;
-  if (Number.isFinite(d.bcs)) state.animal.bcs = d.bcs;
-  if (Number.isFinite(d.ambientTemp)) state.animal.ambientTemp = d.ambientTemp;
-  if (Number.isFinite(d.humidity)) state.animal.humidity = d.humidity;
   if (Number.isFinite(d.milkPrice_tl)) state.economics.milkPrice_tl = d.milkPrice_tl;
+  // Henüz kaydedilmiş bir hayvan profili yüklenmemişse varsayılanları hayvana uygula
+  if (!state.animal._profileId) {
+    if (Number.isFinite(d.parity)) state.animal.parity = d.parity;
+    if (Number.isFinite(d.bcs)) state.animal.bcs = d.bcs;
+    if (Number.isFinite(d.ambientTemp)) state.animal.ambientTemp = d.ambientTemp;
+    if (Number.isFinite(d.humidity)) state.animal.humidity = d.humidity;
+  }
 }
+
+// Ayarlar yerelde veya buluttan güncellendiğinde dinle
+window.addEventListener('rasyon:settings-changed', (e) => {
+  const s = e.detail?.settings || getSettings();
+  handleSettingsChange(s);
+});
 
 /**
  * FAZ 16.10/16.11 — Aktif çiftliği hazırlar. Ayarlardaki activeFarmId hâlâ
@@ -824,7 +840,16 @@ async function init() {
   }
 }
 
-init();
+if (typeof window !== 'undefined') {
+  window.addEventListener('rasyon:ai-activated', updateAiTabUI);
+}
+
+if (typeof window !== 'undefined' && window.__RASYOMETRI_INITIALIZED__) {
+  console.warn('[app.js] Already initialized, ignoring duplicate module init');
+} else {
+  if (typeof window !== 'undefined') window.__RASYOMETRI_INITIALIZED__ = true;
+  init();
+}
 
 // iOS Safari Pinch-Zoom Disable
 document.addEventListener('gesturestart', function (e) { e.preventDefault(); }, { passive: false });

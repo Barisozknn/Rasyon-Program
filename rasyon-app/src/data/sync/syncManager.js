@@ -101,7 +101,9 @@ export async function startSync(user) {
 
   // Otomatik senkronizasyon dinleyicisi
   if (typeof window !== 'undefined' && !_autoSyncAttached) {
-    const handleLocalChange = () => {
+    const handleLocalChange = (e) => {
+      // Uzaktan gelen ayar uygulandığında (applyRemoteSettings) tekrar buluta itme
+      if (e?.detail?.remote) return;
       const s = getSettings();
       if (s.cloud?.autoSync !== false && _adapter) {
         if (_syncing) {

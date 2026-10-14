@@ -68,7 +68,7 @@ export async function clearCloudData() {
   // Silinecek tablolar
   const tables = [
     'animal_profiles', 'rations', 'herd_groups', 'feed_price_history', 
-    'field_observations', 'farms', 'user_feeds'
+    'field_observations', 'farms', 'user_feeds', 'user_settings', 'ai_chats'
   ];
 
   // RLS (Row Level Security) kuralları gereği, kendi 'owner_id' olanları silebilir.

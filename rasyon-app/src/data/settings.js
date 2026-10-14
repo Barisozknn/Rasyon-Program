@@ -213,6 +213,18 @@ export function clearSettingsDirty() {
 }
 
 /**
+ * İlk bulut bağlantısında veya yerel ayarları buluta itmek için dirty bayrağı koyar.
+ */
+export function markSettingsDirty() {
+  const current = getSettings();
+  if (!current._dirty) {
+    current._dirty = true;
+    if (!current.updatedAt) current.updatedAt = new Date().toISOString();
+    writeRaw(JSON.stringify(current));
+  }
+}
+
+/**
  * Uzaktan gelen ayarları yerele uygular (LWW).
  */
 export function applyRemoteSettings(remote) {
@@ -225,6 +237,11 @@ export function applyRemoteSettings(remote) {
     const merged = deepMerge(local, remote);
     merged._dirty = false;
     writeRaw(JSON.stringify(merged));
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('rasyon:settings-changed', {
+        detail: { remote: true, settings: merged },
+      }));
+    }
     return true;
   }
   return false;

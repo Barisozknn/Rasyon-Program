@@ -15,13 +15,12 @@ import { exportAllData, importAllData, clearAllData, getActiveFarm, farmPut } fr
 import { refreshFarmButton } from './farmSwitcher.js';
 import { resetOnboarding, showOnboarding } from './onboarding.js';
 import { openAuthModal } from './authPanel.js';
-import { getSyncState, onSyncStatus } from '../../data/sync/syncManager.js';
+import { getSyncState, onSyncStatus, syncNow } from '../../data/sync/syncManager.js';
 import { resetSyncState } from '../../data/sync/syncEngine.js';
 import { reverseGeocode } from '../../core/weatherApi.js';   // denetim #19: koordinat → yer adı
 import { isCloudConfigured } from '../../data/auth.js';
 import { showToast, escHtml } from '../utils.js';
 import { t, setLanguage } from '../i18n.js';
-import { updateAiTabUI } from '../app.js';
 
 const CLOUD_STATUS_ICON = { idle: 'ti-cloud', syncing: 'ti-refresh', synced: 'ti-cloud-check', pending: 'ti-clock', offline: 'ti-cloud-off', error: 'ti-alert-triangle' };
 
@@ -314,7 +313,8 @@ export async function renderSettingsPanel(container, state, options = {}) {
           await supabase.auth.updateUser({ data: { ai_activated: true } });
           
           localStorage.setItem('ai_activated', 'true');
-          updateAiTabUI();
+          options?.onAiActivated?.();
+          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('rasyon:ai-activated'));
           showToast(t('settings.ai_activated_success'), 'success');
           inputAiCode.disabled = true;
           inputAiCode.value = '********';
@@ -408,52 +408,83 @@ export async function renderSettingsPanel(container, state, options = {}) {
 
   // ── Kaydet ──
   container.querySelector('#set-save').addEventListener('click', async () => {
-    const payload = {
-      science: {
-        system: systemSelect.value,
-        dmiMethod: container.querySelector('#set-dmi-method').value,
-        autoEnergyDiscount: container.querySelector('#set-energy-discount').checked,  // FAZ 18.4
-        enableFillCorrection: container.querySelector('#set-fill-correction').checked,
-        calcMode: container.querySelector('#set-calc-mode').value,  // FAZ 19.1: nrc | cncps
-      },
-      farm: {
-        name: container.querySelector('#set-farm-name').value.trim(),
-        advisor: container.querySelector('#set-farm-advisor').value.trim(),
-        address: container.querySelector('#set-farm-address').value.trim(),
-        latitude: numOrNull(container.querySelector('#set-farm-lat').value),
-        longitude: numOrNull(container.querySelector('#set-farm-lon').value),
-      },
-      defaults: {
-        ambientTemp: numOr(container.querySelector('#set-def-temp').value, 20),
-        humidity: numOr(container.querySelector('#set-def-humidity').value, 50),
-        parity: numOr(container.querySelector('#set-def-parity').value, 2),
-        bcs: numOr(container.querySelector('#set-def-bcs').value, 3.0),
-        milkPrice_tl: numOr(container.querySelector('#set-def-milkprice').value, 18),
-      },
-      units: container.querySelector('#set-units').value,
-      language: container.querySelector('#set-language').value,
-      theme: container.querySelector('#set-theme').value,
-    };
-    const saved = saveSettings(payload);
-
-    const currentActiveFarm = await getActiveFarm();
-    if (currentActiveFarm) {
-       await farmPut({
-         ...currentActiveFarm,
-         name: payload.farm.name || currentActiveFarm.name || 'Varsayılan Çiftlik',
-         advisor: payload.farm.advisor,
-         address: payload.farm.address,
-         latitude: payload.farm.latitude,
-         longitude: payload.farm.longitude
-       });
-       await refreshFarmButton();
+    const btnSave = container.querySelector('#set-save');
+    const origHtml = btnSave ? btnSave.innerHTML : '';
+    if (btnSave) {
+      btnSave.disabled = true;
+      const savingText = t('common.saving') === 'common.saving' ? (t('settings.saving') || 'Kaydediliyor...') : t('common.saving');
+      btnSave.innerHTML = `<i class="ti ti-loader-2 ti-spin"></i> ${savingText}`;
     }
 
-    setLanguage(payload.language);
-    onSettingsChange(saved);
-    showToast(t('settings.saved_toast'), 'success');
-    const status = container.querySelector('#set-status');
-    if (status) status.textContent = `${t('settings.last_saved')}: ${new Date(saved.updatedAt).toLocaleString()}`;
+    try {
+      const payload = {
+        science: {
+          system: systemSelect.value,
+          dmiMethod: container.querySelector('#set-dmi-method').value,
+          autoEnergyDiscount: container.querySelector('#set-energy-discount').checked,  // FAZ 18.4
+          enableFillCorrection: container.querySelector('#set-fill-correction').checked,
+          calcMode: container.querySelector('#set-calc-mode').value,  // FAZ 19.1: nrc | cncps
+        },
+        farm: {
+          name: container.querySelector('#set-farm-name').value.trim(),
+          advisor: container.querySelector('#set-farm-advisor').value.trim(),
+          address: container.querySelector('#set-farm-address').value.trim(),
+          latitude: numOrNull(container.querySelector('#set-farm-lat').value),
+          longitude: numOrNull(container.querySelector('#set-farm-lon').value),
+        },
+        defaults: {
+          ambientTemp: numOr(container.querySelector('#set-def-temp').value, 20),
+          humidity: numOr(container.querySelector('#set-def-humidity').value, 50),
+          parity: numOr(container.querySelector('#set-def-parity').value, 2),
+          bcs: numOr(container.querySelector('#set-def-bcs').value, 3.0),
+          milkPrice_tl: numOr(container.querySelector('#set-def-milkprice').value, 18),
+        },
+        units: container.querySelector('#set-units').value,
+        language: container.querySelector('#set-language').value,
+        theme: container.querySelector('#set-theme').value,
+      };
+      const saved = saveSettings(payload);
+
+      // Aktif çiftliği güncelle: ad/danışman/adres/konum VE bilim sistemini çiftliğe de işle
+      const currentActiveFarm = await getActiveFarm();
+      if (currentActiveFarm) {
+         await farmPut({
+           ...currentActiveFarm,
+           name: payload.farm.name || currentActiveFarm.name || 'Varsayılan Çiftlik',
+           advisor: payload.farm.advisor,
+           address: payload.farm.address,
+           latitude: payload.farm.latitude,
+           longitude: payload.farm.longitude,
+           science: payload.science.system, // Çiftlik bilim sistemini genel ayarla senkron tut
+         });
+         await refreshFarmButton();
+      }
+
+      setLanguage(payload.language);
+      onSettingsChange(saved);
+
+      const status = container.querySelector('#set-status');
+      if (status) status.textContent = `${t('settings.last_saved')}: ${new Date(saved.updatedAt).toLocaleString()}`;
+
+      // Bulut hesabı bağlıysa beklemeden anında senkronize et (3 sn gecikmeyi bekleme)
+      const syncState = getSyncState();
+      if (syncState?.user) {
+        try {
+          await syncNow();
+          showToast(t('settings.saved_toast') + ' (Buluta senkronize edildi)', 'success');
+        } catch (syncErr) {
+          console.warn('[cloud] Anlık senkron hatası:', syncErr);
+          showToast(t('settings.saved_toast'), 'success');
+        }
+      } else {
+        showToast(t('settings.saved_toast'), 'success');
+      }
+    } finally {
+      if (btnSave) {
+        btnSave.disabled = false;
+        btnSave.innerHTML = origHtml;
+      }
+    }
   });
 
   // ── Yedek İndir ──
@@ -558,6 +589,14 @@ export async function renderSettingsPanel(container, state, options = {}) {
     showToast('Ayarlar varsayılana döndürüldü.', 'success');
     renderSettingsPanel(container, state, options);  // formu tazele
   });
+
+  // ── Uzaktan yeni ayarlar geldiyse paneli otomatik tazele ──
+  const onRemoteSettingsChange = (e) => {
+    if (e.detail?.remote && !document.activeElement?.closest?.('.settings-panel') && document.body.contains(container)) {
+      renderSettingsPanel(container, state, options);
+    }
+  };
+  window.addEventListener('rasyon:settings-changed', onRemoteSettingsChange, { once: true });
 }
 
 // ─── Yardımcılar ──────────────────────────────────────────────────────────────

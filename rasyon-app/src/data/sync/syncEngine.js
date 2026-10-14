@@ -18,6 +18,7 @@
 import {
   SYNC_STORES, getDirtyRecords, markRecordsSynced, applyRemoteRecord, applyRemoteRecordsBatch,
 } from '../db.js';
+import { getSettings, markSettingsDirty } from '../settings.js';
 
 /** Senkronlanan tüm store'lar (Hiyerarşik sıralı: önce bağımsızlar, sonra bağımlılar) */
 export const SYNCABLE_STORES = [
@@ -92,6 +93,14 @@ export async function pullStore(adapter, storeName) {
     const current = readLastPull();
     current[storeName] = maxTs;
     writeLastPull(current);
+  }
+  // Eğer bulutta henüz hiç kullanıcı ayarı yoksa (yeni kullanıcı / ilk bulut bağlantısı),
+  // yerel ayarları kirli (dirty) işaretle ki hemen ardından gelen pushStore buluta yazabilsin.
+  if (storeName === 'userSettings' && (!since && (!remote || remote.length === 0))) {
+    const s = getSettings();
+    if (!s._dirty) {
+      markSettingsDirty();
+    }
   }
   return { applied, fetched: (remote || []).length };
 }
