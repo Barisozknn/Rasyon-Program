@@ -15,3 +15,5 @@ dev-dist/
 *.log
 .vite/
 *.timestamp-*.mjs
+scratch/
+
