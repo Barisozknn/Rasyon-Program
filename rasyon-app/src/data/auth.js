@@ -26,6 +26,42 @@ export async function signUp(email, password) {
 }
 
 /**
+ * 6 haneli e-posta doğrulama kodunu (OTP) doğrular.
+ * @param {string} email
+ * @param {string} token 6 haneli kod
+ * @param {'signup'|'email'|'recovery'} [type='signup']
+ * @returns {Promise<object>} oturum/kullanıcı
+ */
+export async function verifyOtp(email, token, type = 'signup') {
+  const client = await getSupabaseClient();
+  if (!client) throw new Error('Bulut yapılandırılmamış.');
+  const { data, error } = await client.auth.verifyOtp({
+    email,
+    token: String(token).trim(),
+    type,
+  });
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * E-postaya yeni bir onay / OTP kodu gönderir.
+ * @param {string} email
+ * @param {'signup'|'email_change'} [type='signup']
+ */
+export async function resendOtp(email, type = 'signup') {
+  const client = await getSupabaseClient();
+  if (!client) throw new Error('Bulut yapılandırılmamış.');
+  const { data, error } = await client.auth.resend({
+    email,
+    type,
+  });
+  if (error) throw error;
+  return data;
+}
+
+
+/**
  * E-posta + şifre ile giriş yap.
  * @returns {Promise<object>} kullanıcı
  */

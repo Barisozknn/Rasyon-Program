@@ -8,15 +8,18 @@
  */
 
 import {
-  signIn, signUp, signOut, resetPassword, getCurrentUser, getSession, isCloudConfigured, deleteAccount, clearCloudData
+  signIn, signUp, signOut, resetPassword, getCurrentUser, getSession, isCloudConfigured, deleteAccount, clearCloudData,
+  verifyOtp, resendOtp
 } from '../../data/auth.js';
 import { syncNow, getSyncState, onSyncStatus } from '../../data/sync/syncManager.js';
 import { showToast, escHtml } from '../utils.js';
 import { t } from '../i18n.js';
 
 let _unsub = null;
+let _cooldownTimer = null;
 
 function closeAuthModal() {
+  if (_cooldownTimer) { clearInterval(_cooldownTimer); _cooldownTimer = null; }
   document.getElementById('auth-modal-overlay')?.remove();
   document.removeEventListener('keydown', _escHandler);
   if (_unsub) { _unsub(); _unsub = null; }
@@ -167,12 +170,42 @@ function renderAccountView(body, user) {
   });
 }
 
-// ─── Giriş yapılmamış: Giriş / Kayıt formları ─────────────────────────────────
+// ─── Giriş yapılmamış: Giriş / Kayıt / OTP formları ─────────────────────────
 
 function renderAuthForms(body) {
-  let mode = 'login';   // 'login' | 'signup'
+  let mode = 'login';   // 'login' | 'signup' | 'otp'
+  let pendingEmail = '';
+  let resendCooldown = 0;
+
+  const startCooldown = (seconds = 60) => {
+    resendCooldown = seconds;
+    if (_cooldownTimer) clearInterval(_cooldownTimer);
+    _cooldownTimer = setInterval(() => {
+      resendCooldown--;
+      const resendBtn = body.querySelector('#otp-resend');
+      if (resendBtn) {
+        if (resendCooldown > 0) {
+          resendBtn.disabled = true;
+          resendBtn.innerHTML = `<i class="ti ti-clock"></i> ${resendCooldown} ${t('cloud.otp_resend_wait')}`;
+        } else {
+          resendBtn.disabled = false;
+          resendBtn.innerHTML = `<i class="ti ti-rotate-clockwise"></i> ${t('cloud.otp_resend_btn')}`;
+          clearInterval(_cooldownTimer);
+          _cooldownTimer = null;
+        }
+      } else {
+        clearInterval(_cooldownTimer);
+        _cooldownTimer = null;
+      }
+    }, 1000);
+  };
 
   const render = () => {
+    if (mode === 'otp') {
+      renderOtpView();
+      return;
+    }
+
     const isLogin = mode === 'login';
     body.innerHTML = `
       <div class="auth-tabs">
@@ -183,7 +216,7 @@ function renderAuthForms(body) {
       <form class="auth-form" id="auth-form" novalidate>
         <div class="form-group">
           <label>${t('cloud.email')}</label>
-          <input type="email" id="auth-email" autocomplete="email" required />
+          <input type="email" id="auth-email" autocomplete="email" value="${escHtml(pendingEmail)}" required />
         </div>
         <div class="form-group">
           <label>${t('cloud.password')}</label>
@@ -222,14 +255,33 @@ function renderAuthForms(body) {
         } else {
           const { needsConfirmation } = await signUp(email, password);
           if (needsConfirmation) {
-            msg.innerHTML = `<span style="color:var(--primary)">${t('cloud.signup_confirm')}</span>`;
+            pendingEmail = email;
+            mode = 'otp';
+            render();
+            startCooldown(60);
           } else {
             showToast(t('cloud.signup_success'), 'success');
             closeAuthModal();
           }
         }
       } catch (err) {
-        msg.innerHTML = `<span style="color:var(--danger)">${escHtml(translateAuthError(err))}</span>`;
+        const errorText = translateAuthError(err);
+        const isUnconfirmed = (err?.message || '').toLowerCase().includes('not confirmed');
+        msg.innerHTML = `<span style="color:var(--danger)">${escHtml(errorText)}</span>`;
+        if (isUnconfirmed) {
+          msg.innerHTML += `
+            <div style="margin-top:0.5rem">
+              <button type="button" class="btn btn-secondary" id="auth-btn-goto-otp" style="width:100%; font-size:0.85rem; padding:6px 10px;">
+                <i class="ti ti-key"></i> ${t('cloud.err_unconfirmed_action')}
+              </button>
+            </div>
+          `;
+          body.querySelector('#auth-btn-goto-otp')?.addEventListener('click', () => {
+            pendingEmail = email;
+            mode = 'otp';
+            render();
+          });
+        }
       } finally {
         submitBtn.disabled = false;
       }
@@ -248,14 +300,117 @@ function renderAuthForms(body) {
     });
   };
 
+  const renderOtpView = () => {
+    body.innerHTML = `
+      <div class="auth-otp-view" style="text-align:center;">
+        <div style="font-size:2.4rem; color:var(--primary); margin-bottom: 0.5rem;">
+          <i class="ti ti-mail-check"></i>
+        </div>
+        <h3 style="margin:0 0 0.5rem 0; font-size:1.15rem; font-weight:600;">${t('cloud.otp_title')}</h3>
+        <p class="text-small text-muted" style="margin-bottom:1.25rem;">
+          <strong style="color:var(--text)">${escHtml(pendingEmail)}</strong> ${t('cloud.otp_subtitle')}
+        </p>
+        <form class="auth-form" id="otp-form" novalidate style="margin-top:0;">
+          <div class="form-group" style="margin-bottom:1rem;">
+            <input
+              type="text"
+              id="auth-otp-code"
+              maxlength="6"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              placeholder="000000"
+              style="text-align:center; font-size:1.75rem; letter-spacing:0.45em; font-weight:700; width:100%; max-width:240px; margin:0 auto; display:block; padding:8px 12px; font-family:var(--font-mono, monospace); border:2px solid var(--primary);"
+              required
+              autofocus
+            />
+          </div>
+          <div id="otp-msg" class="text-small" style="min-height:1.2em; margin-bottom:0.75rem;"></div>
+          <button type="submit" class="btn btn-primary" id="otp-submit" style="width:100%;">
+            <i class="ti ti-check"></i> ${t('cloud.otp_verify_btn')}
+          </button>
+        </form>
+        <div class="flex justify-between items-center mt-2" style="font-size:0.85rem; border-top:1px solid var(--border); padding-top:0.75rem;">
+          <button class="btn-link" id="otp-resend" type="button" style="padding:0;" ${resendCooldown > 0 ? 'disabled' : ''}>
+            ${resendCooldown > 0
+              ? `<i class="ti ti-clock"></i> ${resendCooldown} ${t('cloud.otp_resend_wait')}`
+              : `<i class="ti ti-rotate-clockwise"></i> ${t('cloud.otp_resend_btn')}`}
+          </button>
+          <button class="btn-link" id="otp-back" type="button" style="color:var(--text-muted); padding:0;">
+            <i class="ti ti-arrow-left"></i> ${t('cloud.otp_back')}
+          </button>
+        </div>
+      </div>
+    `;
+
+    const otpInput = body.querySelector('#auth-otp-code');
+    const otpForm = body.querySelector('#otp-form');
+    const otpMsg = body.querySelector('#otp-msg');
+    const otpSubmit = body.querySelector('#otp-submit');
+    const resendBtn = body.querySelector('#otp-resend');
+    const backBtn = body.querySelector('#otp-back');
+
+    otpInput.focus();
+
+    // Sadece rakam girişine izin ver ve 6 hane tamamlandığında otomatik onayla
+    otpInput.addEventListener('input', (e) => {
+      e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 6);
+      if (e.target.value.length === 6) {
+        otpSubmit.click();
+      }
+    });
+
+    otpForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const code = otpInput.value.trim();
+      if (!code || code.length < 6) {
+        otpMsg.innerHTML = `<span style="color:var(--danger)">${t('cloud.otp_placeholder')}</span>`;
+        return;
+      }
+
+      otpSubmit.disabled = true;
+      otpMsg.innerHTML = `<span class="text-muted"><i class="ti ti-loader-2 ti-spin"></i> …</span>`;
+      try {
+        await verifyOtp(pendingEmail, code, 'signup');
+        showToast(t('cloud.otp_success'), 'success');
+        closeAuthModal();
+      } catch (err) {
+        otpMsg.innerHTML = `<span style="color:var(--danger)">${escHtml(translateAuthError(err))}</span>`;
+        otpSubmit.disabled = false;
+        otpInput.focus();
+        otpInput.select();
+      }
+    });
+
+    resendBtn.addEventListener('click', async () => {
+      if (resendCooldown > 0) return;
+      resendBtn.disabled = true;
+      otpMsg.innerHTML = `<span class="text-muted"><i class="ti ti-loader-2 ti-spin"></i> …</span>`;
+      try {
+        await resendOtp(pendingEmail, 'signup');
+        otpMsg.innerHTML = `<span style="color:var(--primary)">${t('cloud.otp_resend_success')}</span>`;
+        startCooldown(60);
+      } catch (err) {
+        otpMsg.innerHTML = `<span style="color:var(--danger)">${escHtml(translateAuthError(err))}</span>`;
+        resendBtn.disabled = false;
+      }
+    });
+
+    backBtn.addEventListener('click', () => {
+      if (_cooldownTimer) { clearInterval(_cooldownTimer); _cooldownTimer = null; }
+      mode = 'signup';
+      render();
+    });
+  };
+
   render();
 }
 
 /** Supabase'in yaygın İngilizce hata mesajlarını anlaşılır metne çevirir. */
 function translateAuthError(err) {
   const m = (err?.message || '').toLowerCase();
-  if (m.includes('invalid login')) return t('cloud.err_invalid_login');
+  if (m.includes('invalid login') || m.includes('invalid credentials')) return t('cloud.err_invalid_login');
   if (m.includes('already registered') || m.includes('already been registered')) return t('cloud.err_already');
-  if (m.includes('email') && m.includes('confirm')) return t('cloud.signup_confirm');
+  if (m.includes('otp') || m.includes('token') || (m.includes('invalid') && m.includes('code'))) return t('cloud.err_invalid_otp');
+  if (m.includes('email') && (m.includes('confirm') || m.includes('not confirmed'))) return t('cloud.signup_confirm');
   return err?.message || t('cloud.err_generic');
 }

@@ -1308,22 +1308,6 @@ function renderFeedIntakeCard(intake, totalAnimals) {
 
   const dmiVal = intake.avgDmiPerCow.toFixed(1);
 
-  let statusColor = 'var(--primary)';
-  let statusText = t('dashboard.forage_ideal') || 'İdeal Rumen Dengesi (%50-65 Kaba)';
-  if (intake.foragePct >= 50 && intake.foragePct <= 65) {
-    statusColor = 'var(--success)';
-    statusText = t('dashboard.forage_ideal') || 'İdeal Rumen Dengesi (%50-65 Kaba)';
-  } else if (intake.foragePct < 40) {
-    statusColor = 'var(--danger)';
-    statusText = t('dashboard.forage_acidosis_risk') || 'Yüksek Asidoz Riski (<%40 Kaba)';
-  } else if (intake.foragePct < 50) {
-    statusColor = 'var(--warning)';
-    statusText = t('dashboard.forage_low') || 'Düşük Kaba Yem (%40-50 Kaba)';
-  } else {
-    statusColor = 'var(--primary)';
-    statusText = t('dashboard.forage_high') || 'Yüksek Kaba Yem (>%65 Kaba)';
-  }
-
   const foragePctFormatted = intake.foragePct.toFixed(1);
   const concPctFormatted = intake.concentratePct.toFixed(1);
   const forageTon = (intake.forageAsFed_kg / 1000).toFixed(1);
@@ -1342,7 +1326,7 @@ function renderFeedIntakeCard(intake, totalAnimals) {
           <div class="dash-stat-lbl">${t('dashboard.stat_avg_dmi') || 'Ort. KMT (İnek/Gün)'}</div>
         </div>
         <div class="dash-stat">
-          <div class="dash-stat-val" style="font-size:clamp(0.95rem, 3.2vw, 1.25rem); color:${statusColor}">%${foragePctFormatted} / %${concPctFormatted}</div>
+          <div class="dash-stat-val" style="font-size:clamp(0.95rem, 3.2vw, 1.25rem);">%${foragePctFormatted} / %${concPctFormatted}</div>
           <div class="dash-stat-lbl">${t('dashboard.stat_forage_conc') || 'Kaba / Kesif'}</div>
         </div>
       </div>
@@ -1359,10 +1343,6 @@ function renderFeedIntakeCard(intake, totalAnimals) {
         </div>
       </div>
 
-      <div class="dash-card-iofc">
-        <b style="color:${statusColor}">${statusText}</b>
-        &middot; ${t('dashboard.based_on', { n: intake.assignedCows !== undefined ? intake.assignedCows : totalAnimals })}
-      </div>
       <div class="text-small text-muted mt-1" style="line-height:1.4">
         ${t('dashboard.feed_intake_note') || 'ⓘ Çiftlik panelindeki atalı rasyonlara dayanır. Katkı ve mineraller kesif yem grubuna dahildir.'}
       </div>

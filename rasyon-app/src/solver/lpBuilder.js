@@ -133,7 +133,7 @@ export function buildRationLP(input) {
     objectives = null,      // FAZ 14.12: çok amaçlı [{type, weight}] (verilirse weighted sum)
     dmiSlack = 0.03,
     system = 'NASEM2021',   // FAZ 14.4: AA kısıtları mikrobiyal Lys/Met içerik kaynağı
-    intakeMultiple = 1,     // FAZ 24.3: Yem-spesifik iskonto için tüketim katı
+    intakeMultiple = input.intakeMultiple ?? input.energyDiscount ?? 1,     // FAZ 24.3: Yem-spesifik iskonto için tüketim katı (energyDiscount geriye dönük takma adı)
     cncpsCoef = null,       // FAZ 19.1b: CNCPS hesap modu — per-feed MP havuz katsayıları (feed.id → {mpEnergyPool,mpRdpPool,mpRUP,mpTotal}); yoksa NRC sabit mpComponentsPerKgDM
   } = input;
 

@@ -209,7 +209,7 @@ export async function optimizeRation(input) {
   if (calcMode === 'cncps') {
     const loop = await runCncpsLoop({
       feeds, dmi_kg, bw: num(animal.bw), requirements, feedLimits, groupLimits,
-      objective, objectives, system: usedSystem, energyDiscount: intakeMultiple, dmiSlack,
+      objective, objectives, system: usedSystem, intakeMultiple, dmiSlack,
     });
     cncpsCoef = loop.coef;   // null → warm-start infeasible: NRC katsayılarına düşülür
     cncpsInfo = {
@@ -325,9 +325,10 @@ const CNCPS_CONVERGE_TOL = 0.01;  // yakınsama: max(|Δ yem kg|) / toplam KM < 
  * @returns {Promise<{coef:(object|null), iterations:number, converged:boolean, passageRates:(object|null), reason?:string}>}
  *   coef=null → warm-start infeasible (çağıran NRC katsayılarına düşer; final blok relax/IIS ile ele alır).
  */
-async function runCncpsLoop({ feeds, dmi_kg, bw, requirements, feedLimits, groupLimits, objective, objectives, system, energyDiscount, dmiSlack }) {
+async function runCncpsLoop({ feeds, dmi_kg, bw, requirements, feedLimits, groupLimits, objective, objectives, system, intakeMultiple = 1, energyDiscount, dmiSlack }) {
+  const effectiveMultiple = intakeMultiple || energyDiscount || 1;
   const build = (cncpsCoef) => buildRationLP({
-    feeds, dmi_kg, requirements, feedLimits, groupLimits, objective, objectives, system, energyDiscount,
+    feeds, dmi_kg, requirements, feedLimits, groupLimits, objective, objectives, system, intakeMultiple: effectiveMultiple,
     ...(cncpsCoef ? { cncpsCoef } : {}),
     ...(dmiSlack !== undefined ? { dmiSlack } : {}),
   });
@@ -483,14 +484,22 @@ function composeResult({ feeds, solution, dmi, dmi_kg, nel, mp, minerals, traceM
   }
 
   const aminoAcids = computeAminoAcids(items, feeds, mp, composition, animal, system, intakeMultiple, cncpsCoef);
+
+  // Uyumluluk raporu (her kısıt için)
+  // NOT: composition.lys_g/met_g/his_g burada aaPerKgDM tabanlı değeri taşır (aggregateComposition'dan).
+  // Bu değer LP kısıtıyla (lpBuilder aaPerKgDM katsayısı) birebir tutarlıdır → ihlal/tamam kararı doğru.
+  // computeAminoAcids supply override'ı KASITLI OLARAK diagnostics'ten SONRAYA alındı:
+  // önceden override burada yapılıyordu ve buildDiagnostics farklı (daha yüksek) bir değer görüyordu
+  // → LP violations "altında kaldı" derken tablo "Tamam" gösteriyordu (false negative).
+  const diagnostics = buildDiagnostics(composition, requirements, dmi_kg);
+
+  // Diagnostics bittikten sonra composition'ı AA paneli için güncelle.
+  // AA Dengesi paneli mikrobik + RUP tabanlı supply değerini gösterir (calcAASupply çıktısı).
   if (aminoAcids) {
     composition.lys_g = aminoAcids.supply.lys.total_g;
     composition.met_g = aminoAcids.supply.met.total_g;
     composition.his_g = aminoAcids.supply.his.total_g;
   }
-
-  // Uyumluluk raporu (her kısıt için)
-  const diagnostics = buildDiagnostics(composition, requirements, dmi_kg);
 
   // Toplam maliyet
   const totalCost = items.reduce((s, it) => s + it.costPerDay, 0);
