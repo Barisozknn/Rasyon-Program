@@ -1,5 +1,6 @@
 import { t } from '../i18n.js';
-import { askGemini } from '../../core/aiService.js';
+import { askGemini, checkAiActivationStatus } from '../../core/aiService.js';
+import { updateAiTabUI } from '../app.js';
 import { showToast } from '../utils.js';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
@@ -104,7 +105,10 @@ export async function renderAiAssistantPanel(container) {
     return;
   }
 
-  if (localStorage.getItem('ai_activated') !== 'true') {
+  // Veritabanından canlı aktivasyon kontrolü
+  const isActivated = await checkAiActivationStatus();
+  updateAiTabUI();
+  if (!isActivated) {
     container.innerHTML = `
       <div class="ai-locked-screen" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; padding: 2rem;">
         <i class="ti ti-lock" style="font-size: 5rem; color: var(--text-muted); margin-bottom: 1.5rem;"></i>

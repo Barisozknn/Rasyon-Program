@@ -19,8 +19,10 @@ import { getSyncState, onSyncStatus, syncNow } from '../../data/sync/syncManager
 import { resetSyncState } from '../../data/sync/syncEngine.js';
 import { reverseGeocode } from '../../core/weatherApi.js';   // denetim #19: koordinat → yer adı
 import { isCloudConfigured } from '../../data/auth.js';
+import { checkAiActivationStatus } from '../../core/aiService.js';
 import { showToast, escHtml } from '../utils.js';
 import { t, setLanguage } from '../i18n.js';
+import { updateAiTabUI } from '../app.js';
 
 const CLOUD_STATUS_ICON = { idle: 'ti-cloud', syncing: 'ti-refresh', synced: 'ti-cloud-check', pending: 'ti-clock', offline: 'ti-cloud-off', error: 'ti-alert-triangle' };
 
@@ -44,6 +46,9 @@ export async function renderSettingsPanel(container, state, options = {}) {
   const s = getSettings();
   const activeFarm = await getActiveFarm();
   const farmProfile = activeFarm || s.farm;
+  const syncUser = getSyncState()?.user;
+  const isAiActive = syncUser ? await checkAiActivationStatus() : false;
+  updateAiTabUI();
 
   container.innerHTML = `
     <!-- 📖 Sekme Yardımı -->
@@ -213,7 +218,7 @@ export async function renderSettingsPanel(container, state, options = {}) {
       <div class="card mt-2" id="ai-activation-card">
         <div class="card-title"><i class="ti ti-sparkles"></i> ${t('settings.ai_activation')}</div>
         <div class="info-box">${t('settings.ai_activation_desc')}</div>
-        ${!getSyncState()?.user ? `
+        ${!syncUser ? `
           <div class="alert alert-warning" style="margin-top: 0.5rem; padding: 0.75rem; border-radius: var(--radius); border: 1px solid var(--warning); color: var(--warning); display: flex; align-items: center; gap: 0.5rem;">
             <i class="ti ti-alert-triangle"></i> ${t('settings.ai_login_warning')}
           </div>
@@ -221,10 +226,10 @@ export async function renderSettingsPanel(container, state, options = {}) {
         <div class="form-grid mt-1">
           <div class="form-group full-width" style="display:flex; gap:0.5rem;">
             <input type="text" id="ai-code-input" placeholder="${t('settings.ai_activation_code')}" style="flex:1" 
-              ${localStorage.getItem('ai_activated') === 'true' ? 'disabled value="********"' : (!getSyncState()?.user ? 'disabled' : '')} />
-            <button class="btn ${localStorage.getItem('ai_activated') === 'true' ? 'btn-success' : 'btn-primary'}" id="btn-activate-ai" 
-              ${localStorage.getItem('ai_activated') === 'true' || !getSyncState()?.user ? 'disabled' : ''}>
-              ${localStorage.getItem('ai_activated') === 'true' ? '<i class="ti ti-check"></i> ' + t('settings.ai_already_active') : '<i class="ti ti-key"></i> ' + t('settings.ai_activate_btn')}
+              ${isAiActive ? 'disabled value="********"' : (!syncUser ? 'disabled' : '')} />
+            <button class="btn ${isAiActive ? 'btn-success' : 'btn-primary'}" id="btn-activate-ai" 
+              ${isAiActive || !syncUser ? 'disabled' : ''}>
+              ${isAiActive ? '<i class="ti ti-check"></i> ' + t('settings.ai_already_active') : '<i class="ti ti-key"></i> ' + t('settings.ai_activate_btn')}
             </button>
           </div>
         </div>

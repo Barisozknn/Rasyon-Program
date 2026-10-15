@@ -36,12 +36,13 @@ import { getSettings, saveSettings, migrateDmiMethodToAuto } from '../data/setti
 import { ensureDefaultFarm, farmGetById, farmPut, getActiveFarm, setActiveFarmId, backfillFarmId } from '../data/db.js';
 import { openAuthModal } from './components/authPanel.js';
 import { initFarmSwitcher, refreshFarmButton } from './components/farmSwitcher.js';
-import { startSync, stopSync, onSyncStatus, syncNow } from '../data/sync/syncManager.js';
+import { startSync, stopSync, onSyncStatus, syncNow, getSyncState } from '../data/sync/syncManager.js';
 import { onAuthChange, isCloudConfigured } from '../data/auth.js';
 import { showToast, showLoading } from './utils.js';
 import { validateForm, summarizeErrors } from './validation.js';
 import { initI18n, t } from './i18n.js';
 import { registerSW } from 'virtual:pwa-register';
+import { checkAiActivationStatus } from '../core/aiService.js';
 
 // FAZ 15.9 — Optimize öncesi state.animal'da kontrol edilecek alanlar (FIELD_RULES anahtarları)
 const ANIMAL_VALIDATE_FIELDS = [
@@ -253,6 +254,19 @@ export function updateAiTabUI() {
   });
 }
 
+// AI aktivasyonu iptal edildiğinde (kod silinmişse veya yetkisiz dönmüşse)
+window.addEventListener('rasyon:ai-deactivated', () => {
+  updateAiTabUI();
+  if (activeTab === 'ai') {
+    const isAlreadyLocked = !!document.querySelector('#tab-ai .ai-locked-screen');
+    if (!isAlreadyLocked) {
+      renderTab('ai');
+    }
+  } else if (activeTab === 'settings') {
+    renderTab('settings');
+  }
+});
+
 window.addEventListener('language-changed', async () => {
   const scrollY = window.scrollY || document.documentElement.scrollTop;
   updateAppUIStrings();
@@ -371,11 +385,19 @@ async function initCloud() {
   // Oturum değişimi → senkronu başlat/durdur (INITIAL_SESSION ile açılışta da çalışır)
   await onAuthChange((event, session) => {
     if (session?.user) {
-      if (session.user.user_metadata?.ai_activated) {
+      if (session.user.user_metadata?.ai_activated === true) {
         localStorage.setItem('ai_activated', 'true');
+      } else if (session.user.user_metadata?.ai_activated === false) {
+        localStorage.removeItem('ai_activated');
       }
       refreshFarmButton();
       updateAiTabUI();
+
+      if (event === 'USER_UPDATED') {
+        // Sadece metadata güncellendiğinde senkron başlatmaya ve sekmeyi sıfırdan render etmeye gerek yok
+        return;
+      }
+
       // KRİTİK (Deadlock Önleme): Supabase onAuthStateChange iç kilidi (GoTrue auth lock)
       // callback tamamlanana kadar bırakmaz. İçeride await startSync / client.from(...)
       // çağrılırsa sorgular kilit bekleyip zaman aşımına düşer. setTimeout(0) ile
@@ -828,6 +850,7 @@ async function init() {
   initFarmSwitcher(() => renderTab(activeTab));
 
   updateAiTabUI();
+  checkAiActivationStatus().then(() => updateAiTabUI()).catch(() => {});
   await renderTab(activeTab);
 
 
@@ -841,7 +864,16 @@ async function init() {
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('rasyon:ai-activated', updateAiTabUI);
+  window.addEventListener('rasyon:ai-tab-update', updateAiTabUI);
+  window.addEventListener('rasyon:ai-activated', () => {
+    updateAiTabUI();
+    if (activeTab === 'ai') {
+      const isAlreadyLocked = !!document.querySelector('#tab-ai .ai-locked-screen');
+      if (isAlreadyLocked) {
+        renderTab('ai');
+      }
+    }
+  });
 }
 
 if (typeof window !== 'undefined' && window.__RASYOMETRI_INITIALIZED__) {

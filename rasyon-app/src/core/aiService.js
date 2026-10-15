@@ -1,4 +1,5 @@
 import { getSupabaseClient } from '../data/sync/supabaseClient.js';
+import { getSyncState } from '../data/sync/syncManager.js';
 import { toolsSchema } from './aiToolsSchema.js';
 import { handleToolCall } from './toolHandler.js';
 
@@ -13,10 +14,27 @@ export async function askGemini(messages) {
   if (!supabase) {
     throw new Error("Supabase bağlantısı kurulamadı. Lütfen .env dosyasındaki ayarlarınızı kontrol edin.");
   }
-  const deviceId = localStorage.getItem('device_id');
-  if (!deviceId) {
-    throw new Error("Cihaz kimliği bulunamadı. Lütfen ayarlardan yapay zeka asistanınızı tekrar aktive edin.");
+
+  // Bulut hesabı doğrulaması
+  const syncUser = getSyncState()?.user;
+  let user = syncUser;
+  if (!user) {
+    const { data: sessionData } = await supabase.auth.getSession();
+    user = sessionData?.session?.user;
   }
+
+  if (!user) {
+    throw new Error("Yapay zeka asistanını kullanabilmek için lütfen bulut hesabınıza giriş yapın.");
+  }
+
+  // Canlı aktivasyon doğrulaması: Veritabanında kod silinmişse veya aktif değilse anında engelle
+  const isStillActive = await checkAiActivationStatus();
+  if (!isStillActive) {
+    throw new Error("Yapay zeka asistanı aktivasyonunuz bulunamadı veya süresi doldu. Lütfen Ayarlar sayfasından aktivasyon kodunuzu girin.");
+  }
+
+  // Cihaz/hesap kimliği olarak kullanıcının doğrulanmış UUID'sini gönderiyoruz
+  const deviceId = user.id;
 
   // Orijinal mesajları korumak için kopyasını alıyoruz
   let currentMessages = [...messages];
@@ -69,16 +87,94 @@ export async function askGemini(messages) {
       } else if (data && data.reply) {
         return data.reply; // Nihai yanıtı döndür
       } else if (data && data.error) {
-         throw new Error(data.error);
+        if (data.error.includes("Yetkisiz erişim") || data.error.includes("aktivasyon")) {
+          handleAuthRevocation();
+        }
+        throw new Error(data.error);
       } else {
         throw new Error("Yapay zeka boş bir yanıt döndürdü.");
       }
 
     } catch (error) {
       console.error("Supabase Invoke Error:", error);
+      const msg = error.message || "";
+      if (msg.includes("Yetkisiz erişim") || msg.includes("aktivasyon")) {
+        handleAuthRevocation();
+      }
       throw new Error(`AI İletişim Hatası: ${error.message || "Bilinmeyen bir hata oluştu."}`);
     }
   }
 
   throw new Error("Yapay zeka çok fazla işlem yaptı (Döngü limitine ulaşıldı). Lütfen daha basit bir komut verin.");
 }
+
+let isRevoking = false;
+
+function handleAuthRevocation() {
+  const wasActive = localStorage.getItem('ai_activated') === 'true';
+  if (!wasActive || isRevoking) return; // Zaten devre dışı ise veya işlem sürüyorsa tekrar tetikleme
+
+  isRevoking = true;
+  localStorage.removeItem('ai_activated');
+
+  const syncUser = getSyncState()?.user;
+  if (syncUser?.user_metadata) {
+    syncUser.user_metadata.ai_activated = false;
+  }
+
+  getSupabaseClient().then(c => {
+    if (c) {
+      return c.auth.updateUser({ data: { ai_activated: false } });
+    }
+  }).catch(err => {
+    console.warn('ai_activated metadata update error:', err);
+  }).finally(() => {
+    isRevoking = false;
+  });
+
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('rasyon:ai-deactivated'));
+  }
+}
+
+/**
+ * Kullanıcının yapay zeka aktivasyon durumunu canlı olarak Supabase veritabanından sorgular.
+ * Kod silinmişse veya aktif değilse yerel durumu temizler, kilit event'ini tetikler ve false döner.
+ * @returns {Promise<boolean>}
+ */
+export async function checkAiActivationStatus() {
+  try {
+    const supabase = await getSupabaseClient();
+    if (!supabase) return localStorage.getItem('ai_activated') === 'true';
+
+    const syncUser = getSyncState()?.user;
+    if (!syncUser) {
+      localStorage.removeItem('ai_activated');
+      return false;
+    }
+
+    const { data: isActive, error } = await supabase.rpc('check_ai_activation');
+    if (error) {
+      console.warn('check_ai_activation RPC error, fallback to local state:', error);
+      return localStorage.getItem('ai_activated') === 'true';
+    }
+
+    if (isActive) {
+      localStorage.setItem('ai_activated', 'true');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('rasyon:ai-tab-update'));
+      }
+      return true;
+    } else {
+      const wasActive = localStorage.getItem('ai_activated') === 'true';
+      if (wasActive) {
+        handleAuthRevocation();
+      }
+      return false;
+    }
+  } catch (err) {
+    console.warn('checkAiActivationStatus hatası:', err);
+    return localStorage.getItem('ai_activated') === 'true';
+  }
+}
+

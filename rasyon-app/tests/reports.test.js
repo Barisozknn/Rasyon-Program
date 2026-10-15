@@ -133,14 +133,14 @@ describe('Excel rapor üretimi (FAZ 6)', () => {
   it('Rasyon sheet\'i yem sayısı + 2 satır içerir (başlık + toplam)', () => {
     const wb = generateRationExcel({ animal: ANIMAL, result: SAMPLE_RESULT });
     const sheet = wb.Sheets['Rasyon'];
-    const aoa = require('xlsx').utils.sheet_to_json(sheet, { header: 1 });
+    const aoa = require('xlsx-js-style').utils.sheet_to_json(sheet, { header: 1 });
     expect(aoa.length).toBe(SAMPLE_RESULT.items.length + 2);
   });
 
   it('Diagnostik sheet\'i kısıt sayısı + 1 satır içerir', () => {
     const wb = generateRationExcel({ animal: ANIMAL, result: SAMPLE_RESULT });
     const sheet = wb.Sheets['Diagnostik'];
-    const aoa = require('xlsx').utils.sheet_to_json(sheet, { header: 1 });
+    const aoa = require('xlsx-js-style').utils.sheet_to_json(sheet, { header: 1 });
     expect(aoa.length).toBe(SAMPLE_RESULT.diagnostics.length + 1);
   });
 });

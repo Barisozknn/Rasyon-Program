@@ -16,24 +16,36 @@ export default {
     try {
       const { messages, deviceId, tools } = await req.json();
 
-      if (!deviceId) {
-        throw new Error("Yetkisiz erişim: Cihaz kimliği (deviceId) eksik.");
-      }
-
       // Supabase Bağlantısı ve Güvenlik Kontrolü
       const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
       const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
       const supabase = createClient(supabaseUrl, supabaseKey);
 
+      // Güvenlik: Authorization header'ındaki JWT token'dan kullanıcıyı doğrula
+      const authHeader = req.headers.get("Authorization") || "";
+      let targetId = deviceId;
+
+      if (authHeader) {
+        const token = authHeader.replace(/^Bearer\s+/i, "");
+        const { data: userData } = await supabase.auth.getUser(token);
+        if (userData?.user) {
+          targetId = userData.user.id; // Doğrulanmış kullanıcı ID'si esas alınır
+        }
+      }
+
+      if (!targetId) {
+        throw new Error("Yetkisiz erişim: Kullanıcı veya cihaz kimliği eksik.");
+      }
+
       const { data: codeData, error: dbError } = await supabase
         .from("ai_activation_codes")
         .select("id")
-        .eq("device_id", deviceId)
+        .or(`user_id.eq.${targetId},device_id.eq.${targetId}`)
         .eq("is_used", true)
         .maybeSingle();
 
       if (dbError || !codeData) {
-        throw new Error("Yetkisiz erişim: Bu cihaz için geçerli bir aktivasyon bulunamadı. Lütfen hile yapmayınız!");
+        throw new Error("Yetkisiz erişim: Bu hesap için geçerli bir aktivasyon bulunamadı.");
       }
 
       // Güvenlik duvarı geçildi, DeepSeek API'ye istek yapılıyor

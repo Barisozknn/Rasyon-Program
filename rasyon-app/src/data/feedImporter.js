@@ -26,7 +26,7 @@ export const IMPORT_COLUMNS = [
   // Temel bilgi
   { field: 'id',       label: 'ID',           type: 'string',   aliases: ['kod', 'code'] },
   { field: 'name',     label: 'Yem Adı',      type: 'string',   required: true, aliases: ['ad', 'isim', 'yem', 'yem adi', 'feed name'] },
-  { field: 'nameEn',   label: 'Yem Adı (EN)', type: 'string',   aliases: ['name en', 'english name', 'ingilizce ad', 'ingilizce'] },
+  { field: 'nameEn',   label: 'Yem Adı (EN)', type: 'string',   aliases: ['name en', 'english name', 'ingilizce ad', 'ingilizce', 'yem adi en'] },
   { field: 'category', label: 'Kategori',     type: 'category', required: true, aliases: ['kategori', 'tur', 'sinif', 'class'] },
   { field: 'dm',       label: 'KM (%)',       type: 'number',   required: true, min: 5, max: 100, aliases: ['km', 'kuru madde', 'dry matter'] },
 
@@ -144,6 +144,7 @@ const CATEGORY_ALIASES = {
  */
 export function normalizeHeader(h) {
   return normalizeTr(h)
+    .replace(/\((?:en|ing)\)/gi, ' en ')
     .replace(/\([^)]*\)/g, ' ')      // parantez içi birimleri at
     .replace(/[^a-z0-9]+/g, ' ')     // noktalama/sembol → boşluk
     .replace(/\s+/g, ' ')
@@ -154,7 +155,7 @@ export function normalizeHeader(h) {
 const ALIAS_INDEX = (() => {
   const idx = new Map();
   for (const col of IMPORT_COLUMNS) {
-    const names = new Set([col.field, ...(col.aliases || [])]);
+    const names = new Set([col.field, col.label, ...(col.aliases || [])]);
     for (const a of names) {
       const key = normalizeHeader(a);
       if (key && !idx.has(key)) idx.set(key, col);
@@ -442,7 +443,7 @@ export function processImportRows(rows) {
 // ─── Şablon üretimi ──────────────────────────────────────────────────────────
 
 /** Şablonda yer alan tüm sütunlar (otomatik olarak tanımlı her alan eklenir) */
-export const TEMPLATE_COLUMNS = IMPORT_COLUMNS.map(c => c.field);
+export const TEMPLATE_COLUMNS = IMPORT_COLUMNS.map(c => c.label);
 
 /** Bir CSV hücresini kaçışla (virgül/tırnak/yeni satır varsa tırnakla). */
 function csvCell(v) {
