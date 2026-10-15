@@ -142,7 +142,23 @@ function handleAuthRevocation() {
  * Kod silinmişse veya aktif değilse yerel durumu temizler, kilit event'ini tetikler ve false döner.
  * @returns {Promise<boolean>}
  */
+let _checkAiPromise = null;
+
+/**
+ * Kullanıcının yapay zeka aktivasyon durumunu canlı olarak Supabase veritabanından sorgular.
+ * Kod silinmişse veya aktif değilse yerel durumu temizler, kilit event'ini tetikler ve false döner.
+ * Eşzamanlı çağrılarda tek bir istek üzerinden çözümlenir (deduplicated).
+ * @returns {Promise<boolean>}
+ */
 export async function checkAiActivationStatus() {
+  if (_checkAiPromise) return _checkAiPromise;
+  _checkAiPromise = _doCheckAiActivationStatus().finally(() => {
+    _checkAiPromise = null;
+  });
+  return _checkAiPromise;
+}
+
+async function _doCheckAiActivationStatus() {
   try {
     const supabase = await getSupabaseClient();
     if (!supabase) return localStorage.getItem('ai_activated') === 'true';
@@ -166,10 +182,6 @@ export async function checkAiActivationStatus() {
 
     if (isActive) {
       localStorage.setItem('ai_activated', 'true');
-      // Kullanıcı metadata'sında eksikse senkronize et (onAuthChange ve açılış önbelleği için)
-      if (user.user_metadata?.ai_activated !== true) {
-        supabase.auth.updateUser({ data: { ai_activated: true } }).catch(() => {});
-      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('rasyon:ai-tab-update'));
       }

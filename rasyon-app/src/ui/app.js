@@ -393,13 +393,13 @@ async function initCloud() {
       refreshFarmButton();
       updateAiTabUI();
 
-      // Canlı veritabanı kontrolü ile UI'ı ve localStorage'ı kesinleştir
-      checkAiActivationStatus().then(() => updateAiTabUI()).catch(() => {});
-
       if (event === 'USER_UPDATED') {
         // Sadece metadata güncellendiğinde senkron başlatmaya ve sekmeyi sıfırdan render etmeye gerek yok
         return;
       }
+
+      // Canlı veritabanı kontrolü ile UI'ı ve localStorage'ı kesinleştir
+      checkAiActivationStatus().then(() => updateAiTabUI()).catch(() => {});
 
       // KRİTİK (Deadlock Önleme): Supabase onAuthStateChange iç kilidi (GoTrue auth lock)
       // callback tamamlanana kadar bırakmaz. İçeride await startSync / client.from(...)

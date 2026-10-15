@@ -488,8 +488,36 @@ export async function renderDashboardPanel(container, state, options = {}) {
     btn.addEventListener('click', () => {
       const scope = btn.dataset.scope;
       const includeDry = scope === 'all';
+      const currentIncludeDry = localStorage.getItem('dashIncludeDryInIofc') !== 'false';
+      if (includeDry === currentIncludeDry) return;
+
       localStorage.setItem('dashIncludeDryInIofc', includeDry ? 'true' : 'false');
-      renderDashboardPanel(container, state, options);
+
+      // 1. Kayar animasyonu ve buton durumlarını anında tetikle
+      const pillsContainer = container.querySelector('.dash-scope-pills');
+      if (pillsContainer) {
+        pillsContainer.setAttribute('data-active', includeDry ? 'all' : 'lactating');
+        pillsContainer.querySelectorAll('.dash-scope-pill').forEach(p => {
+          p.classList.toggle('active', p.dataset.scope === scope);
+        });
+      }
+
+      // 2. Açıklama metnini yumuşak geçişle güncelle
+      const descEl = container.querySelector('.dash-scope-desc');
+      if (descEl) {
+        descEl.style.opacity = '0';
+        setTimeout(() => {
+          descEl.textContent = includeDry
+            ? (t('dashboard.scope_desc_all') || 'Tüm sürü ve kuru dönem grupları dahil')
+            : (t('dashboard.scope_desc_lactating') || 'Yalnızca aktif süt veren laktasyon grupları');
+          descEl.style.opacity = '1';
+        }, 120);
+      }
+
+      // 3. Geçiş animasyonunun akıcı izlenmesi için paneli hafif bir gecikmeyle tazele
+      setTimeout(() => {
+        renderDashboardPanel(container, state, options);
+      }, 240);
     });
   });
 
@@ -509,7 +537,8 @@ function renderScopeBar(includeDry, lactatingCount, totalCount) {
         <span class="dash-scope-title">${t('dashboard.herd_calc_scope') || 'Sürü Hesaplama Kapsamı:'}</span>
         <span class="dash-scope-desc text-muted">${includeDry ? (t('dashboard.scope_desc_all') || 'Tüm sürü ve kuru dönem grupları dahil') : (t('dashboard.scope_desc_lactating') || 'Yalnızca aktif süt veren laktasyon grupları')}</span>
       </div>
-      <div class="dash-scope-pills" role="group" aria-label="${t('dashboard.herd_calc_scope') || 'Sürü Hesaplama Kapsamı'}">
+      <div class="dash-scope-pills" data-active="${includeDry ? 'all' : 'lactating'}" role="group" aria-label="${t('dashboard.herd_calc_scope') || 'Sürü Hesaplama Kapsamı'}">
+        <div class="dash-scope-glider" aria-hidden="true"></div>
         <button type="button" class="dash-scope-pill ${!includeDry ? 'active' : ''}" data-scope="lactating" title="${t('dashboard.scope_lactating_tip') || 'Kuru dönemleri hesaplamadan çıkarır'}">
           <i class="ti ti-droplet"></i>
           <span>${t('dashboard.scope_lactating_only') || 'Sadece Sağmallar'}</span>

@@ -2415,17 +2415,48 @@ details.acc-panel table.diag-table {
 }
 
 .dash-scope-pills {
-  display: inline-flex;
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  min-width: 330px;
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 30px;
-  padding: 3px;
-  gap: 3px;
+  padding: 4px;
+  gap: 4px;
+  isolation: isolate;
+  user-select: none;
+}
+
+/* Kayan Gösterge (Sliding Glider) */
+.dash-scope-glider {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 6px);
+  border-radius: 24px;
+  z-index: 0;
+  pointer-events: none;
+  transform: translateX(0);
+  background: var(--primary, #0284c7);
+  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.35);
+  transition: transform 0.28s cubic-bezier(0.34, 1.25, 0.64, 1),
+              background 0.28s ease,
+              box-shadow 0.28s ease;
+}
+
+.dash-scope-pills[data-active="all"] .dash-scope-glider {
+  transform: translateX(calc(100% + 4px));
+  background: #10b981;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35);
 }
 
 .dash-scope-pill {
+  position: relative;
+  z-index: 1;
   border: none;
-  background: transparent;
+  background: transparent !important;
   color: var(--text-muted);
   font-size: 0.82rem;
   font-weight: 600;
@@ -2433,25 +2464,40 @@ details.acc-panel table.diag-table {
   border-radius: 24px;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.45rem;
   cursor: pointer;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   white-space: nowrap;
   user-select: none;
+  transition: color 0.25s ease, transform 0.15s ease;
+}
+
+.dash-scope-pill:active {
+  transform: scale(0.97);
 }
 
 .dash-scope-pill i.ti {
   font-size: 1rem;
   line-height: 1;
+  transition: color 0.25s ease, transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.dash-scope-pill.active {
+  color: #ffffff;
+}
+
+.dash-scope-pill.active i.ti {
+  color: #ffffff;
+  transform: scale(1.1);
+}
+
+.dash-scope-pill:not(.active) i.ti {
+  color: inherit;
+  transform: scale(1);
 }
 
 .dash-scope-pill:hover:not(.active) {
   color: var(--text-main);
-  background: rgba(0, 0, 0, 0.04);
-}
-
-[data-theme="dark"] .dash-scope-pill:hover:not(.active) {
-  background: rgba(255, 255, 255, 0.06);
 }
 
 .dash-scope-badge {
@@ -2464,6 +2510,7 @@ details.acc-panel table.diag-table {
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
   text-transform: capitalize;
+  transition: background-color 0.25s ease, color 0.25s ease;
 }
 
 [data-theme="dark"] .dash-scope-badge {
@@ -2471,34 +2518,7 @@ details.acc-panel table.diag-table {
   color: var(--text-light);
 }
 
-/* Aktif Sağmal Pill: Mavi / damla teması */
-.dash-scope-pill.active[data-scope="lactating"] {
-  background: var(--primary, #0284c7);
-  color: #ffffff;
-  box-shadow: 0 2px 8px rgba(2, 132, 199, 0.3);
-}
-
-.dash-scope-pill.active[data-scope="lactating"] i.ti {
-  color: #ffffff;
-}
-
-.dash-scope-pill.active[data-scope="lactating"] .dash-scope-badge {
-  background: rgba(255, 255, 255, 0.25);
-  color: #ffffff;
-}
-
-/* Aktif Kuru Dahil Pill: Zümrüt / yaprak teması */
-.dash-scope-pill.active[data-scope="all"] {
-  background: #10b981;
-  color: #ffffff;
-  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.3);
-}
-
-.dash-scope-pill.active[data-scope="all"] i.ti {
-  color: #ffffff;
-}
-
-.dash-scope-pill.active[data-scope="all"] .dash-scope-badge {
+.dash-scope-pill.active .dash-scope-badge {
   background: rgba(255, 255, 255, 0.25);
   color: #ffffff;
 }
@@ -2515,13 +2535,16 @@ details.acc-panel table.diag-table {
   }
   .dash-scope-pills {
     width: 100%;
-    display: flex;
+    min-width: 0;
   }
   .dash-scope-pill {
-    flex: 1;
-    justify-content: center;
-    padding: 0.45rem 0.5rem;
-    font-size: 0.76rem;
+    padding: 0.45rem 0.4rem;
+    font-size: 0.74rem;
+    gap: 0.35rem;
+  }
+  .dash-scope-badge {
+    font-size: 0.68rem;
+    padding: 0.1rem 0.35rem;
   }
 }
 
