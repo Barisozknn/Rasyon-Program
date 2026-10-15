@@ -393,6 +393,9 @@ async function initCloud() {
       refreshFarmButton();
       updateAiTabUI();
 
+      // Canlı veritabanı kontrolü ile UI'ı ve localStorage'ı kesinleştir
+      checkAiActivationStatus().then(() => updateAiTabUI()).catch(() => {});
+
       if (event === 'USER_UPDATED') {
         // Sadece metadata güncellendiğinde senkron başlatmaya ve sekmeyi sıfırdan render etmeye gerek yok
         return;
@@ -849,14 +852,13 @@ async function init() {
   // FAZ 16.11: Çiftlik seçici (header) — geçişte aktif sekmeyi tazeler
   initFarmSwitcher(() => renderTab(activeTab));
 
-  updateAiTabUI();
-  checkAiActivationStatus().then(() => updateAiTabUI()).catch(() => {});
-  await renderTab(activeTab);
-
-
   // FAZ 16.10: Bulut/hesap (tembel — supabase yalnız yapılandırılmışsa yüklenir).
   // Fire-and-forget: UI'ı bloklamaz; oturum varsa arka planda senkron başlar.
   initCloud();
+
+  updateAiTabUI();
+  checkAiActivationStatus().then(() => updateAiTabUI()).catch(() => {});
+  await renderTab(activeTab);
 
   if (shouldShowOnboarding()) {
     showOnboarding();

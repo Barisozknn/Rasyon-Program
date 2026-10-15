@@ -46,7 +46,15 @@ export async function renderSettingsPanel(container, state, options = {}) {
   const s = getSettings();
   const activeFarm = await getActiveFarm();
   const farmProfile = activeFarm || s.farm;
-  const syncUser = getSyncState()?.user;
+  let syncUser = getSyncState()?.user;
+  if (!syncUser) {
+    const { getSupabaseClient } = await import('../../data/sync/supabaseClient.js');
+    const supabase = await getSupabaseClient();
+    if (supabase) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      syncUser = sessionData?.session?.user || null;
+    }
+  }
   const isAiActive = syncUser ? await checkAiActivationStatus() : false;
   updateAiTabUI();
 

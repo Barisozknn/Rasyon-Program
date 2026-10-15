@@ -147,8 +147,13 @@ export async function checkAiActivationStatus() {
     const supabase = await getSupabaseClient();
     if (!supabase) return localStorage.getItem('ai_activated') === 'true';
 
-    const syncUser = getSyncState()?.user;
-    if (!syncUser) {
+    let user = getSyncState()?.user;
+    if (!user) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      user = sessionData?.session?.user;
+    }
+
+    if (!user) {
       localStorage.removeItem('ai_activated');
       return false;
     }
@@ -161,6 +166,10 @@ export async function checkAiActivationStatus() {
 
     if (isActive) {
       localStorage.setItem('ai_activated', 'true');
+      // Kullanıcı metadata'sında eksikse senkronize et (onAuthChange ve açılış önbelleği için)
+      if (user.user_metadata?.ai_activated !== true) {
+        supabase.auth.updateUser({ data: { ai_activated: true } }).catch(() => {});
+      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('rasyon:ai-tab-update'));
       }

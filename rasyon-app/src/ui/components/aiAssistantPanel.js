@@ -8,6 +8,7 @@ import { newId } from '../../data/uuid.js';
 import { getAiChats, saveAiChat, deleteAiChat, rationGetAll, animalProfileGetAll, observationGetAll, getActiveFarm, feedGetAll, herdGroupGetAll, priceHistoryGetAll } from '../../data/db.js';
 import { getSettings } from '../../data/settings.js';
 import { getSyncState } from '../../data/sync/syncManager.js';
+import { getSupabaseClient } from '../../data/sync/supabaseClient.js';
 
 // ─── Sabit Limitler ───────────────────────────────────────────────────────────
 const MAX_HISTORY_MESSAGES = 10; // API'ya gönderilecek maksimum önceki mesaj sayısı
@@ -87,7 +88,17 @@ async function buildContextData() {
 
 export async function renderAiAssistantPanel(container) {
   const syncState = getSyncState();
-  const isLoggedIn = syncState && syncState.user;
+  let isLoggedIn = syncState && syncState.user;
+
+  if (!isLoggedIn) {
+    const supabase = await getSupabaseClient();
+    if (supabase) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData?.session?.user) {
+        isLoggedIn = sessionData.session.user;
+      }
+    }
+  }
 
   if (!isLoggedIn) {
     container.innerHTML = `
