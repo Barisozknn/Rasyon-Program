@@ -38,8 +38,9 @@ export function resetOnboarding() {
  * @param {function} [onDone] — kullanıcı tamamladığında çağrılır
  */
 export function showOnboarding(onDone) {
-  // Zaten açık mu?
+  // Zaten açık mı veya giriş modalı ekranda mı?
   if (document.getElementById('onboarding-modal')) return;
+  if (document.getElementById('auth-modal-overlay')) return;
 
   let currentStep = 0;
 

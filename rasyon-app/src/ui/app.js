@@ -395,8 +395,12 @@ async function initCloud() {
         await startSync(session.user);
         refreshFarmButton();
         renderTab(activeTab);
+        if (shouldShowOnboarding()) {
+          showOnboarding();
+        }
       }, 0);
     } else if (event === 'SIGNED_OUT') {
+      document.getElementById('onboarding-modal')?.remove();
       localStorage.removeItem('ai_activated');
       stopSync();
       refreshFarmButton();
@@ -404,7 +408,7 @@ async function initCloud() {
       renderTab(activeTab);
       openAuthModal({
         mandatory: true,
-        message: 'Oturumunuz kapatıldı. RasyoMetri\'yi kullanmaya devam etmek için lütfen hesabınıza tekrar giriş yapınız.'
+        message: t('cloud.logout_mandatory_msg') || 'Oturumunuz kapatıldı. RasyoMetri\'yi kullanmaya devam etmek için lütfen hesabınıza tekrar giriş yapınız.'
       });
     }
   });
@@ -414,7 +418,7 @@ async function initCloud() {
   if (!currentSession?.user) {
     openAuthModal({
       mandatory: true,
-      message: 'RasyoMetri Rasyon Programı\'nı kullanmak ve rasyon optimizasyonu/AI haklarınızı yönetebilmek için lütfen hesabınıza giriş yapınız veya ücretsiz kayıt olunuz.'
+      message: t('cloud.mandatory_welcome_msg') || 'RasyoMetri Rasyon Programı\'nı kullanmak ve rasyon optimizasyonu/AI haklarınızı yönetebilmek için lütfen hesabınıza giriş yapınız veya ücretsiz kayıt olunuz.'
     });
   }
 }
@@ -869,7 +873,10 @@ async function init() {
   updateAiTabUI();
   await renderTab(activeTab);
 
-  if (shouldShowOnboarding()) {
+  // Tanıtım turu: Yalnızca aktif oturumu olan kullanıcılar için açılışta başlat.
+  // Oturumu henüz olmayanlar için tanıtım turu giriş işlemi başarıyla tamamlandıktan sonra açılır.
+  const initialSession = await getSession().catch(() => null);
+  if (initialSession?.user && shouldShowOnboarding()) {
     showOnboarding();
   }
 }

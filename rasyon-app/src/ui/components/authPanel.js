@@ -14,9 +14,19 @@ import {
 import { syncNow, getSyncState, onSyncStatus } from '../../data/sync/syncManager.js';
 import { showToast, escHtml } from '../utils.js';
 import { t } from '../i18n.js';
+import { shouldShowOnboarding, showOnboarding } from './onboarding.js';
 
 let _unsub = null;
 let _cooldownTimer = null;
+let _modalLock = Promise.resolve();
+
+function checkAndTriggerOnboarding() {
+  setTimeout(() => {
+    if (shouldShowOnboarding()) {
+      showOnboarding();
+    }
+  }, 250);
+}
 
 function closeAuthModal() {
   if (_cooldownTimer) { clearInterval(_cooldownTimer); _cooldownTimer = null; }
@@ -41,10 +51,44 @@ function statusLabel(state) {
 
 /**
  * Hesap & Bulut modal'ını aç. Oturum durumuna göre uyarlanır.
+ * Oturum açılmamışsa KESİNLİKLE zorunlu (kapatılamaz, çarpısız) modda açılır.
  * @param {object} [options] - { mandatory?: boolean, message?: string }
  */
 export async function openAuthModal(options = {}) {
-  const { mandatory = false, message = null } = options;
+  _modalLock = _modalLock.then(() => _doOpenAuthModal(options)).catch(err => {
+    console.error('[auth] Modal open error:', err);
+  });
+  return _modalLock;
+}
+
+async function _doOpenAuthModal(options = {}) {
+  // 1. Önce oturum durumunu netleştir (0ms - yerel storage/cache)
+  const syncUser = getSyncState().user;
+  let user = null;
+  try {
+    const session = await getSession();
+    if (session?.user) {
+      user = session.user;
+    } else if (syncUser) {
+      user = { email: syncUser.email, id: syncUser.id };
+    } else {
+      const withTimeout = (p, ms) => Promise.race([
+        p,
+        new Promise((_, r) => setTimeout(() => r(new Error('auth timeout')), ms)),
+      ]);
+      user = await withTimeout(getCurrentUser(), 5000);
+    }
+  } catch (err) {
+    if (syncUser) user = { email: syncUser.email, id: syncUser.id };
+  }
+
+  // Kullanıcı giriş yapmamışsa modal KESİNLİKLE ZORUNLUDUR (X butonu olamaz, dışarı tıklayarak veya ESC ile kapatılamaz).
+  const mandatory = options.mandatory === true || !user;
+  const message = options.message || null;
+
+  // Giriş ekranı açılırken arkada açık kalan tanıtım turu varsa kapat
+  document.getElementById('onboarding-modal')?.remove();
+
   closeAuthModal();
 
   const overlay = document.createElement('div');
@@ -67,8 +111,8 @@ export async function openAuthModal(options = {}) {
         </div>
         <p class="auth-hero-desc">
           ${mandatory
-            ? 'Rasyon hazırlamak ve tüm analizlere erişmek için hesabınıza giriş yapın veya ücretsiz hesap oluşturun.'
-            : 'Verilerinizi buluta yedekleyin, tüm cihazlarınızda rasyonlarınıza ve hayvan profillerinize anında erişin.'}
+            ? (t('cloud.mandatory_hero_desc') || 'Rasyon hazırlamak ve tüm analizlere erişmek için hesabınıza giriş yapın veya ücretsiz hesap oluşturun.')
+            : (t('cloud.optional_hero_desc') || 'Verilerinizi buluta yedekleyin, tüm cihazlarınızda rasyonlarınıza ve hayvan profillerinize anında erişin.')}
         </p>
       </div>
       <div class="feed-modal-body" id="auth-modal-body" style="padding: 1.25rem 1.5rem 1.5rem;"></div>
@@ -101,26 +145,6 @@ export async function openAuthModal(options = {}) {
     notConf.textContent = t('cloud.not_configured');
     body.appendChild(notConf);
     return;
-  }
-
-  // Önce yerel oturum (session) veya sync state'ten kullanıcıyı al (0ms, ağ beklemez)
-  const syncUser = getSyncState().user;
-  let user = null;
-  try {
-    const session = await getSession();
-    if (session?.user) {
-      user = session.user;
-    } else if (syncUser) {
-      user = { email: syncUser.email, id: syncUser.id };
-    } else {
-      const withTimeout = (p, ms) => Promise.race([
-        p,
-        new Promise((_, r) => setTimeout(() => r(new Error('auth timeout')), ms)),
-      ]);
-      user = await withTimeout(getCurrentUser(), 5000);
-    }
-  } catch (err) {
-    if (syncUser) user = { email: syncUser.email, id: syncUser.id };
   }
 
   if (user) renderAccountView(body, user);
@@ -175,7 +199,10 @@ function renderAccountView(body, user) {
         await syncNow();
         await signOut();
         showToast(t('cloud.logout_done'), 'info');
-        closeAuthModal();
+        openAuthModal({
+          mandatory: true,
+          message: t('cloud.logout_mandatory_msg') || 'Oturumunuz kapatıldı. RasyoMetri\'yi kullanmaya devam etmek için lütfen hesabınıza tekrar giriş yapınız.'
+        });
       } catch (err) {
         btn.disabled = false;
         btn.innerHTML = `<i class="ti ti-logout"></i> ${t('cloud.logout')}`;
@@ -202,7 +229,10 @@ function renderAccountView(body, user) {
       try {
         await deleteAccount();
         showToast(t('cloud.logout_done'), 'info');
-        closeAuthModal();
+        openAuthModal({
+          mandatory: true,
+          message: t('cloud.delete_account_mandatory_msg') || 'Hesabınız silindi. RasyoMetri\'yi kullanmaya devam etmek için lütfen yeni bir hesap oluşturun.'
+        });
       } catch (err) {
         showToast(t('cloud.err_generic') + err.message, 'error');
       }
@@ -257,15 +287,15 @@ function renderAuthForms(body) {
       <div class="auth-feature-pills">
         <div class="auth-feature-pill">
           <i class="ti ti-cloud-check"></i>
-          <span>Bulut Yedek</span>
+          <span>${t('cloud.pill_cloud')}</span>
         </div>
         <div class="auth-feature-pill">
-          <i class="ti ti-robot"></i>
-          <span>AI Asistan</span>
+          <i class="ti ti-sparkles"></i>
+          <span>${t('cloud.pill_ai')}</span>
         </div>
         <div class="auth-feature-pill">
           <i class="ti ti-bolt"></i>
-          <span>Hızlı Çözüm</span>
+          <span>${t('cloud.pill_solver')}</span>
         </div>
       </div>
 
@@ -360,6 +390,7 @@ function renderAuthForms(body) {
           await signIn(email, password);
           showToast(t('cloud.login_success'), 'success');
           closeAuthModal();
+          checkAndTriggerOnboarding();
         } else {
           const { needsConfirmation } = await signUp(email, password);
           if (needsConfirmation) {
@@ -370,6 +401,7 @@ function renderAuthForms(body) {
           } else {
             showToast(t('cloud.signup_success'), 'success');
             closeAuthModal();
+            checkAndTriggerOnboarding();
           }
         }
       } catch (err) {
@@ -517,6 +549,7 @@ function renderAuthForms(body) {
         await verifyOtp(pendingEmail, code, 'signup');
         showToast(t('cloud.otp_success'), 'success');
         closeAuthModal();
+        checkAndTriggerOnboarding();
       } catch (err) {
         otpMsg.innerHTML = `<span style="color:var(--danger); font-size:0.85rem;"><i class="ti ti-alert-circle"></i> ${escHtml(translateAuthError(err))}</span>`;
         otpSubmit.disabled = false;
