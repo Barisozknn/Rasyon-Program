@@ -2030,7 +2030,7 @@
     "request_btn": "Talep Et",
     "buy_yearly_btn": "Yıllık Lisans Al",
     "have_code": "Zaten bir lisans kodunuz var mı?",
-    "code_ph": "Örn: RSY-PRO-365-XXXXXX veya RSY-PRO-30-DEMO",
+    "code_ph": "Lisans kodunuzu giriniz",
     "activate_btn": "Hemen Aktive Et",
     "validating": "Doğrulanıyor...",
     "invalid_code": "Geçersiz lisans kodu.",

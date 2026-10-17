@@ -2030,7 +2030,7 @@
     "request_btn": "Request",
     "buy_yearly_btn": "Get Annual License",
     "have_code": "Already have a license code?",
-    "code_ph": "E.g.: RSY-PRO-365-XXXXXX or RSY-PRO-30-DEMO",
+    "code_ph": "Enter your license code",
     "activate_btn": "Activate Now",
     "validating": "Validating...",
     "invalid_code": "Invalid license code.",
