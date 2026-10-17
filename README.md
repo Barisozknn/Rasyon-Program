@@ -2,18 +2,21 @@
 
 # 🐄 RasyoMetri
 
-### Gelişmiş Rasyon Optimizasyon Sistemi
+### Gelişmiş Rasyon Optimizasyon ve Çiftlik Yönetim Sistemi
 
 **Süt sığırları için NRC 2001, NASEM 2021 ve CNCPS v6.5 tabanlı,  
-çevrimdışı çalışabilen, modern rasyon hazırlama programı.**
+Supabase Edge Functions ve GLPK doğrusal programlama motoru ile çalışan,  
+bulut tabanlı modern rasyon ve sürü yönetim sistemi.**
 
-[![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
-[![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
-[![Supabase](https://img.shields.io/badge/Supabase-Backend-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
-[![Vercel](https://img.shields.io/badge/Vercel-Deploy-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://vercel.com)
+[![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
+[![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
+[![Supabase](https://img.shields.io/badge/Supabase-Backend%20%26%20RLS-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
+[![Tests](https://img.shields.io/badge/Vitest-1139%20Passed-green?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
 [![PWA](https://img.shields.io/badge/PWA-Ready-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)](https://web.dev/progressive-web-apps)
+[![Vercel](https://img.shields.io/badge/Vercel-Deployed-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://rasyometri.com)
+[![Domain](https://img.shields.io/badge/Domain-rasyometri.com-0284c7?style=for-the-badge&logo=googlechrome&logoColor=white)](https://rasyometri.com)
 
-**[🌐 Canlı Demo →](https://rasyon-program.vercel.app)**
+**[🌐 Canlı Kullanım: rasyometri.com →](https://rasyometri.com)**
 
 </div>
 
@@ -23,16 +26,16 @@
 
 <table>
   <tr>
-    <td align="center"><b>🏠 Ana Sayfa</b></td>
-    <td align="center"><b>⚖️ Rasyon Kurucu</b></td>
+    <td align="center"><b>🏠 Ana Sayfa & Özet Paneller</b></td>
+    <td align="center"><b>⚖️ Rasyon Kurucu (LP Optimizasyon)</b></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/01_anasayfa.png" alt="Ana Sayfa" width="480"/></td>
     <td><img src="docs/screenshots/02_rasyon.png" alt="Rasyon Kurucu" width="480"/></td>
   </tr>
   <tr>
-    <td align="center"><b>🌾 Yem Veritabanı</b></td>
-    <td align="center"><b>📊 Sonuçlar & Raporlar</b></td>
+    <td align="center"><b>🌾 Yem Veritabanı & Fiyat Takibi</b></td>
+    <td align="center"><b>📊 Analiz, Raporlar & Grafikler</b></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/03_yemler.png" alt="Yem Veritabanı" width="480"/></td>
@@ -42,76 +45,117 @@
 
 ---
 
-## ✨ Özellikler
+## ✨ Temel Özellikler
 
-### 🧬 Gelişmiş Optimizasyon Modelleri
-- NRC 2001, NASEM 2021 ve CNCPS v6.5 standartlarına göre bilimsel hesaplama
-- Doğrusal programlama (Linear Programming) ile minimum maliyetli rasyon çözümleri
+### 🧬 Bilimsel Besleme & Optimizasyon Motoru
+- **3 Büyük Besleme Standardı:** NRC 2001, NASEM 2021 ve CNCPS v6.5 gereksinim ve sindirim dinamikleri modelleri.
+- **GLPK.js Web Worker:** Ana tarayıcı iş parçacığını (UI) dondurmadan arka planda çalışan yüksek performanslı doğrusal programlama (Linear Programming) çözücüsü.
+- **Kapsamlı Besin Maddesi Analizi:**
+  - Kuru Madde Tüketimi (DMI) tahmin algoritmaları,
+  - Net Enerji Laktasyon (NEL) ve Metabolize Olabilir Protein (MP),
+  - RDP / RUP dengesi ve mikrobiyal protein sentezi,
+  - Rumen sağlığı, peNDF (fiziksel etkili NDF) ve asidoz riski değerlendirmesi,
+  - DCAD (Diyet Katyon-Anyon Farkı) hesaplamaları,
+  - Amino asit dengesi (Lizin ve Metiyonin hedefleri),
+  - Enterik metan ($CH_4$) emisyon tahmini ve Sıcaklık-Nem İndeksi (THI) ısı stresi düzeltmeleri.
+- **Esnek Kısıtlar & Hata Teşhisi:** Çözümsüz kalan rasyonlar için otomatik gevşetme ve kök neden analiz motoru (Infeasibility Diagnosis).
 
-### 🐄 Hayvan & Sürü Yönetimi
-- Laktasyon durumu, süt verimi ve canlı ağırlık gibi parametrelerin detaylı takibi
-- Çiftlik paneli üzerinden sürü bazlı değerlendirmeler ve kondisyon takibi
-- Saha gözlem modülü (Dışkı puanı, kondisyon puanı)
+### 💎 Freemium & PRO Lisans Yönetimi (PostgreSQL RLS & Trigger Güvenceli)
+- **Ücretsiz Plan (Free):**
+  - En fazla 3 Hayvan Profili ve 3 Sürü Grubu (PostgreSQL trigger seviyesinde %100 backend kontrollü kota).
+  - Günlük 2 optimizasyon çözümü (Backend RPC limit denetimi).
+  - Standart PDF ve Excel rapor dışa aktarımı.
+- **PRO Plan:**
+  - Sınırsız hayvan profili ve sınırsız sürü grubu.
+  - Sınırsız rasyon optimizasyon çözümü.
+  - Çiftlik bazlı detaylı stok takibi ve günlük TMR mikser yükleme ihtiyacı planlaması.
+  - PRO rozetli, tam detaylı ve profesyonel PDF / Excel dışa aktarımları.
+  - Yapay Zeka (AI) besleme asistanı ile sınırsız etkileşim.
 
-### 🌾 Yem & Maliyet Yöneticisi
-- Besin madde analizleriyle detaylandırılmış özelleştirilebilir geniş yem deposu
-- Yem fiyatlarının güncel takibi ve maliyet optimizasyonu
-- En ekonomik rasyonun otomatik oluşturulması
+### 🔒 Güvenli Kimlik Doğrulama & Katı Giriş Kapısı (Strict Auth Gate)
+- Supabase Auth altyapısı ile güvenli e-posta, şifre ve 6 haneli OTP doğrulama sistemi.
+- Oturum açılmadığında veya hesaptan çıkış yapıldığında yetkisiz kullanımı önleyen kapatılamaz zorunlu giriş ekranı.
+- İlk kez üye olan veya giriş yapan kullanıcılar için oturum tamamlandıktan sonra devreye giren 8 adımlı interaktif Tanıtım Turu (Onboarding Wizard).
 
-### 🤖 AI Asistan
-- Rasyon hazırlarken ve verileri yorumlarken anında destek
-- Hayvan besleme konularında entegre yapay zeka danışmanlığı
+### 🚜 Çiftlik & Sürü Yönetimi
+- **Çoklu Çiftlik Desteği:** Farklı çiftlikler arasında tek tıkla geçiş yapabilme.
+- **Sürü Grupları:** Sağmal, kuru dönem (far-off / close-up) ve düve gruplarının ayrı ayrı yönetimi.
+- **Saha Gözlem Modülü:** Dışkı puanlama ve Vücut Kondisyon Skoru (BCS) kayıt ve trend takibi.
+- **Ekonomik Değerlendirme:** Günlük yem maliyeti, litre süt başına yem gideri ve IOFC (Yem Maliyeti Sonrası Gelir) analizi.
 
-### 📈 Raporlama & Analiz
-- Rasyon sonuçlarını ve besin madde yeterliliklerini grafiklerle görüntüleme
-- Gelişmiş tasarıma sahip (renklendirme, zebra deseni, sabit başlıklar) Excel çıktıları
-- Profesyonel PDF raporları oluşturma ve dışa aktarma
+### ✨ Yapay Zeka (AI) Asistanı
+- Rasyondaki besin maddesi açıklarını tespit eden ve alternatif yem önerileri sunan yapay zeka danışmanı.
+- Çiftlik verimliliğini artırmaya yönelik akıllı yemleme stratejileri.
+
+### 📈 Profesyonel Raporlama & Dışa Aktarma
+- **Gelişmiş Excel (`xlsx-js-style`):** Renkli başlıklar, zebra satır stilleri, otomatik sütun genişlikleri ve formüllü tablolar.
+- **Vektörel PDF (`jspdf` + `jspdf-autotable`):** Rasyon reçetesi, besin maddesi yeterlilik yüzdeleri, sürü dağılımı ve çiftlik özetlerini içeren baskıya hazır raporlar.
+
+### 🌐 Bulut Mimarisi & Supabase Edge Functions
+- **Edge Functions ile Güvenli İşlemler:**
+  - Rasyon optimizasyonu (`solve-ration`),
+  - PDF ve Excel rapor derleme motorları (`export-pdf`, `export-excel`),
+  - Yapay Zeka besleme danışmanı (`ask-ai`),
+  doğrudan Supabase Edge Functions üzerinde sunucu tarafında çalıştırılır ve lisans/kota kontrolü yapılır.
+- **PWA Hibrit Altyapısı (Hızlı Önbellek):** Uygulama arayüzü (app shell), yazı tipleri ve statik varlıklar Service Worker tarafından önbelleğe alınarak tarayıcıda ultra hızlı açılır.
+- **Yerel Taslak & Veri Eşitleme:** Hayvan profilleri, yem kütüphanesi ve rasyon taslakları tarayıcıda (`IndexedDB`) hızlı yerel erişim için tutulurken, değişiklikler arka planda Supabase veritabanıyla otomatik senkronize edilir.
+
+### 🌍 Çoklu Dil Desteği (i18n)
+- Türkçe ve İngilizce (TR/EN) dillerine tam uyumlu, dinamik yerelleştirme altyapısı.
 
 ---
 
-## 🏗️ Mimari
+## 🏗️ Sistem Mimarisi
 
 ```text
 RasyoMetri
-├── Offline-First (IndexedDB / idb)
-│   └── İnternet bağlantısı olmadan sahada kesintisiz çalışma
-├── Bulut Senkronizasyon (Supabase)
-│   └── Cihazlar arası anında eşitleme ve güvenli yedekleme
-├── Çoklu Dil Desteği (i18n)
-│   └── Türkçe ve İngilizce arayüz
-└── PWA (Progressive Web App)
-    └── iOS, Android ve Masaüstü cihazlara uygulama gibi kurulum
+├── UI Katmanı (PWA Shell / Vanilla JS Components)
+│   ├── Dashboard, AnimalForm, FeedDatabase, RationBuilder, ResultsPanel
+│   ├── HerdBatchPanel, FarmSwitcher, PriceManager, ObservationsPanel
+│   └── AiAssistantPanel, SettingsPanel, AuthPanel, Onboarding
+├── Sunucu & Edge Functions Motoru (Supabase Backend)
+│   ├── solve-ration (Yetki, kota ve sunucu tabanlı rasyon optimizasyon servisi)
+│   ├── export-pdf & export-excel (Lisanslı ve stilize rapor derleyiciler)
+│   └── ask-ai (Yapay Zeka besleme danışmanı servisi)
+├── Besleme & Matematik Kütüphanesi
+│   ├── CNCPS v6.5, NRC 2001, NASEM 2021 ve INRA 2018 Kütüphaneleri
+│   ├── Rumen Sağlığı, DMI, peNDF, DCAD, Amino Asit ve Metan Hesaplayıcıları
+│   └── Infeasibility Diagnosis (Çözümsüzlük Analizi)
+├── Veri & Senkronizasyon Katmanı
+│   ├── Supabase Backend (PostgreSQL, Auth, RLS Güvenlik Kuralları & Trigger'lar)
+│   ├── SyncManager (Çift yönlü senkronizasyon ve veri uzlaştırma)
+│   └── IndexedDB / idb (Yerel taslak önbelleği ve anlık arayüz hızı)
 ```
 
 ---
 
 ## 🛠️ Teknoloji Yığını
 
-| Katman | Teknoloji |
-|--------|-----------|
-| **Frontend** | Vanilla JavaScript (ES6+), HTML5, CSS3, Vite |
-| **İkonlar** | Tabler Icons |
-| **Optimizasyon Motoru** | glpk.js |
-| **Grafikler** | Chart.js |
-| **Yerel Veritabanı** | IndexedDB (`idb`) |
-| **Backend & Auth** | Supabase (PostgreSQL + Auth) |
-| **Güvenlik & Parser** | marked, dompurify |
-| **PDF & Excel** | jsPDF, jspdf-autotable, xlsx-js-style |
-| **PWA & Deploy** | vite-plugin-pwa, Vercel |
-| **Test** | Vitest |
+| Alan | Kullanılan Teknolojiler |
+|------|-------------------------|
+| **Frontend Çekirdeği** | Vanilla JavaScript (ES6+ Modules), HTML5, Modern CSS (Design Tokens) |
+| **Derleme & Paketleme** | [Vite 5](https://vitejs.dev/) & [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) |
+| **Sunucu & Edge Functions** | [Supabase Edge Functions](https://supabase.com/docs/guides/functions) (Deno / TypeScript) |
+| **Veritabanı & Bulut** | [Supabase](https://supabase.com/) (PostgreSQL, Row Level Security, RPC & Triggers) |
+| **Matematik & Optimizasyon** | [glpk.js](https://github.com/jvail/glpk.js/) (LP Simplex Motoru) |
+| **Yerel Önbellek** | IndexedDB via [`idb`](https://github.com/jakearchibald/idb) |
+| **Grafikler & İkonlar** | [Chart.js 4](https://www.chartjs.org/) & [Tabler Icons](https://tabler-icons.io/) |
+| **Yazı Tipleri** | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
+| **Raporlama Çıktıları** | [jsPDF](https://github.com/parallax/jsPDF), [jspdf-autotable](https://github.com/simonbengtsson/jsPDF-AutoTable), [xlsx-js-style](https://github.com/SheetJSDev/xlsx-js-style) |
+| **Metin & Güvenlik** | [marked](https://github.com/markedjs/marked), [DOMPurify](https://github.com/cure53/DOMPurify) |
+| **Test Çerçevesi** | [Vitest](https://vitest.dev/) (57 test dosyası, 1139 test senaryosu) |
 
 ---
 
-## 🚀 Kurulum
+## 🚀 Hızlı Başlangıç
 
-### Ön Koşullar
-- Node.js (v18 veya üzeri)
-- Supabase hesabı (Bulut özellikleri için)
-- AI API Anahtarı (Asistan için)
+### Gereksinimler
+- **Node.js:** v18.0.0 veya üzeri
+- **npm:** v9.0.0 veya üzeri
 
 ### 1. Projeyi Klonlayın
 ```bash
-git clone https://github.com/KULLANICI_ADINIZ/Rasyon-Program.git
+git clone https://github.com/Barisozknn/Rasyon-Program.git
 cd Rasyon-Program/rasyon-app
 ```
 
@@ -120,47 +164,67 @@ cd Rasyon-Program/rasyon-app
 npm install
 ```
 
-### 3. Ortam Değişkenlerini Ayarlayın
-Ana dizindeki `.env` dosyasını yapılandırarak Supabase ve AI API anahtarlarınızı ekleyin:
+### 3. Çevre Değişkenlerini Tanımlayın
+`rasyon-app` dizininde bir `.env` dosyası oluşturun (`.env.example` dosyasını referans alabilirsiniz):
 ```env
-VITE_SUPABASE_URL=https://xxxxx.supabase.co
-VITE_SUPABASE_ANON_KEY=your_anon_key
-VITE_AI_API_KEY=your_ai_key
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
+VITE_AI_API_KEY=your-gemini-or-openai-api-key
 ```
 
-### 4. Uygulamayı Başlatın
+### 4. Geliştirme Sunucusunu Başlatın
 ```bash
 npm run dev
 ```
+Tarayıcınızda `http://localhost:5173` adresine giderek uygulamayı kullanmaya başlayabilirsiniz.
 
-Uygulama `http://localhost:5173` adresinde çalışacaktır. Üretim (Production) derlemesi için `npm run build` komutunu kullanabilirsiniz.
-
-### 5. Testleri Çalıştırma
-Uygulamanın hesaplama algoritmalarını test etmek için:
+### 5. Üretim Derlemesi (Production Build)
 ```bash
-npm run test
-# İzleme modunda çalıştırmak için: npm run test:watch
+npm run build
+npm run preview
 ```
 
----
-
-## 📱 PWA Kurulumu
-
-RasyoMetri, internet tarayıcınız üzerinden tüm cihazlara yerel uygulama gibi kurulabilir:
-
-- **iOS:** Safari → Paylaş → Ana Ekrana Ekle
-- **Android:** Chrome → Menü → Uygulamayı Yükle
-- **Windows/Mac:** Chrome adres çubuğundaki yükle ikonuna tıklayın
+### 6. Testleri Çalıştırma
+Tüm algoritmaları, optimizasyon modellerini ve veri bütünlüğünü doğrulamak için:
+```bash
+npm test
+```
+*İzleme modunda çalıştırmak için:* `npm run test:watch`  
+*Kapsam raporu almak için:* `npm run test:coverage`
 
 ---
 
-## 📄 Lisans & İletişim
+## 📱 PWA (Aşamalı Web Uygulaması) Olarak Kurulum
 
-Bu proje özel kullanım amaçlıdır. Tüm hakları saklıdır.  
-Katkıda bulunmak veya hata bildirmek için GitHub üzerinden *Issue* açabilirsiniz.
+RasyoMetri, internet tarayıcısı üzerinden masaüstü ve mobil cihazlara yerel bir uygulama gibi yüklenebilir:
+
+- **Hızlı Başlatma & Önbellek:** Arayüz kabuğu (app shell), yazı tipleri ve statik varlıklar Service Worker tarafından önbelleğe alınarak ultra hızlı açılış sağlar.
+- **Bulut & Edge Functions Gereksinimi:** Rasyon optimizasyonu, PRO PDF/Excel dışa aktarımı ve AI asistanı; lisans doğrulaması, kota takibi ve sunucu güvenliği nedeniyle internet bağlantısı ile Supabase Edge Functions üzerinden yürütülür.
+
+- **Windows / macOS / Linux:** Chrome / Edge adres çubuğunun sağındaki **"Yükle"** simgesine tıklayın.
+- **Android:** Chrome → Menü (üç nokta) → **"Ana Ekrana Ekle"** veya **"Uygulamayı Yükle"**.
+- **iOS (iPhone / iPad):** Safari → Paylaş butonu → **"Ana Ekrana Ekle"**.
+
+---
+
+## 🧪 Test Kapsamı ve Kalite Güvencesi
+
+RasyoMetri, hayvan besleme biliminde kritik olan hesaplama doğruluğunu garanti altına almak amacıyla **1139 adet birim ve entegrasyon testi** ile sürekli denetlenir:
+- NRC 2001, NASEM 2021 ve CNCPS enerji/protein matematik modelleri
+- Rasyon çözücü optimizasyon kısıtları, duyarlılık analizi ve soft constraints
+- IndexedDB CRUD işlemleri, veri göçleri (UUID migration) ve yedekleme mekanizmaları
+- Supabase adaptörü, RLS kural uyumu ve çift yönlü senkronizasyon motoru
+- Türkçe ve İngilizce sözlük eksiksizlik ve i18n entegrasyon doğrulaması
+
+---
+
+## 📄 Lisans & Katkı
+
+Bu proje lisanslıdır. Tüm hakları saklıdır.  
+Öneri, geri bildirim ve hata bildirimleriniz için GitHub üzerinden [Issue](https://github.com/Barisozknn/Rasyon-Program/issues) açabilirsiniz.
 
 ---
 
 <div align="center">
-  <sub>🐄 RasyoMetri — Bilimsel Besleme, Akıllı Optimizasyon</sub>
+  <sub>🐄 RasyoMetri — Bilimsel Besleme, Akıllı Optimizasyon ve Sürü Yönetimi</sub>
 </div>

@@ -396,6 +396,32 @@ body {
   animation: spin 1s linear infinite;
 }
 
+/* ─── Auth Modal Overlay & Backdrop Blur (PRO Modal ile aynı premium bulanık arka plan) ─── */
+#auth-modal-overlay,
+.auth-modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.75) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  z-index: 999999 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  animation: authModalFadeIn 0.25s ease-out;
+}
+
+@keyframes authModalFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes authModalScaleIn {
+  from { opacity: 0; transform: scale(0.92) translateY(12px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
 .auth-modal {
   max-width: 460px;
   width: 100%;
@@ -405,6 +431,7 @@ body {
   background: var(--bg-card, #ffffff);
   overflow: hidden;
   transition: transform 0.2s ease, opacity 0.2s ease;
+  animation: authModalScaleIn 0.28s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .auth-hero-banner {

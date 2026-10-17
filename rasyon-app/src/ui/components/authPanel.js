@@ -92,7 +92,7 @@ async function _doOpenAuthModal(options = {}) {
   closeAuthModal();
 
   const overlay = document.createElement('div');
-  overlay.className = 'feed-modal-overlay';
+  overlay.className = 'feed-modal-overlay auth-modal-overlay';
   overlay.id = 'auth-modal-overlay';
   overlay.innerHTML = `
     <div class="feed-modal auth-modal" role="dialog" aria-modal="true" aria-label="${t('cloud.aria')}">
