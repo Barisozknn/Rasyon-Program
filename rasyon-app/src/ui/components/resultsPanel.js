@@ -28,6 +28,7 @@ import { renderStarchDigestionPanel } from './results/starchDigestionPanel.js';
 import { renderFeedQualityPanel } from './results/feedQualityPanel.js';
 import { renderINRAPanel } from './results/inraPanel.js';  // FAZ 16.1: INRA 2018 kartı
 import { renderSensitivityPanel } from './results/sensitivityPanel.js';  // FAZ 20.1: gölge fiyat / hassasiyet
+import { isUserPro } from '../../core/licenseManager.js';
 
 /**
  * PROBLEMLER #3 — TMR Nem Dengesi & Eklenecek Su.
@@ -160,8 +161,8 @@ export function renderResultsPanel(container, state) {
       <div class="flex gap-1 no-print" style="flex-wrap: wrap; justify-content: flex-end; position: relative; z-index: 10;">
         <button class="btn btn-secondary btn-sm" id="btn-save-ration" title="${t('results.btn_save_title')}"><i class="ti ti-device-floppy"></i> ${t('results.btn_save')}</button>
         <button class="btn btn-secondary btn-sm" id="btn-history"     title="${t('results.btn_history_title')}"><i class="ti ti-history"></i> ${t('results.btn_history')}</button>
-        <button class="btn btn-secondary btn-sm" id="btn-pdf"   title="${t('results.btn_pdf_title')}"><i class="ti ti-file-type-pdf"></i> ${t('results.btn_pdf')}</button>
-        <button class="btn btn-secondary btn-sm" id="btn-excel" title="${t('results.btn_excel_title')}"><i class="ti ti-file-spreadsheet"></i> ${t('results.btn_excel')}</button>
+        <button class="btn btn-secondary btn-sm" id="btn-pdf"   title="${t('results.btn_pdf_title')}"><i class="ti ti-file-type-pdf"></i> ${t('results.btn_pdf')}${!isUserPro() ? ' <span style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; font-size:0.6rem; padding:1px 4px; border-radius:4px; font-weight:700; margin-left:3px; vertical-align:middle">PRO</span>' : ''}</button>
+        <button class="btn btn-secondary btn-sm" id="btn-excel" title="${t('results.btn_excel_title')}"><i class="ti ti-file-spreadsheet"></i> ${t('results.btn_excel')}${!isUserPro() ? ' <span style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; font-size:0.6rem; padding:1px 4px; border-radius:4px; font-weight:700; margin-left:3px; vertical-align:middle">PRO</span>' : ''}</button>
         <button class="btn btn-secondary btn-sm" id="btn-print" title="${t('results.btn_print_title')}"><i class="ti ti-printer"></i> ${t('results.btn_print')}</button>
         <button class="btn btn-secondary btn-sm" id="btn-scenario" title="${t('scen.btn_title')}"><i class="ti ti-versions"></i> ${t('scen.btn')}</button>
       </div>

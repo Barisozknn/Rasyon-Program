@@ -7,6 +7,9 @@
 
 import * as XLSX from 'xlsx-js-style';
 import { getSettings } from '../data/settings.js';
+import { getSupabaseClient } from '../data/sync/supabaseClient.js';
+import { triggerProModal } from '../core/licenseManager.js';
+import { t } from '../ui/i18n.js';
 
 const STAGE_LABELS = {
   tr: { early: 'Erken Laktasyon', mid: 'Orta Laktasyon', late: 'Geç Laktasyon', far_off: 'Kuru — Far-off', close_up: 'Yakın Kuru — Close-up (Anyonik)' },
@@ -311,83 +314,108 @@ export function generateRationExcel({ animal, result }) {
 
   return wb;
 }
-/**
- * Stok takibi verilerini Excel'e aktarır.
- * @param {Array} stockData 
- */
-export async function downloadStockReportExcel(stockData) {
-  const lang = getSettings().language === 'en' ? 'en' : 'tr';
-  const wb = XLSX.utils.book_new();
+function triggerBlobDownload(blob, filename) {
+  if (typeof window === 'undefined' || !window.document) return;
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.URL.revokeObjectURL(url);
+}
 
-  const title = lang === 'en' ? 'FEED STOCK TRACKING REPORT' : 'YEM STOK TAKİBİ RAPORU';
-  const rows = [
-    [title],
-    [lang === 'en' ? 'Date' : 'Tarih', new Date().toLocaleString(lang === 'en' ? 'en-GB' : 'tr-TR')],
-    [],
-    [
-      lang === 'en' ? 'Feed Name' : 'Yem Adı',
-      lang === 'en' ? 'Daily Need (kg)' : 'Günlük İhtiyaç (kg)',
-      lang === 'en' ? 'Stock Amount' : 'Stok Miktarı',
-      lang === 'en' ? 'Planned Time' : 'Planlanan Zaman',
-      lang === 'en' ? 'Status' : 'Durum'
-    ]
-  ];
+async function requestBackendExcel(payload, defaultFilename) {
+  const supabase = await getSupabaseClient();
+  if (!supabase) {
+    throw new Error('Excel ihracatı için internet ve bulut bağlantısı gereklidir.');
+  }
 
-  stockData.forEach(d => {
-    const stockText = d.stockQty ? `${d.stockQty} ${d.stockUnit}` : '-';
-    const planText = d.planQty ? `${d.planQty} ${d.planUnit}` : '-';
-    rows.push([d.feedName, d.dailyKg, stockText, planText, d.status]);
+  // Kullanıcı oturum kontrolü (Giriş yapmamış kullanıcı Excel raporu alamaz)
+  const { getSession } = await import('../data/auth.js');
+  const session = await getSession().catch(() => null);
+  if (!session?.user) {
+    const { openAuthModal } = await import('../ui/components/authPanel.js');
+    const { showToast } = await import('../ui/utils.js');
+    showToast('Excel raporu alabilmek için lütfen hesabınıza giriş yapınız.', 'warn');
+    openAuthModal({
+      mandatory: true,
+      message: 'Excel raporu indirebilmek için lütfen hesabınıza giriş yapın veya ücretsiz kayıt olun.'
+    });
+    throw new Error('Excel raporu alabilmek için hesap girişi zorunludur.');
+  }
+
+  const { data, error } = await supabase.functions.invoke('export-excel', {
+    body: payload,
   });
 
-  const ws = XLSX.utils.aoa_to_sheet(rows);
-  ws['!cols'] = [{ wch: 30 }, { wch: 20 }, { wch: 15 }, { wch: 15 }, { wch: 25 }];
-  
-  // Format headers
-  const range = XLSX.utils.decode_range(ws['!ref']);
-  for (let C = range.s.c; C <= range.e.c; ++C) {
-    const cell = ws[XLSX.utils.encode_cell({c: C, r: 3})];
-    if (cell) {
-      cell.s = { font: { bold: true }, fill: { fgColor: { rgb: "FFD9D9D9" } } };
+  if (error) {
+    const errorMsg = error.message || '';
+    if (error.status === 401 || errorMsg.includes('AUTH_REQUIRED')) {
+      const { openAuthModal } = await import('../ui/components/authPanel.js');
+      const { showToast } = await import('../ui/utils.js');
+      showToast('Excel raporu alabilmek için lütfen hesabınıza giriş yapınız.', 'warn');
+      openAuthModal({
+        mandatory: true,
+        message: 'Oturum süreniz dolmuş veya giriş yapılmamış. Excel raporu alabilmek için lütfen hesabınıza giriş yapınız.'
+      });
+      throw new Error('Excel raporu alabilmek için hesap girişi zorunludur.');
+    }
+    if (error.status === 403 || errorMsg.includes('PRO_REQUIRED')) {
+      triggerProModal({
+        feature: 'excel',
+        title: t('pro.excel_title'),
+        message: t('pro.excel_msg'),
+      });
+      throw new Error(t('pro.excel_msg') || 'Excel ihracatı PRO lisans gerektirir.');
+    }
+    throw new Error(errorMsg || 'Excel oluşturulamadı.');
+  }
+
+  let blob = null;
+  const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+  if (data?.base64) {
+    const binary = atob(data.base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    blob = new Blob([bytes], { type: mimeType });
+  } else if (data instanceof Blob) {
+    blob = data;
+  } else if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+    blob = new Blob([data], { type: mimeType });
+  } else if (typeof data === 'string') {
+    try {
+      const binary = atob(data);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      blob = new Blob([bytes], { type: mimeType });
+    } catch (_) {
+      const buf = new Uint8Array(data.length);
+      for (let i = 0; i < data.length; i++) buf[i] = data.charCodeAt(i) & 0xff;
+      blob = new Blob([buf], { type: mimeType });
     }
   }
 
-  const cellTitle = ws[XLSX.utils.encode_cell({c: 0, r: 0})];
-  if (cellTitle) cellTitle.s = { font: { bold: true, sz: 14 } };
-
-  XLSX.utils.book_append_sheet(wb, ws, 'Stok Takibi');
-  
-  // FAZ 22: Tarayıcı vs Node(Playwright) ortam kontrolü
-  if (typeof window !== 'undefined' && window.document) {
-    XLSX.writeFile(wb, `Stok_Raporu_${new Date().toISOString().split('T')[0]}.xlsx`);
-  } else {
-    return wb;
+  if (blob) {
+    triggerBlobDownload(blob, defaultFilename);
+    return;
   }
-}
-/**
- * Tarayıcıda Excel dosyasını indirir.
- */
-export function downloadRationExcel({ animal, result, filename }) {
-  const wb = generateRationExcel({ animal, result });
-  const name = filename || `rasyon_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  XLSX.writeFile(wb, name);
+
+  throw new Error('Sunucudan geçersiz Excel yanıtı alındı.');
 }
 
-/**
- * Günlük Yükleme (TMR) İhtiyacı tablosunu Excel olarak indirir
- */
-export function downloadTmrExcel(results) {
-  const lang = getSettings().language === 'en' ? 'en' : 'tr';
-  const L = (tr, en) => (lang === 'en' ? en : tr);
-
+export function generateTmrExcel(tmrResults, lang = 'tr') {
+  const isEn = lang === 'en';
+  const L = (tr, en) => (isEn ? en : tr);
   const tmrTotals = {};
-  results.filter(r => r.result && r.result.items).forEach(r => {
-    r.result.items.forEach(item => {
+  (tmrResults || []).filter((r) => r.result && r.result.items).forEach((r) => {
+    r.result.items.forEach((item) => {
       const feedId = item.id || item.feedId || item.name;
       const feedName = item.name;
       const dailyKg = item.asFedKg * (r.groupSize || 1);
-      if (!tmrTotals[feedId]) {
-        tmrTotals[feedId] = { name: feedName, kg: 0 };
-      }
+      if (!tmrTotals[feedId]) tmrTotals[feedId] = { name: feedName, kg: 0 };
       tmrTotals[feedId].kg += dailyKg;
     });
   });
@@ -397,73 +425,105 @@ export function downloadTmrExcel(results) {
     .map(t => [t.name, Number(t.kg.toFixed(1)), Number((t.kg * 30).toFixed(1))]);
 
   const wb = XLSX.utils.book_new();
-
   const titleRow = [L('Günlük Yükleme (TMR) İhtiyacı', 'Daily Loading (TMR) Requirement')];
-  const dateRow = [L('Tarih', 'Date'), new Date().toLocaleString(lang === 'en' ? 'en-GB' : 'tr-TR')];
-  
+  const dateRow = [L('Tarih', 'Date'), new Date().toLocaleString(isEn ? 'en-GB' : 'tr-TR')];
   const headers = [L('Yem Adı', 'Feed Name'), L('Günlük Toplam (Kg)', 'Daily Total (Kg)'), L('Aylık Toplam (Kg)', 'Monthly Total (Kg)')];
   
-  const allData = [
-    titleRow,
-    dateRow,
-    [],
-    headers,
-    ...tmrRowsData
-  ];
-
+  const allData = [titleRow, dateRow, [], headers, ...tmrRowsData];
   const ws = XLSX.utils.aoa_to_sheet(allData);
-  
-  // Sütun genişlikleri
   ws['!cols'] = [{ wch: 40 }, { wch: 25 }, { wch: 25 }];
   
-  // Tasarım
   const range = XLSX.utils.decode_range(ws['!ref']);
   for (let R = range.s.r; R <= range.e.r; ++R) {
     for (let C = range.s.c; C <= range.e.c; ++C) {
       const cell = ws[XLSX.utils.encode_cell({c: C, r: R})];
       if (!cell) continue;
-      
-      const isNum = typeof cell.v === 'number';
-      
       if (R === 0 && C === 0) {
-        // Başlık
         cell.s = { font: { bold: true, sz: 16, color: { rgb: "FF004B87" } } };
       } else if (R === 3) {
-        // Tablo Header
         cell.s = { 
           fill: { fgColor: { rgb: "FF004B87" } }, 
           font: { bold: true, color: { rgb: "FFFFFFFF" } },
           alignment: { horizontal: "center", vertical: "center" },
-          border: {
-            top: { style: "thin", color: { rgb: "FFBFBFBF" } },
-            bottom: { style: "medium", color: { rgb: "FF004B87" } },
-            left: { style: "thin", color: { rgb: "FFBFBFBF" } },
-            right: { style: "thin", color: { rgb: "FFBFBFBF" } }
-          }
         };
       } else if (R > 3) {
-        // Tablo Satırları (Zebra)
         const isEven = (R % 2 === 0);
-        cell.s = { 
-          fill: { fgColor: { rgb: isEven ? "FFF2F6FA" : "FFFFFFFF" } },
-          border: {
-            top: { style: "thin", color: { rgb: "FFE5E5E5" } },
-            bottom: { style: "thin", color: { rgb: "FFE5E5E5" } },
-            left: { style: "thin", color: { rgb: "FFE5E5E5" } },
-            right: { style: "thin", color: { rgb: "FFE5E5E5" } }
-          },
-          alignment: { horizontal: isNum ? "right" : "left", vertical: "center" }
-        };
-        if (isNum) {
-          cell.z = '#,##0.0 "kg"';
-        }
+        cell.s = { fill: { fgColor: { rgb: isEven ? "FFF2F6FA" : "FFFFFFFF" } } };
       }
     }
   }
-
   XLSX.utils.book_append_sheet(wb, ws, 'TMR İhtiyacı');
-  
-  const name = `tmr_ihtiyaci_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  XLSX.writeFile(wb, name);
+  return wb;
 }
+
+export function generateStockExcel(stockData, lang = 'tr') {
+  const isEn = lang === 'en';
+  const wb = XLSX.utils.book_new();
+  const title = isEn ? 'FEED STOCK TRACKING REPORT' : 'YEM STOK TAKİBİ RAPORU';
+  const rows = [
+    [title],
+    [isEn ? 'Date' : 'Tarih', new Date().toLocaleString(isEn ? 'en-GB' : 'tr-TR')],
+    [],
+    [
+      isEn ? 'Feed Name' : 'Yem Adı',
+      isEn ? 'Daily Need (kg)' : 'Günlük İhtiyaç (kg)',
+      isEn ? 'Stock Amount' : 'Stok Miktarı',
+      isEn ? 'Planned Time' : 'Planlanan Zaman',
+      isEn ? 'Status' : 'Durum'
+    ]
+  ];
+
+  (stockData || []).forEach((d) => {
+    const stockText = d.stockQty ? `${d.stockQty} ${d.stockUnit}` : '-';
+    const planText = d.planQty ? `${d.planQty} ${d.planUnit}` : '-';
+    rows.push([d.feedName, d.dailyKg, stockText, planText, d.status]);
+  });
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{ wch: 30 }, { wch: 20 }, { wch: 15 }, { wch: 15 }, { wch: 25 }];
+  XLSX.utils.book_append_sheet(wb, ws, 'Stok Takibi');
+  return wb;
+}
+
+/**
+ * Stok takibi verilerini Excel'e aktarır.
+ * @param {Array} stockData 
+ */
+export async function downloadStockReportExcel(stockData, filename) {
+  const lang = getSettings().language === 'en' ? 'en' : 'tr';
+  const name = filename || `Stok_Raporu_${new Date().toISOString().split('T')[0]}.xlsx`;
+  await requestBackendExcel({
+    type: 'stock',
+    stockData,
+    lang,
+  }, name);
+}
+
+/**
+ * Rasyon raporunu Excel olarak indirir (Sunucu tarafında renkli & zebra stiliyle).
+ */
+export async function downloadRationExcel({ animal, result, filename }) {
+  const lang = getSettings().language === 'en' ? 'en' : 'tr';
+  const name = filename || `rasyon_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  await requestBackendExcel({
+    type: 'ration',
+    animal,
+    result,
+    lang,
+  }, name);
+}
+
+/**
+ * Günlük Yükleme (TMR) İhtiyacı tablosunu Excel olarak indirir.
+ */
+export async function downloadTmrExcel(results, filename) {
+  const lang = getSettings().language === 'en' ? 'en' : 'tr';
+  const name = filename || `tmr_ihtiyaci_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  await requestBackendExcel({
+    type: 'tmr',
+    tmrResults: results,
+    lang,
+  }, name);
+}
+
 

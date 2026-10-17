@@ -28,7 +28,11 @@ import { formatRangeError, formatRequiredError, formatTypeError } from '../valid
 const tf = (key, fallback) => { const v = t(key); return v === key ? fallback : v; };
 const catLabel = (cat) => tf(`categories.${cat}`, CATEGORY_LABELS_TR[cat] || cat);
 const feLabel = (f) => tf(`fe.f_${f.name}`, f.label);
-const feGroupTitle = (idx) => tf(`fe.g${idx}`, FIELD_GROUPS[idx].title);
+const feGroupTitle = (idx) => {
+  const g = FIELD_GROUPS[idx];
+  const raw = tf(`fe.g${idx}`, g.title);
+  return raw.replace(/^[\p{Emoji}\p{Extended_Pictographic}\sâ\-,]+/u, '').trim();
+};
 function optLabel(f, opt) {
   if (f.name === 'starchProcessing') {
     if (opt === '') return tf('fe.sp_empty', f.optionLabels?.[''] || opt);
@@ -41,7 +45,8 @@ function optLabel(f, opt) {
 // ─── Alan tanımları (gruplu) ─────────────────────────────────────────────────
 const FIELD_GROUPS = [
   {
-    title: '📋 Temel Bilgi',
+    icon: 'ti ti-info-circle',
+    title: 'Temel Bilgi',
     fields: [
       { name: 'name',     label: 'Yem Adı (TR)',  type: 'text',   required: true },
       { name: 'nameEn',   label: 'Yem Adı (EN)',  type: 'text' },
@@ -51,7 +56,8 @@ const FIELD_GROUPS = [
     ],
   },
   {
-    title: '⚡ Enerji',
+    icon: 'ti ti-bolt',
+    title: 'Enerji',
     fields: [
       { name: 'nel',         label: 'NEL (Mcal/kg KM)',   type: 'number', min: 0, max: 3, step: 0.01, required: true },
       { name: 'nelDiscount', label: 'NEL İskontosu (% — LP\'ye uygulanır)', type: 'number', min: 0, max: 30, step: 0.1 },
@@ -60,7 +66,8 @@ const FIELD_GROUPS = [
     ],
   },
   {
-    title: '🥩 Protein',
+    icon: 'ti ti-dna',
+    title: 'Protein',
     fields: [
       { name: 'cp',        label: 'HP/CP (%KM)',          type: 'number', min: 0, max: 50, step: 0.1, required: true },
       { name: 'rdp',       label: 'RDP (%CP)',            type: 'number', min: 0, max: 100, step: 1 },
@@ -70,7 +77,8 @@ const FIELD_GROUPS = [
     ],
   },
   {
-    title: '🧬 Karbonhidrat & Lif',
+    icon: 'ti ti-grain',
+    title: 'Karbonhidrat & Lif',
     fields: [
       { name: 'ndf',    label: 'NDF (%KM)',     type: 'number', step: 0.1 },
       { name: 'adf',    label: 'ADF (%KM)',     type: 'number', step: 0.1 },
@@ -86,7 +94,8 @@ const FIELD_GROUPS = [
     ],
   },
   {
-    title: '🧪 Makro Mineraller (%KM)',
+    icon: 'ti ti-flask',
+    title: 'Makro Mineraller (%KM)',
     fields: [
       { name: 'ca', label: 'Ca', type: 'number', step: 0.01 },
       { name: 'p',  label: 'P',  type: 'number', step: 0.01 },
@@ -98,7 +107,8 @@ const FIELD_GROUPS = [
     ],
   },
   {
-    title: '🧪 İz Mineraller (mg/kg KM)',
+    icon: 'ti ti-sparkles',
+    title: 'İz Mineraller (mg/kg KM)',
     fields: [
       { name: 'fe', label: 'Fe (Demir)',   type: 'number', step: 1 },
       { name: 'zn', label: 'Zn (Çinko)',   type: 'number', step: 1 },
@@ -110,7 +120,8 @@ const FIELD_GROUPS = [
     ],
   },
   {
-    title: '💊 Vitaminler & Fonksiyonel Besinler',
+    icon: 'ti ti-pill',
+    title: 'Vitaminler & Fonksiyonel Besinler',
     fields: [
       { name: 'vitA',      label: 'Vit A (IU/kg KM)',  type: 'number', step: 100 },
       { name: 'vitD',      label: 'Vit D (IU/kg KM)',  type: 'number', step: 100 },
@@ -122,7 +133,8 @@ const FIELD_GROUPS = [
     ],
   },
   {
-    title: '🥛 Yağ Asidi Profili (% toplam FA, opsiyonel)',
+    icon: 'ti ti-droplet',
+    title: 'Yağ Asidi Profili (% toplam FA, opsiyonel)',
     fields: [
       { name: 'fa_c16_0', label: 'C16:0 Palmitik',   type: 'number', step: 0.1 },
       { name: 'fa_c18_0', label: 'C18:0 Stearik',    type: 'number', step: 0.1 },
@@ -132,7 +144,8 @@ const FIELD_GROUPS = [
     ],
   },
   {
-    title: '🧬 Amino Asit Profili (% HP, opsiyonel)',
+    icon: 'ti ti-leaf',
+    title: 'Amino Asit Profili (% HP, opsiyonel)',
     fields: [
       { name: 'lys', label: 'Lys (Lizin)',       type: 'number', min: 0, max: 15, step: 0.01 },
       { name: 'met', label: 'Met (Metiyonin)',   type: 'number', min: 0, max: 6,  step: 0.01 },
@@ -147,7 +160,8 @@ const FIELD_GROUPS = [
     ],
   },
   {
-    title: '🇫🇷 INRA 2018 Değerleri (opsiyonel)',
+    icon: 'ti ti-world',
+    title: 'INRA 2018 Değerleri (opsiyonel)',
     fields: [
       { name: 'inraUFL',  label: 'UFL/kg KM',      type: 'number', min: 0, max: 2,   step: 0.01 },
       { name: 'inraPDIE', label: 'PDIE (g/kg KM)', type: 'number', min: 0, max: 400, step: 1 },
@@ -156,7 +170,8 @@ const FIELD_GROUPS = [
     ],
   },
   {
-    title: '🔬 CNCPS Parçalanma Hızları (kd, %/saat, ölçülü - opsiyonel)',
+    icon: 'ti ti-chart-dots',
+    title: 'CNCPS Parçalanma Hızları (kd, %/saat, ölçülü - opsiyonel)',
     fields: [
       { name: 'choKdB1', label: 'CHO kd-B1 (Nişasta/Pektin)', type: 'number', step: 0.1 },
       { name: 'choKdB2', label: 'CHO kd-B2 (Sind. NDF)',      type: 'number', step: 0.1 },
@@ -169,7 +184,8 @@ const FIELD_GROUPS = [
     ],
   },
   {
-    title: '🧫 Mikotoksin (μg/kg KM, lab analizi, opsiyonel)',
+    icon: 'ti ti-shield-alert',
+    title: 'Mikotoksin (μg/kg KM, lab analizi, opsiyonel)',
     fields: [
       { name: 'aflatoxinB1', label: 'Aflatoksin B1',       type: 'number', min: 0, step: 0.1 },
       { name: 'don',         label: 'DON (Vomitoksin)',    type: 'number', min: 0, step: 1 },
@@ -180,7 +196,8 @@ const FIELD_GROUPS = [
     ],
   },
   {
-    title: '🌾 Silaj Fermentasyon Kalitesi (lab analizi, yalnız silaj)',
+    icon: 'ti ti-flame',
+    title: 'Silaj Fermentasyon Kalitesi (lab analizi, yalnız silaj)',
     fields: [
       { name: 'silagePH',         label: 'Silaj pH',              type: 'number', min: 3, max: 7, step: 0.1 },
       { name: 'silageLacticAcid', label: 'Laktik Asit (%KM)',     type: 'number', min: 0, max: 20, step: 0.1 },
@@ -190,7 +207,8 @@ const FIELD_GROUPS = [
     ],
   },
   {
-    title: '📝 Yorum / Notlar',
+    icon: 'ti ti-notes',
+    title: 'Yorum / Notlar',
     fields: [
       { name: 'notes', label: 'Açıklama / kaynak (opsiyonel)', type: 'textarea' },
     ],
@@ -264,7 +282,7 @@ export function openFeedDetail(feed) {
     if (!rows) return '';
     return `
       <details class="acc-panel" open>
-        <summary><strong>${feGroupTitle(idx)}</strong></summary>
+        <summary><strong><i class="${group.icon || 'ti ti-folder'}" style="margin-right:0.4rem; color:var(--primary)"></i>${feGroupTitle(idx)}</strong></summary>
         <div class="table-scroll-wrap" style="margin-top:0.5rem">
           <table class="diag-table" style="font-size:0.85rem">
             <tbody>${rows}</tbody>
@@ -281,7 +299,7 @@ export function openFeedDetail(feed) {
 
   openModal(`
     <div class="feed-modal-header">
-      <h2><i class="ti ti-eye"></i> ${escHtml(feed.name)}</h2>
+      <h2><i class="ti ti-info-circle"></i> ${escHtml(feed.name)}</h2>
       <div class="feed-modal-meta">
         <span>${sourceLabel}</span>
         <span class="text-muted">${t('fe.id')} ${escHtml(feed.id)}</span>
@@ -305,14 +323,31 @@ export function openFeedDetail(feed) {
 
 // ─── Edit / New Modal ───────────────────────────────────────────────────────
 
-export function openFeedEditor(feed, mode = 'new', onSave) {
+export async function openFeedEditor(feed, mode = 'new', onSave) {
   const isEdit = mode === 'edit';
+  if (!isEdit) {
+    const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+    if (!isUserPro()) {
+      const { feedGetAll } = await import('../../data/db.js');
+      const all = await feedGetAll();
+      const customCount = all.filter(f => (f.source === 'user' || f.source === 'custom' || String(f.id).startsWith('user_') || String(f.id).startsWith('custom_')) && !f.deletedAt).length;
+      if (customCount >= 3) {
+        triggerProModal({
+          feature: 'feed',
+          title: t('pro.quota_feed_title'),
+          message: t('pro.quota_feed_msg'),
+        });
+        return;
+      }
+    }
+  }
+
   const title = isEdit ? t('fe.edit_title', { name: escHtml(feed?.name || '') }) : t('fe.new_title');
   const current = feed || { category: 'roughage' };
 
   const sections = FIELD_GROUPS.map((group, idx) => `
-    <details class="acc-panel" ${['📋 Temel Bilgi','⚡ Enerji','🥩 Protein'].includes(group.title) ? 'open' : ''}>
-      <summary><strong>${feGroupTitle(idx)}</strong></summary>
+    <details class="acc-panel" ${[0, 1, 2].includes(idx) ? 'open' : ''}>
+      <summary><strong><i class="${group.icon || 'ti ti-folder'}" style="margin-right:0.4rem; color:var(--primary)"></i>${feGroupTitle(idx)}</strong></summary>
       <div class="form-grid" style="margin-top:0.5rem">
         ${group.fields.map(f => renderField(f, current)).join('')}
       </div>
@@ -433,6 +468,20 @@ async function handleSave(current, isEdit, onSave) {
       saved = await updateFeed(current.id, data);
       showToast(t('fe.updated', { name: saved.name }), 'success');
     } else {
+      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      if (!isUserPro()) {
+        const { feedGetAll } = await import('../../data/db.js');
+        const all = await feedGetAll();
+        const customCount = all.filter(f => (f.source === 'user' || f.source === 'custom' || String(f.id).startsWith('user_') || String(f.id).startsWith('custom_')) && !f.deletedAt).length;
+        if (customCount >= 3) {
+          triggerProModal({
+            feature: 'feed',
+            title: t('pro.quota_feed_title'),
+            message: t('pro.quota_feed_msg'),
+          });
+          return;
+        }
+      }
       data.id = `user_${newId()}`;   // küresel benzersiz (cihazlar arası senkron-güvenli)
       data.source = 'user';
       saved = await addCustomFeed(data);
@@ -441,8 +490,10 @@ async function handleSave(current, isEdit, onSave) {
     closeModal();
     if (typeof onSave === 'function') await onSave(saved);
   } catch (err) {
-    errEl.textContent = t('fe.save_err') + (err.message || err);
-    errEl.style.display = 'block';
+    if (err.message && !err.message.includes('KOTA_ASILDI')) {
+      errEl.textContent = t('fe.save_err') + (err.message || err);
+      errEl.style.display = 'block';
+    }
   }
 }
 

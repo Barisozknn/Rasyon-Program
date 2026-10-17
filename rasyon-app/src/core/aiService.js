@@ -27,12 +27,6 @@ export async function askGemini(messages) {
     throw new Error("Yapay zeka asistanını kullanabilmek için lütfen bulut hesabınıza giriş yapın.");
   }
 
-  // Canlı aktivasyon doğrulaması: Veritabanında kod silinmişse veya aktif değilse anında engelle
-  const isStillActive = await checkAiActivationStatus();
-  if (!isStillActive) {
-    throw new Error("Yapay zeka asistanı aktivasyonunuz bulunamadı veya süresi doldu. Lütfen Ayarlar sayfasından aktivasyon kodunuzu girin.");
-  }
-
   // Cihaz/hesap kimliği olarak kullanıcının doğrulanmış UUID'sini gönderiyoruz
   const deviceId = user.id;
 
@@ -51,7 +45,42 @@ export async function askGemini(messages) {
 
       if (error) {
         console.error("Supabase Edge Function Hatası:", error);
-        throw new Error(`Edge Function Hatası: ${error.message}`);
+        let errBody = null;
+        try {
+          if (error.context && typeof error.context.json === 'function') {
+            errBody = await error.context.json();
+          }
+        } catch (_) {}
+
+        const status = error.context?.status || error.status;
+        const errCode = errBody?.code || '';
+        const errMsg = errBody?.error || error.message || '';
+
+        if (
+          status === 403 ||
+          errCode === 'AI_QUOTA_EXCEEDED' ||
+          errMsg.includes('AI_QUOTA_EXCEEDED') ||
+          errMsg.includes('soru hakkınız doldu')
+        ) {
+          const { triggerProModal } = await import('./licenseManager.js');
+          triggerProModal({
+            feature: 'ai',
+            title: 'Günlük Soru Sınırı',
+            message: errMsg || 'Bugünkü ücretsiz yapay zeka soru hakkınız doldu (Günlük kota: 2 soru). Sınırsız uzman rasyon danışmanlığı için PRO plana geçebilirsiniz.',
+          });
+          throw new Error('Bugünkü yapay zeka soru hakkınız doldu.');
+        }
+
+        if (status === 401 || errCode === 'AUTH_REQUIRED' || errMsg.includes('hesabınıza giriş')) {
+          const { openAuthModal } = await import('../ui/components/authPanel.js');
+          openAuthModal({
+            mandatory: true,
+            message: 'Yapay zeka asistanını kullanabilmek için lütfen hesabınıza giriş yapınız.'
+          });
+          throw new Error('Yapay zeka için hesap girişi zorunludur.');
+        }
+
+        throw new Error(errMsg || `Edge Function Hatası: ${error.message}`);
       }
 
       if (data && data.tool_calls) {
@@ -85,8 +114,19 @@ export async function askGemini(messages) {
         }
         // Döngü başa dönecek ve currentMessages (tool sonuçlarıyla) tekrar Edge Function'a gidecek
       } else if (data && data.reply) {
+        // Kota bilgisini asenkron güncelle
+        import('./licenseManager.js').then(m => m.fetchLicenseStatus()).catch(() => {});
         return data.reply; // Nihai yanıtı döndür
       } else if (data && data.error) {
+        if (data.code === 'AI_QUOTA_EXCEEDED' || data.error.includes('soru hakkınız doldu')) {
+          const { triggerProModal } = await import('./licenseManager.js');
+          triggerProModal({
+            feature: 'ai',
+            title: 'Günlük Soru Sınırı',
+            message: data.error || 'Bugünkü yapay zeka soru hakkınız doldu. Sınırsız uzman rasyon danışmanlığı için PRO plana geçebilirsiniz.',
+          });
+          throw new Error(data.error);
+        }
         if (data.error.includes("Yetkisiz erişim") || data.error.includes("aktivasyon")) {
           handleAuthRevocation();
         }
@@ -98,6 +138,13 @@ export async function askGemini(messages) {
     } catch (error) {
       console.error("Supabase Invoke Error:", error);
       const msg = error.message || "";
+      if (
+        msg.includes("Bugünkü yapay zeka soru hakkınız doldu") ||
+        msg.includes("hesap girişi zorunludur") ||
+        msg.includes("hesabınıza giriş")
+      ) {
+        throw error;
+      }
       if (msg.includes("Yetkisiz erişim") || msg.includes("aktivasyon")) {
         handleAuthRevocation();
       }

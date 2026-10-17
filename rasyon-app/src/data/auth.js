@@ -21,6 +21,15 @@ export async function signUp(email, password) {
   if (!client) throw new Error('Bulut yapılandırılmamış.');
   const { data, error } = await client.auth.signUp({ email, password });
   if (error) throw error;
+
+  // Supabase Güvenlik / Email Enumeration Davranışı:
+  // Kullanıcı zaten kayıtlıysa Supabase hata atmaz, ancak data.user.identities dizisi BOŞ ([]) döner.
+  if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+    const err = new Error('Bu e-posta adresiyle kayıtlı bir hesap zaten mevcut. Lütfen Giriş Yap sekmesini kullanın.');
+    err.code = 'user_already_exists';
+    throw err;
+  }
+
   // "Confirm email" açıksa session null döner (onay beklenir)
   return { user: data.user ?? null, needsConfirmation: !data.session };
 }

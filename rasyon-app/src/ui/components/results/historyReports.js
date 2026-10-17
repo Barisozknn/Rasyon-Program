@@ -30,6 +30,15 @@ export function attachReportHandlers(container, state, { onRationLoaded } = {}) 
 
   container.querySelector('#btn-pdf')?.addEventListener('click', async () => {
     try {
+      const { isUserPro, triggerProModal } = await import('../../../core/licenseManager.js');
+      if (!isUserPro()) {
+        triggerProModal({
+          feature: 'pdf',
+          title: t('pro.pdf_title'),
+          message: t('pro.pdf_msg'),
+        });
+        return;
+      }
       showToast(t('history.pdf_prep'), 'info', 3000);
       const { downloadRationPDF } = await import('../../../reports/pdfExport.js');
       await downloadRationPDF({ animal: state.animal, result });
@@ -42,9 +51,18 @@ export function attachReportHandlers(container, state, { onRationLoaded } = {}) 
 
   container.querySelector('#btn-excel')?.addEventListener('click', async () => {
     try {
+      const { isUserPro, triggerProModal } = await import('../../../core/licenseManager.js');
+      if (!isUserPro()) {
+        triggerProModal({
+          feature: 'excel',
+          title: t('pro.excel_title'),
+          message: t('pro.excel_msg'),
+        });
+        return;
+      }
       showToast(t('history.excel_prep'), 'info', 1500);
       const { downloadRationExcel } = await import('../../../reports/excelExport.js');
-      downloadRationExcel({ animal: state.animal, result });
+      await downloadRationExcel({ animal: state.animal, result });
       showToast(t('history.excel_done'), 'success');
     } catch (err) {
       console.error('Excel hatası:', err);
@@ -59,6 +77,19 @@ export function attachReportHandlers(container, state, { onRationLoaded } = {}) 
   // Rasyonu kaydet (geçmiş için)
   container.querySelector('#btn-save-ration')?.addEventListener('click', async () => {
     try {
+      const { isUserPro, triggerProModal } = await import('../../../core/licenseManager.js');
+      if (!isUserPro()) {
+        const existingRations = await rationGetAll();
+        if (existingRations && existingRations.length >= 3) {
+          triggerProModal({
+            feature: 'ration',
+            title: t('pro.quota_ration_title'),
+            message: t('pro.quota_ration_msg'),
+          });
+          return;
+        }
+      }
+
       const profileName = state.animal.name || `${state.animal.lactationStage}-${state.animal.milkYield}kg`;
       const defaultName = `${profileName} — ${new Date().toLocaleDateString()}`;
       // denetim #3: prompt() yerine uygulama-içi modal (kurulu PWA/mobilde prompt engellenebiliyor)
@@ -95,7 +126,9 @@ export function attachReportHandlers(container, state, { onRationLoaded } = {}) 
       showToast(t('history.saved', { name }), 'success');
     } catch (err) {
       console.error('Kayıt hatası:', err);
-      showToast(t('history.save_err') + err.message, 'error');
+      if (err.message && !err.message.includes('KOTA_ASILDI')) {
+        showToast(t('history.save_err') + err.message, 'error');
+      }
     }
   });
 

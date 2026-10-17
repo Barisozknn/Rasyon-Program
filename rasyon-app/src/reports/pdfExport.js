@@ -10,6 +10,8 @@ import autoTableFn from 'jspdf-autotable';
 import { loadTurkishFont, loadTurkishFontBold } from './fontLoader.js';
 import { getSettings } from '../data/settings.js';
 import { getActiveFarm } from '../data/db.js';   // FAZ 16.11/2.3 — aktif çiftlik profili
+import { isUserPro } from '../core/licenseManager.js';
+import { t } from '../ui/i18n.js';
 
 function autoTable(doc, options) {
   if (typeof autoTableFn === 'function') return autoTableFn(doc, options);
@@ -371,6 +373,10 @@ export async function generateRationPDF({ animal, result, title = 'Süt Sığır
     );
   }
 
+  if (!isUserPro()) {
+    applyFreeWatermark(doc);
+  }
+
   return doc;
 }
 
@@ -387,6 +393,37 @@ function sectionHeader(doc, text, y, boldFont = 'helvetica') {
   doc.setTextColor(0);
   doc.setFont(boldFont, 'normal');
   return y + 5;
+}
+
+/**
+ * Ücretsiz (Free) plandaki kullanıcılar için her sayfaya çapraz filigran basar.
+ * PRO kullanıcılar için filigransız temiz kurumsal çıktı sunulur.
+ */
+export function applyFreeWatermark(doc) {
+  try {
+    const pageCount = doc.internal.getNumberOfPages();
+    for (let p = 1; p <= pageCount; p++) {
+      doc.setPage(p);
+      const w = doc.internal.pageSize.getWidth();
+      const h = doc.internal.pageSize.getHeight();
+
+      if (typeof doc.saveGraphicsState === 'function') {
+        doc.saveGraphicsState();
+      }
+      doc.setFontSize(28);
+      doc.setFont('helvetica', 'bold');
+      doc.setTextColor(215, 215, 215);
+      doc.text('RasyoMetri — Ucretsiz Plan (Demo)', w / 2, h / 2, {
+        align: 'center',
+        angle: 45,
+      });
+      if (typeof doc.restoreGraphicsState === 'function') {
+        doc.restoreGraphicsState();
+      }
+    }
+  } catch (err) {
+    console.warn('PDF watermark hatası:', err);
+  }
 }
 
 function fmt(v, d = 2) {
@@ -406,13 +443,115 @@ function ascii(str) {
     .replace(/ç/g, 'c').replace(/Ç/g, 'C');
 }
 
+function triggerBlobDownload(blob, filename) {
+  const url = window.URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.style.display = 'none';
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.URL.revokeObjectURL(url);
+}
+
+async function requestBackendPdf(payload, defaultFilename) {
+  const { getSupabaseClient } = await import('../data/sync/supabaseClient.js');
+  const supabase = await getSupabaseClient();
+  if (!supabase) {
+    throw new Error('PDF raporu için bulut sunucu bağlantısı gereklidir.');
+  }
+
+  // Kullanıcı oturum kontrolü (Giriş yapmamış kullanıcı PDF raporu alamaz)
+  const { getSession } = await import('../data/auth.js');
+  const session = await getSession().catch(() => null);
+  if (!session?.user) {
+    const { openAuthModal } = await import('../ui/components/authPanel.js');
+    const { showToast } = await import('../ui/utils.js');
+    showToast('Rasyon PDF raporu alabilmek için lütfen hesabınıza giriş yapınız.', 'warn');
+    openAuthModal({
+      mandatory: true,
+      message: 'Rasyon PDF raporu indirebilmek için lütfen hesabınıza giriş yapın veya ücretsiz kayıt olun.'
+    });
+    throw new Error('PDF raporu alabilmek için hesap girişi zorunludur.');
+  }
+
+  const { data, error } = await supabase.functions.invoke('export-pdf', {
+    body: payload,
+  });
+
+  if (error) {
+    const errorMsg = error.message || '';
+    if (error.status === 401 || errorMsg.includes('AUTH_REQUIRED')) {
+      const { openAuthModal } = await import('../ui/components/authPanel.js');
+      const { showToast } = await import('../ui/utils.js');
+      showToast('Rasyon PDF raporu alabilmek için lütfen hesabınıza giriş yapınız.', 'warn');
+      openAuthModal({
+        mandatory: true,
+        message: 'Oturum süreniz dolmuş veya giriş yapılmamış. Rasyon PDF raporu alabilmek için lütfen hesabınıza giriş yapınız.'
+      });
+      throw new Error('PDF raporu alabilmek için hesap girişi zorunludur.');
+    }
+    if (error.status === 403 || errorMsg.includes('PRO_REQUIRED')) {
+      const { triggerProModal } = await import('../core/licenseManager.js');
+      triggerProModal({
+        feature: 'pdf',
+        title: t('pro.pdf_title'),
+        message: t('pro.pdf_msg'),
+      });
+      throw new Error(t('pro.pdf_msg') || 'Filigransız kurumsal PDF raporu PRO lisans gerektirir.');
+    }
+    throw new Error(errorMsg || 'PDF oluşturulamadı.');
+  }
+
+  let blob = null;
+  const mimeType = 'application/pdf';
+
+  if (data?.base64) {
+    const binary = atob(data.base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    blob = new Blob([bytes], { type: mimeType });
+  } else if (data instanceof Blob) {
+    blob = data;
+  } else if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+    blob = new Blob([data], { type: mimeType });
+  } else if (typeof data === 'string') {
+    try {
+      const binary = atob(data);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      blob = new Blob([bytes], { type: mimeType });
+    } catch (_) {
+      const buf = new Uint8Array(data.length);
+      for (let i = 0; i < data.length; i++) buf[i] = data.charCodeAt(i) & 0xff;
+      blob = new Blob([buf], { type: mimeType });
+    }
+  }
+
+  if (blob) {
+    triggerBlobDownload(blob, defaultFilename);
+    return;
+  }
+
+  throw new Error('Sunucudan geçersiz PDF yanıtı alındı.');
+}
+
 /**
- * Tarayıcıda PDF'i indirir.
+ * Sunucu tarafında doğrulanmış ve oluşturulmuş kurumsal PDF rasyon raporunu indirir.
  */
 export async function downloadRationPDF({ animal, result, filename }) {
-  const doc = await generateRationPDF({ animal, result });
+  const farm = await getActiveFarm();
+  const lang = getSettings().language === 'en' ? 'en' : 'tr';
   const name = filename || `rasyon_${new Date().toISOString().slice(0, 10)}.pdf`;
-  doc.save(name);
+  await requestBackendPdf({
+    type: 'ration',
+    animal,
+    result,
+    lang,
+    title: 'Süt Sığırı Rasyon Raporu',
+    farm: farm || {}
+  }, name);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -614,19 +753,39 @@ export async function generateHerdSummaryPDF(batchResults, meta = {}) {
       pageWidth / 2, doc.internal.pageSize.getHeight() - 7, { align: 'center' });
   }
 
+  if (!isUserPro()) {
+    applyFreeWatermark(doc);
+  }
+
   return doc;
 }
 
 export async function downloadHerdSummaryPDF(batchResults, meta = {}, filename) {
-  const doc = await generateHerdSummaryPDF(batchResults, meta);
+  const farm = await getActiveFarm();
+  const lang = getSettings().language === 'en' ? 'en' : 'tr';
   const name = filename || `surusozet_${new Date().toISOString().slice(0, 10)}.pdf`;
-  doc.save(name);
+  await requestBackendPdf({
+    type: 'batch',
+    batchResults,
+    meta,
+    lang,
+    farm: farm || {}
+  }, name);
 }
 
 /**
  * Sadece Günlük Yükleme (TMR) İhtiyacı tablosunu PDF olarak indirir
  */
 export async function downloadTmrPDF(batchResults, filename) {
+  const lang = getSettings().language === 'en' ? 'en' : 'tr';
+  const name = filename || `tmr_ihtiyaci_${new Date().toISOString().slice(0, 10)}.pdf`;
+  await requestBackendPdf({
+    type: 'tmr',
+    batchResults,
+    lang,
+  }, name);
+}
+export async function generateTmrPDF(batchResults, lang = 'tr') {
   const fontBase64 = await loadTurkishFont();
   const hasFont = !!fontBase64;
 
@@ -646,7 +805,6 @@ export async function downloadTmrPDF(batchResults, filename) {
   const tblBody   = hasFont ? { font: 'DejaVuSans', fontStyle: 'normal' } : {};
   const str       = hasFont ? (s) => (s ?? '') : ascii;
 
-  const lang = getSettings().language === 'en' ? 'en' : 'tr';
   const L = (tr, en) => (lang === 'en' ? en : tr);
 
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -663,13 +821,13 @@ export async function downloadTmrPDF(batchResults, filename) {
   doc.setFontSize(9);
   doc.setFont(BODY_FONT, 'normal');
   doc.setTextColor(100);
-  doc.text(`${new Date().toLocaleString(lang === 'en' ? 'en-GB' : 'tr-TR')} | ${batchResults.length} ${L('profil hesaplandı', 'profiles calculated')}`,
+  doc.text(`${new Date().toLocaleString(lang === 'en' ? 'en-GB' : 'tr-TR')} | ${(batchResults || []).length} ${L('profil hesaplandı', 'profiles calculated')}`,
     pageWidth / 2, y, { align: 'center' });
   y += 10;
 
   // TMR Tablosu Veri Hazırlama
   const tmrTotals = {};
-  batchResults.filter(r => r.result && r.result.items).forEach(r => {
+  (batchResults || []).filter(r => r.result && r.result.items).forEach(r => {
     r.result.items.forEach(item => {
       const feedId = item.id || item.feedId || item.name;
       const feedName = item.name;
@@ -686,8 +844,7 @@ export async function downloadTmrPDF(batchResults, filename) {
   if (tmrArray.length === 0) {
     doc.setFontSize(11);
     doc.text(str(L('Hesaplanmış TMR ihtiyacı bulunamadı.', 'No calculated TMR requirement found.')), margin, y);
-    doc.save(filename || `tmr_ihtiyaci_${new Date().toISOString().slice(0, 10)}.pdf`);
-    return;
+    return doc;
   }
 
   const locale = lang === 'en' ? 'en-GB' : 'tr-TR';
@@ -727,8 +884,7 @@ export async function downloadTmrPDF(batchResults, filename) {
       pageWidth / 2, doc.internal.pageSize.getHeight() - 10, { align: 'center' });
   }
 
-  const name = filename || `tmr_ihtiyaci_${new Date().toISOString().slice(0, 10)}.pdf`;
-  doc.save(name);
+  return doc;
 }
 
 /**
@@ -737,6 +893,16 @@ export async function downloadTmrPDF(batchResults, filename) {
  * @param {string} filename 
  */
 export async function downloadStockReportPDF(stockData, filename) {
+  const lang = getSettings().language === 'en' ? 'en' : 'tr';
+  const name = filename || `stok_raporu_${new Date().toISOString().slice(0, 10)}.pdf`;
+  await requestBackendPdf({
+    type: 'stock',
+    stockData,
+    lang,
+  }, name);
+}
+
+export async function generateStockReportPDF(stockData, lang = 'tr') {
   const [fontBase64, fontBoldBase64] = await Promise.all([loadTurkishFont(), loadTurkishFontBold()]);
   const hasFont = !!fontBase64;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -754,8 +920,6 @@ export async function downloadStockReportPDF(stockData, filename) {
   const BOLD_FONT  = hasFont ? 'DejaVuSans' : 'helvetica';
   const tblBody    = hasFont ? { font: 'DejaVuSans', fontStyle: 'normal' } : {};
   const str        = hasFont ? (s) => (s ?? '') : ascii;
-
-  const lang = getSettings().language === 'en' ? 'en' : 'tr';
   const L = (tr, en) => (lang === 'en' ? en : tr);
 
   const pageWidth = doc.internal.pageSize.getWidth();
@@ -817,6 +981,5 @@ export async function downloadStockReportPDF(stockData, filename) {
       pageWidth / 2, doc.internal.pageSize.getHeight() - 10, { align: 'center' });
   }
 
-  const outName = filename || `stok_raporu_${new Date().toISOString().slice(0, 10)}.pdf`;
-  doc.save(outName);
+  return doc;
 }

@@ -14,6 +14,7 @@ import { getSettings } from '../../data/settings.js';
 import { showToast, showLoading, updateLoadingProgress, escHtml } from '../utils.js';
 import { t, feedDisplayName } from '../i18n.js';
 import { renderRationItemsTable, renderDiagnostics, renderCompositionTable, renderMissingSources } from './results/tables.js';
+import { isUserPro } from '../../core/licenseManager.js';
 
 // Son toplu optimizasyon sonucu — PDF butonu için saklanır
 let _lastBatchResults = null;
@@ -205,6 +206,8 @@ async function runHerdOptimization(container, state, profiles, groups) {
       if (sf.minKg != null || sf.maxKg != null) feedLimits[sf.id] = { min: sf.minKg ?? undefined, max: sf.maxKg ?? undefined };
     }
     const science = getSettings().science || {};
+    const { isUserPro } = await import('../../core/licenseManager.js');
+    const system = isUserPro() ? (science.system || 'NASEM2021') : 'NRC2001';
     // Her profil bir "grup" (büyüklük = ait olduğu sürü grubunun hayvan sayısı; batch ile tutarlı)
     const herdGroups = targetProfiles.map(p => ({
       id: p.id,
@@ -215,7 +218,7 @@ async function runHerdOptimization(container, state, profiles, groups) {
     const res = await optimizeHerd({
       groups: herdGroups, feeds, sharedStock, budget, includeMicros,
       feedLimits, groupLimits: state.groupLimits || {},
-      system: science.system || 'NASEM2021',
+      system,
       dmiMethod: science.dmiMethod || 'auto',
       autoEnergyDiscount: science.autoEnergyDiscount !== false,
     });
@@ -396,7 +399,7 @@ async function renderBatchResults(el, results, milkPrice) {
     <div class="flex-between" style="margin-bottom:0.75rem">
       <div></div>
       <div class="flex gap-1 no-print">
-        <button class="btn btn-secondary btn-sm" id="btn-herd-pdf" title="${t('herd.herd_pdf_title')}">${t('herd.herd_pdf')}</button>
+        <button class="btn btn-secondary btn-sm" id="btn-herd-pdf" title="${t('herd.herd_pdf_title')}">${t('herd.herd_pdf')}${!isUserPro() ? ' <span style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; font-size:0.55rem; padding:1px 3px; border-radius:3px; font-weight:700; vertical-align:middle; margin-left:2px;">PRO</span>' : ''}</button>
       </div>
     </div>
 
@@ -498,8 +501,8 @@ async function renderBatchResults(el, results, milkPrice) {
               <i class="ti ti-truck-delivery"></i> ${t('herd.daily_loading')}
             </div>
             <div class="flex gap-1 no-print">
-              <button class="btn btn-sm btn-outline" id="btn-tmr-pdf" title="${t('herd.btn_pdf_tmr')}" style="border-color:var(--danger); color:var(--danger); padding:0.4rem 0.6rem;"><i class="ti ti-file-type-pdf"></i></button>
-              <button class="btn btn-sm btn-outline" id="btn-tmr-excel" title="${t('herd.btn_excel_tmr')}" style="border-color:var(--success); color:var(--success); padding:0.4rem 0.6rem;"><i class="ti ti-file-spreadsheet"></i></button>
+              <button class="btn btn-sm btn-outline" id="btn-tmr-pdf" title="${t('herd.btn_pdf_tmr')}" style="border-color:var(--danger); color:var(--danger); padding:0.4rem 0.6rem;"><i class="ti ti-file-type-pdf"></i>${!isUserPro() ? ' <span style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; font-size:0.55rem; padding:1px 3px; border-radius:3px; font-weight:700; vertical-align:middle; margin-left:2px;">PRO</span>' : ''}</button>
+              <button class="btn btn-sm btn-outline" id="btn-tmr-excel" title="${t('herd.btn_excel_tmr')}" style="border-color:var(--success); color:var(--success); padding:0.4rem 0.6rem;"><i class="ti ti-file-spreadsheet"></i>${!isUserPro() ? ' <span style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; font-size:0.55rem; padding:1px 3px; border-radius:3px; font-weight:700; vertical-align:middle; margin-left:2px;">PRO</span>' : ''}</button>
             </div>
           </div>
           <div class="text-small text-muted" style="margin-bottom:1rem">
@@ -574,8 +577,8 @@ async function renderBatchResults(el, results, milkPrice) {
             <div class="flex gap-1 no-print">
               <button class="btn btn-sm btn-secondary" id="btn-stock-clear"><i class="ti ti-trash"></i> Temizle</button>
               <button class="btn btn-sm btn-primary" id="btn-stock-save"><i class="ti ti-device-floppy"></i> Kaydet</button>
-              <button class="btn btn-sm btn-outline" id="btn-stock-pdf" title="${t('herd.btn_pdf_stock')}" style="border-color:var(--danger); color:var(--danger)"><i class="ti ti-file-type-pdf"></i></button>
-              <button class="btn btn-sm btn-outline" id="btn-stock-excel" title="${t('herd.btn_excel_stock')}" style="border-color:var(--success); color:var(--success)"><i class="ti ti-file-spreadsheet"></i></button>
+              <button class="btn btn-sm btn-outline" id="btn-stock-pdf" title="${t('herd.btn_pdf_stock')}" style="border-color:var(--danger); color:var(--danger)"><i class="ti ti-file-type-pdf"></i>${!isUserPro() ? ' <span style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; font-size:0.55rem; padding:1px 3px; border-radius:3px; font-weight:700; vertical-align:middle; margin-left:2px;">PRO</span>' : ''}</button>
+              <button class="btn btn-sm btn-outline" id="btn-stock-excel" title="${t('herd.btn_excel_stock')}" style="border-color:var(--success); color:var(--success)"><i class="ti ti-file-spreadsheet"></i>${!isUserPro() ? ' <span style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; font-size:0.55rem; padding:1px 3px; border-radius:3px; font-weight:700; vertical-align:middle; margin-left:2px;">PRO</span>' : ''}</button>
             </div>
           </div>
           <div class="text-small text-muted" style="margin-bottom:1rem">
@@ -709,6 +712,15 @@ function attachBatchPDFHandler(container) {
         showToast(t('herd.pdf_run_first'), 'error');
         return;
       }
+      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      if (!isUserPro()) {
+        triggerProModal({
+          feature: 'pdf',
+          title: t('pro.batch_pdf_title'),
+          message: t('pro.batch_pdf_msg'),
+        });
+        return;
+      }
       try {
         showToast(t('herd.pdf_prep'), 'info', 3000);
         const { downloadHerdSummaryPDF } = await import('../../reports/pdfExport.js');
@@ -725,6 +737,15 @@ function attachBatchPDFHandler(container) {
   if (btnTmrPdf) {
     btnTmrPdf.addEventListener('click', async () => {
       if (!_lastBatchResults || _lastBatchResults.length === 0) return;
+      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      if (!isUserPro()) {
+        triggerProModal({
+          feature: 'pdf',
+          title: t('pro.batch_pdf_title'),
+          message: t('pro.batch_pdf_msg'),
+        });
+        return;
+      }
       try {
         showToast(t('herd.pdf_preparing'), 'info', 2000);
         const { downloadTmrPDF } = await import('../../reports/pdfExport.js');
@@ -741,6 +762,15 @@ function attachBatchPDFHandler(container) {
   if (btnTmrExcel) {
     btnTmrExcel.addEventListener('click', async () => {
       if (!_lastBatchResults || _lastBatchResults.length === 0) return;
+      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      if (!isUserPro()) {
+        triggerProModal({
+          feature: 'excel',
+          title: t('pro.tmr_excel_title'),
+          message: t('pro.batch_excel_msg'),
+        });
+        return;
+      }
       try {
         showToast(t('herd.excel_preparing'), 'info', 2000);
         const { downloadTmrExcel } = await import('../../reports/excelExport.js');
@@ -877,6 +907,15 @@ function attachStockHandlers(container) {
   const btnStockPdf = container.querySelector('#btn-stock-pdf');
   if (btnStockPdf) {
     btnStockPdf.addEventListener('click', async () => {
+      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      if (!isUserPro()) {
+        triggerProModal({
+          feature: 'pdf',
+          title: t('pro.batch_pdf_title'),
+          message: t('pro.batch_pdf_msg'),
+        });
+        return;
+      }
       try {
         const data = Array.from(rows).map(r => ({
           feedName: r.cells[0].textContent.trim(),
@@ -901,6 +940,15 @@ function attachStockHandlers(container) {
   const btnStockExcel = container.querySelector('#btn-stock-excel');
   if (btnStockExcel) {
     btnStockExcel.addEventListener('click', async () => {
+      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      if (!isUserPro()) {
+        triggerProModal({
+          feature: 'excel',
+          title: t('pro.stock_excel_title'),
+          message: t('pro.batch_excel_msg'),
+        });
+        return;
+      }
       try {
         const data = Array.from(rows).map(r => ({
           feedName: r.cells[0].textContent.trim(),

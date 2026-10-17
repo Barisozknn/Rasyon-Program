@@ -37,6 +37,7 @@ import {
 import { milkFeverRisk } from '../../../core/dcad.js';
 import { t } from '../../i18n.js';
 import { escHtml } from '../../utils.js';
+import { isUserPro } from '../../../core/licenseManager.js';
 
 let _cachedFeeds = [];
 getAllFeeds().then(f => { if (Array.isArray(f) && f.length) _cachedFeeds = f; }).catch(() => {});
@@ -277,10 +278,10 @@ export function renderRationDetailHTML(ration, { showActions = true, prefix = 'h
               <i class="ti ti-rotate-clockwise"></i> ${t('history.btn_load')}
             </button>
             <button class="btn btn-secondary btn-sm btn-viewer-pdf" title="${t('history.btn_pdf')}">
-              <i class="ti ti-file-type-pdf"></i> ${t('history.btn_pdf')}
+              <i class="ti ti-file-type-pdf"></i> ${t('history.btn_pdf')}${!isUserPro() ? ' <span style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; font-size:0.6rem; padding:1px 4px; border-radius:4px; font-weight:700; margin-left:2px; vertical-align:middle">PRO</span>' : ''}
             </button>
             <button class="btn btn-secondary btn-sm btn-viewer-excel" title="${t('history.btn_excel')}">
-              <i class="ti ti-file-spreadsheet"></i> ${t('history.btn_excel')}
+              <i class="ti ti-file-spreadsheet"></i> ${t('history.btn_excel')}${!isUserPro() ? ' <span style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; font-size:0.6rem; padding:1px 4px; border-radius:4px; font-weight:700; margin-left:2px; vertical-align:middle">PRO</span>' : ''}
             </button>
             <button class="btn btn-secondary btn-sm btn-viewer-delete text-danger" title="${t('common.delete') || 'Sil'}">
               <i class="ti ti-trash"></i> ${t('common.delete') || 'Sil'}

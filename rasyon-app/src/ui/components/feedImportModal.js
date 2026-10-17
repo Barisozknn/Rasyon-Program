@@ -36,7 +36,16 @@ function _escHandler(e) { if (e.key === 'Escape') closeImportModal(); }
  * İçe aktarma modal'ını aç.
  * @param {function} [onImported] — başarılı toplu eklemeden sonra çağrılır (liste tazele)
  */
-export function openFeedImportModal(onImported) {
+export async function openFeedImportModal(onImported) {
+  const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+  if (!isUserPro()) {
+    triggerProModal({
+      feature: 'feed',
+      title: t('pro.feed_import_title'),
+      message: t('pro.feed_import_msg'),
+    });
+    return;
+  }
   closeImportModal();
   _result = null;
 

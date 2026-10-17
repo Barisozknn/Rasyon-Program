@@ -10,6 +10,7 @@ import { getSettings } from '../../data/settings.js';
 import { fetchCurrentWeather } from '../../core/weatherApi.js';
 import { showToast, escHtml } from '../utils.js';
 import { validateFormElement, attachLiveValidation, summarizeErrors } from '../validation.js';
+import { isUserPro } from '../../core/licenseManager.js';
 import { t } from '../i18n.js';
 
 // FAZ 15.9 — Hayvan profili formu alan eşlemesi (input name → FIELD_RULES anahtarı)
@@ -398,6 +399,24 @@ function setupProfileHandlers(container, state, profiles, groups) {
     Object.assign(state.animal, readForm(form));
     const name = nameEl.value.trim();
     if (!name) { showToast(t('acalc.profile_name_req'), 'warn'); return; }
+
+    // Ücretsiz planda max 3 profil kotası kontrolü
+    if (!state.animal._profileId) {
+      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      if (!isUserPro()) {
+        const existing = await animalProfileGetAll();
+        if (existing.length >= 3) {
+          triggerProModal({
+            feature: 'animal_profile',
+            title: t('pro.quota_profile_title'),
+            message: t('pro.quota_profile_msg'),
+          });
+          showToast(t('pro.quota_profile_msg'), 'warn');
+          return;
+        }
+      }
+    }
+
     const groupId = groupEl.value || '';
     // FAZ 16.10: Yeni profil → db.js küresel UUID üretir (cihazlar arası çakışma yok);
     // mevcut profil → _profileId korunur. (Eski `profile_${Date.now()}` çakışabilirdi.)
@@ -413,7 +432,9 @@ function setupProfileHandlers(container, state, profiles, groups) {
       showToast(t('acalc.profile_saved', { name }), 'success');
       renderAnimalForm(container, state);
     } catch (err) {
-      showToast(t('acalc.save_err') + err.message, 'error');
+      if (err.message && !err.message.includes('KOTA_ASILDI')) {
+        showToast(t('acalc.save_err') + err.message, 'error');
+      }
     }
   });
 
@@ -463,7 +484,10 @@ function setupProfileHandlers(container, state, profiles, groups) {
 function renderHerdManager(panel, parentContainer, state, groups) {
   panel.innerHTML = `
     <hr class="divider" />
-    <div class="section-title">${t('acalc.herd_groups')}</div>
+    <div class="section-title">
+      ${t('acalc.herd_groups')} 
+      <span class="text-muted" style="font-weight:normal; font-size:0.8rem; margin-left:6px;">(${groups.length}${!isUserPro() ? ' / 3' : ''})</span>
+    </div>
     <div class="feed-table-wrap" style="width:100%; overflow-x:auto;">
 <table class="diag-table">
       <thead>
@@ -503,6 +527,19 @@ function renderHerdManager(panel, parentContainer, state, groups) {
   panel.querySelector('#add-group').addEventListener('click', async () => {
     const name = panel.querySelector('#new-group-name').value.trim();
     if (!name) { showToast(t('acalc.group_name_req'), 'error'); return; }
+
+    // Ücretsiz planda max 3 sürü grubu kotası kontrolü
+    if (!isUserPro() && groups.length >= 3) {
+      const { triggerProModal } = await import('../../core/licenseManager.js');
+      triggerProModal({
+        feature: 'herdGroups',
+        title: t('pro.quota_group_title'),
+        message: t('pro.quota_group_msg'),
+      });
+      showToast(t('pro.quota_group_msg'), 'warn');
+      return;
+    }
+
     const description = panel.querySelector('#new-group-desc').value.trim();
     const animalCount = +panel.querySelector('#new-group-count').value || 0;
     try {
@@ -511,6 +548,10 @@ function renderHerdManager(panel, parentContainer, state, groups) {
       showToast(t('acalc.group_added', { name }), 'success');
       renderAnimalForm(parentContainer, state);
     } catch (err) {
+      if (err.message && err.message.includes('KOTA_ASILDI')) {
+        showToast('Ücretsiz planda en fazla 3 sürü grubu oluşturabilirsiniz. (PRO Gerekli)', 'warn');
+        return;
+      }
       showToast(t('acalc.err') + err.message, 'error');
     }
   });
@@ -716,7 +757,8 @@ function updateCalc(form, state, container) {
     // ve bilim sistemini (NASEM/NRC/INRA) kullansın → optimizer ile tutarlı sayılar
     // (eskiden hep NRC2001 KMT + NASEM default gösteriyordu, ayar seçimini yok sayıyordu).
     const sci = getSettings().science || {};
-    const r = calcAllRequirements(animal, { dmiMethod: sci.dmiMethod, system: sci.system });
+    const system = isUserPro() ? (sci.system || 'NASEM2021') : 'NRC2001';
+    const r = calcAllRequirements(animal, { dmiMethod: sci.dmiMethod, system });
     const { dmi, nel, mp, minerals: min, traceMinerals: tm, vitamins: vit, aaTargets, compTargets, dcadCowPeriod, water } = r;
 
     const n2 = v => Number.isFinite(v) ? v.toFixed(2) : '—';

@@ -60,7 +60,14 @@ export function createSupabaseAdapter(client, userId) {
       });
 
       const { error } = await client.from(table).upsert(rows, { onConflict: 'id' });
-      if (error) return { ok: false, error: error.message };
+      if (error) {
+        if (typeof window !== 'undefined' && error.message && error.message.includes('KOTA_ASILDI')) {
+          window.dispatchEvent(new CustomEvent('rasyon:quota-exceeded', {
+            detail: { message: error.message, table }
+          }));
+        }
+        return { ok: false, error: error.message };
+      }
       return { ok: true, count: rows.length };
     },
 

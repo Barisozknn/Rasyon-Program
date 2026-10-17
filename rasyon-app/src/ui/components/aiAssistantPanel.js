@@ -101,39 +101,36 @@ export async function renderAiAssistantPanel(container) {
   }
 
   if (!isLoggedIn) {
+    const { openAuthModal } = await import('./authPanel.js');
     container.innerHTML = `
       <div class="ai-locked-screen" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; padding: 2rem;">
         <i class="ti ti-cloud-lock" style="font-size: 5rem; color: var(--text-muted); margin-bottom: 1.5rem;"></i>
         <h2 style="margin-bottom: 1rem; color: var(--text-primary); font-weight: bold;">Bulut Hesabı Gerekli</h2>
         <p style="color: var(--text-secondary); max-width: 400px; margin-bottom: 2rem; line-height: 1.6;">
-          Yapay zeka asistanını kullanabilmek için öncelikle bulut hesabınıza giriş yapmalısınız.
+          Yapay zeka asistanını kullanabilmek ve günlük soru hakkınızı yönetebilmek için lütfen hesabınıza giriş yapın.
         </p>
-        <button class="btn btn-primary" onclick="document.querySelector('[data-tab=\\'settings\\']').click()" style="padding: 0.75rem 2rem; font-size: 1.1rem; border-radius: 2rem;">
-          <i class="ti ti-login"></i> Giriş Yap
+        <button class="btn btn-primary" id="ai-login-btn" style="padding: 0.75rem 2rem; font-size: 1.1rem; border-radius: 2rem; cursor: pointer;">
+          <i class="ti ti-login"></i> Giriş Yap / Kayıt Ol
         </button>
       </div>
     `;
+    container.querySelector('#ai-login-btn')?.addEventListener('click', () => {
+      openAuthModal({
+        mandatory: true,
+        message: 'Yapay zeka asistanını kullanabilmek ve günlük soru haklarınızı takip edebilmek için lütfen hesabınıza giriş yapın veya ücretsiz kayıt olun.'
+      });
+    });
     return;
   }
 
-  // Veritabanından canlı aktivasyon kontrolü
-  const isActivated = await checkAiActivationStatus();
-  updateAiTabUI();
-  if (!isActivated) {
-    container.innerHTML = `
-      <div class="ai-locked-screen" style="display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; text-align: center; padding: 2rem;">
-        <i class="ti ti-lock" style="font-size: 5rem; color: var(--text-muted); margin-bottom: 1.5rem;"></i>
-        <h2 style="margin-bottom: 1rem; color: var(--text-primary); font-weight: bold;">${t('ai.locked_title') || 'Yapay Zeka Kilitli'}</h2>
-        <p style="color: var(--text-secondary); max-width: 400px; margin-bottom: 2rem; line-height: 1.6;">
-          ${t('ai.locked_desc') || 'Yapay zeka asistanını kullanabilmek için Ayarlar sayfasından aktivasyon kodunuzu girmeniz gerekmektedir.'}
-        </p>
-        <button class="btn btn-primary" onclick="document.querySelector('[data-tab=\\'settings\\']').click()" style="padding: 0.75rem 2rem; font-size: 1.1rem; border-radius: 2rem;">
-          <i class="ti ti-settings"></i> ${t('ai.go_to_settings') || 'Ayarlara Git'}
-        </button>
-      </div>
-    `;
-    return;
-  }
+  // Lisans ve günlük kota kontrolü
+  const { fetchLicenseStatus, triggerProModal } = await import('../../core/licenseManager.js');
+  const licState = await fetchLicenseStatus();
+  const isPro = Boolean(licState?.isPro);
+  const daily = licState?.dailyUsage || {};
+  const dailyCount = daily.daily_ai_count || 0;
+  const limit = isPro ? 30 : 2;
+  const remaining = Math.max(0, limit - dailyCount);
 
   // Yükleme sırasında geçici ekran
   container.innerHTML = `<div class="p-4 text-center text-muted"><i class="ti ti-loader ti-spin"></i> Yükleniyor...</div>`;
@@ -167,7 +164,7 @@ export async function renderAiAssistantPanel(container) {
       <div class="ai-sidebar-overlay" id="aiSidebarOverlay"></div>
       <div class="ai-sidebar" id="aiSidebar">
         <div class="ai-sidebar-header d-flex d-md-none align-items-center mb-3" style="width: 100%; justify-content: space-between;">
-          <h4 class="m-0 d-flex align-items-center gap-2" style="font-weight: bold;"><i class="ti ti-message-circle-2"></i> Sohbetler</h4>
+          <h4 class="m-0 d-flex align-items-center gap-2" style="font-weight: bold;"><i class="ti ti-message-circle-2"></i> ${t('ai.chats_title')}</h4>
           <button id="aiCloseSidebarBtn" class="btn btn-icon p-0" style="background: transparent; border:none; color: var(--text-primary);"><i class="ti ti-x" style="font-size: 1.5rem;"></i></button>
         </div>
         <button id="aiNewChatBtn" class="btn btn-primary w-100 mb-3" style="margin-bottom: 1rem; background-color: #1c5237; border-color: #1c5237; border-radius: 1rem; padding: 0.75rem;">
@@ -181,11 +178,26 @@ export async function renderAiAssistantPanel(container) {
       <!-- SAĞ EKRAN: AKTİF SOHBET -->
       <div class="ai-main">
         <div class="ai-mobile-header d-flex d-md-none align-items-center p-3 border-bottom" style="position: relative; justify-content: flex-end;">
-          <h3 class="ai-chat-title m-0 font-weight-bold" style="position: absolute; left: 50%; transform: translateX(-50%); font-size: 1.25rem;">Sohbet</h3>
+          <h3 class="ai-chat-title m-0 font-weight-bold" style="position: absolute; left: 50%; transform: translateX(-50%); font-size: 1.25rem;">${t('ai.chat_title')}</h3>
           <div class="ai-mobile-header-actions d-flex gap-3">
             <button id="aiMenuBtn" class="btn btn-icon p-0" style="background:transparent; border:none; color:var(--text-primary);"><i class="ti ti-menu-2" style="font-size: 1.5rem;"></i></button>
             <button id="aiDeleteCurrentChatBtn" class="btn btn-icon p-0" style="background:transparent; border:none; color:var(--text-secondary);"><i class="ti ti-trash" style="font-size: 1.5rem;"></i></button>
           </div>
+        </div>
+        
+        <!-- Günlük Kota Göstergesi (FAZ 24) -->
+        <div class="ai-quota-bar p-2 px-3 border-bottom d-flex align-items-center justify-content-between" style="background: var(--bg-subtle, #f8fafc); font-size: 0.82rem;">
+          <div class="d-flex align-items-center gap-2" id="ai-quota-text-wrap">
+            ${isPro 
+              ? `<span style="color:var(--text-main); font-weight:500;">${t('ai.daily_quota', { count: dailyCount, limit: 30, remaining })}</span>` 
+              : `<span class="badge" style="background:#64748b; color:#fff; font-weight:700; padding: 0.2rem 0.5rem; border-radius: 12px;">${t('pro.free_badge')}</span> 
+                 <span style="color:var(--text-main);">${t('ai.daily_quota', { count: dailyCount, limit: 2, remaining })}</span>`}
+          </div>
+          ${!isPro ? `
+            <button class="btn btn-outline-primary btn-sm py-0 px-2" id="btn-ai-upgrade-quota" style="font-size:0.75rem; border-radius:12px;">
+              <i class="ti ti-crown"></i> ${t('ai.upgrade_quota_btn')}
+            </button>
+          ` : ''}
         </div>
         
         <div class="ai-chat-history" id="aiChatHistory">
@@ -196,7 +208,7 @@ export async function renderAiAssistantPanel(container) {
           <div style="display: flex; gap: 0.5rem; width: 100%; align-items: center;">
             <textarea id="aiChatInput" placeholder="${t('ai.placeholder')}" rows="2" style="flex:1; border-radius: 12px; padding: 0.5rem;"></textarea>
             
-            <button id="aiMicBtn" class="btn btn-secondary" title="Sesli Yazma" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 50%; padding: 0; flex-shrink: 0;">
+            <button id="aiMicBtn" class="btn btn-secondary" title="${t('ai.voice_typing')}" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 50%; padding: 0; flex-shrink: 0;">
               <i class="ti ti-microphone" style="font-size: 1.25rem;"></i>
             </button>
             
@@ -232,6 +244,13 @@ export async function renderAiAssistantPanel(container) {
     sidebar.classList.remove('open');
     overlay.classList.remove('show');
   };
+
+  const btnUpgradeQuota = document.getElementById('btn-ai-upgrade-quota');
+  if (btnUpgradeQuota) {
+    btnUpgradeQuota.addEventListener('click', () => {
+      triggerProModal({ feature: 'ai' });
+    });
+  }
 
   if (menuBtn) menuBtn.addEventListener('click', openSidebar);
   if (closeSidebarBtn) closeSidebarBtn.addEventListener('click', closeSidebar);
@@ -363,6 +382,27 @@ export async function renderAiAssistantPanel(container) {
     chatHistoryEl.scrollTop = chatHistoryEl.scrollHeight;
   };
 
+  const updateQuotaDisplay = async () => {
+    try {
+      const { fetchLicenseStatus } = await import('../../core/licenseManager.js');
+      const lic = await fetchLicenseStatus();
+      const isProNow = Boolean(lic?.isPro);
+      const count = lic?.dailyUsage?.daily_ai_count || 0;
+      const lim = isProNow ? 30 : 2;
+      const rem = Math.max(0, lim - count);
+
+      const quotaWrap = container.querySelector('#ai-quota-text-wrap');
+      if (quotaWrap) {
+        quotaWrap.innerHTML = isProNow
+          ? `<span style="color:var(--text-main); font-weight:500;">${t('ai.daily_quota', { count, limit: lim, remaining: rem })}</span>`
+          : `<span class="badge" style="background:#64748b; color:#fff; font-weight:700; padding: 0.2rem 0.5rem; border-radius: 12px;">${t('pro.free_badge')}</span> 
+             <span style="color:var(--text-main);">${t('ai.daily_quota', { count, limit: lim, remaining: rem })}</span>`;
+      }
+    } catch (e) {
+      console.warn('AI Kota barı güncellenemedi:', e);
+    }
+  };
+
   const sendMessage = async () => {
     const text = chatInput.value.trim();
     if (!text) return;
@@ -436,22 +476,35 @@ export async function renderAiAssistantPanel(container) {
 
       renderSidebar();
       renderHistory();
+      await updateQuotaDisplay();
 
     } catch (error) {
       console.error(error);
       const typingEl = document.getElementById(typingId);
       if (typingEl) typingEl.remove();
 
-      // Hata mesajını sohbet ekranında göster
-      const errorMessage = "⚠️ Sunucu ile iletişim kurulamadı veya bir hata oluştu. Lütfen tekrar deneyin. Detay: " + error.message;
+      const isQuotaError = error.message?.includes('soru hakkınız doldu') || error.message?.includes('AI_QUOTA_EXCEEDED');
+      const isAuthError = error.message?.includes('hesap girişi zorunludur') || error.message?.includes('hesabınıza giriş');
+
+      let errorMessage;
+      if (isQuotaError) {
+        errorMessage = t('ai.quota_err_msg');
+        showToast(t('ai.quota_err_toast'), "warn");
+      } else if (isAuthError) {
+        errorMessage = t('ai.auth_err_msg');
+        showToast(t('ai.auth_err_toast'), "warn");
+      } else {
+        errorMessage = "⚠️ Sunucu ile iletişim kurulamadı veya bir hata oluştu. Lütfen tekrar deneyin. Detay: " + error.message;
+        showToast(t('ai.error') || "Bir hata oluştu", "error");
+      }
+
       activeChat.updatedAt = Date.now();
       activeChat.messages.push({ role: 'assistant', content: errorMessage, isError: true, timestamp: Date.now() });
       await saveAiChat(activeChat);
 
       renderSidebar();
       renderHistory();
-
-      showToast(t('ai.error') || "Bir hata oluştu", "error");
+      await updateQuotaDisplay();
     } finally {
       sendBtn.disabled = false;
       chatInput.focus();

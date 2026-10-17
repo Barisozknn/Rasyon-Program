@@ -181,6 +181,13 @@ export function getSharedSolverWorker() {
  * @returns {Promise<object>} RationResult
  */
 export async function optimizeViaWorker(input) {
+  // Seçenek 2 (Full Cloud Backend): Tarayıcı ortamında rasyon optimizasyonu
+  // Supabase Edge Function üzerinden asenkron olarak çözülür. Oturum ve JWT
+  // ana iş parçacığında bulunduğundan doğrudan optimizeRation çağrılır (UI donmaz).
+  if (typeof window !== 'undefined') {
+    return await optimizeRation(input);
+  }
+
   const worker = getSharedSolverWorker();
   if (worker) {
     try {

@@ -10,6 +10,18 @@ export async function exportHistoryRationPDF(ration) {
     showToast(t('history.no_detail') || 'Geçersiz rasyon verisi.', 'error');
     return;
   }
+
+  // PDF İhracatı PRO Lisans Kilidi
+  const { isUserPro, triggerProModal } = await import('../../../core/licenseManager.js');
+  if (!isUserPro()) {
+    triggerProModal({
+      feature: 'pdf',
+      title: t('pro.pdf_title'),
+      message: t('pro.pdf_msg'),
+    });
+    return;
+  }
+
   try {
     showToast(t('history.pdf_prep') || 'PDF hazırlanıyor...', 'info', 2000);
     const { downloadRationPDF } = await import('../../../reports/pdfExport.js');
@@ -32,12 +44,24 @@ export async function exportHistoryRationExcel(ration) {
     showToast(t('history.no_detail') || 'Geçersiz rasyon verisi.', 'error');
     return;
   }
+
+  // FAZ 24: Excel İhracatı PRO Lisans Kilidi
+  const { isUserPro, triggerProModal } = await import('../../../core/licenseManager.js');
+  if (!isUserPro()) {
+    triggerProModal({
+      feature: 'excel',
+      title: t('pro.excel_title'),
+      message: t('pro.excel_msg'),
+    });
+    return;
+  }
+
   try {
     showToast(t('history.excel_prep') || 'Excel hazırlanıyor...', 'info', 1500);
     const { downloadRationExcel } = await import('../../../reports/excelExport.js');
     const safeName = (ration.name || 'Rasyon').replace(/[/\\?%*:|"<>]/g, '_');
     const filename = `${safeName}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-    downloadRationExcel({
+    await downloadRationExcel({
       animal: ration.animal || {},
       result: ration.result,
       filename,

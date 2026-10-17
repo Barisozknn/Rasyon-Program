@@ -156,9 +156,6 @@ create table if not exists public.ai_activation_codes (
   activated_at  timestamptz
 );
 
-alter table public.ai_activation_codes add column if not exists device_id text;
-update public.ai_activation_codes set device_id = user_id::text where device_id is null and user_id is not null;
-
 create index if not exists idx_ai_activation_codes_user_id on public.ai_activation_codes (user_id);
 create index if not exists idx_ai_activation_codes_device_id on public.ai_activation_codes (device_id);
 create index if not exists idx_ai_activation_codes_code on public.ai_activation_codes (code);
@@ -216,7 +213,7 @@ begin
 end;
 $$;
 
--- Aktivasyon Durumu Kontrol RPC Fonksiyonu (Giriş yapan kullanıcının veritabanında aktif kodu var mı?)
+-- Aktivasyon Durumu Kontrol RPC Fonksiyonu (PRO lisans veya eski aktivasyon kodu kontrolü)
 create or replace function public.check_ai_activation()
 returns boolean
 language plpgsql
@@ -227,6 +224,12 @@ begin
     return false;
   end if;
 
+  -- 1) Kullanıcı PRO lisansına sahipse yapay zeka her zaman aktiftir
+  if public.is_user_pro(auth.uid()) then
+    return true;
+  end if;
+
+  -- 2) Eski tekil aktivasyon kodu kullanmış olan kullanıcılar
   return exists (
     select 1 from public.ai_activation_codes
     where user_id = auth.uid()
@@ -235,7 +238,536 @@ begin
 end;
 $$;
 
--- ── 6. Başlangıç / Test Aktivasyon Kodları (İsteğe bağlı) ────────────────────
-******
+-- ════════════════════════════════════════════════════════════════════════════
+-- ── 7. Lisans ve Abonelik Sistemi (PRO / Free Mimarisi) ─────────────────────
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- Kullanıcı aktif abonelik durumu (1 kullanıcı = 1 aktif abonelik kaydı)
+create table if not exists public.user_subscriptions (
+  user_id     uuid primary key references auth.users(id) on delete cascade,
+  plan        text not null default 'pro', -- 'free', 'pro'
+  valid_until timestamptz not null,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
+create index if not exists idx_user_subscriptions_valid on public.user_subscriptions (user_id, valid_until);
+
+alter table public.user_subscriptions enable row level security;
+drop policy if exists own_subscription_select on public.user_subscriptions;
+create policy own_subscription_select on public.user_subscriptions
+  for select using (user_id = auth.uid());
+
+-- Süreli lisans kodları havuzu
+create table if not exists public.license_codes (
+  id              uuid default gen_random_uuid() primary key,
+  code            varchar(100) unique not null,
+  duration_days   int not null default 30,
+  plan            text not null default 'pro',
+  customer_email  text,
+  is_used         boolean not null default false,
+  used_by         uuid references auth.users(id) on delete set null,
+  activated_at    timestamptz,
+  note            text,
+  created_at      timestamptz not null default now()
+);
+
+create index if not exists idx_license_codes_code on public.license_codes (code);
+create index if not exists idx_license_codes_used_by on public.license_codes (used_by);
+
+alter table public.license_codes enable row level security;
+-- Güvenlik: Kod tablosu istemciden doğrudan okunamaz/yazılamaz. Sadece RPC ve service_role erişir.
+drop policy if exists no_direct_license_access on public.license_codes;
+create policy no_direct_license_access on public.license_codes for all using (false);
+
+-- PRO Kullanıcı Doğrulama Fonksiyonu (Tüm Trigger ve RLS kuralları bunu kullanır)
+create or replace function public.is_user_pro(p_uid uuid default auth.uid())
+returns boolean
+language plpgsql
+security definer
+stable
+as $$
+declare
+  v_uid uuid;
+begin
+  v_uid := coalesce(p_uid, auth.uid());
+  if v_uid is null then
+    return false;
+  end if;
+
+  return exists (
+    select 1 from public.user_subscriptions
+    where user_id = v_uid
+      and valid_until > now()
+  );
+end;
+$$;
+
+-- Lisans Kodu Aktivasyon RPC Fonksiyonu (Süreleri biriktirir / Stacking destekler)
+create or replace function public.activate_license_code(p_code text)
+returns json
+language plpgsql
+security definer
+as $$
+declare
+  v_user_id uuid;
+  v_clean_code text;
+  v_license record;
+  v_current_expiry timestamptz;
+  v_new_expiry timestamptz;
+begin
+  v_user_id := auth.uid();
+  if v_user_id is null then
+    return json_build_object('success', false, 'message', 'Hata: Lisans aktivasyonu için önce oturum açmalısınız.');
+  end if;
+
+  v_clean_code := upper(trim(p_code));
+
+  select * into v_license
+  from public.license_codes
+  where upper(code) = v_clean_code
+  limit 1;
+
+  if v_license is null then
+    return json_build_object('success', false, 'message', 'Geçersiz lisans kodu. Lütfen kontrol ediniz.');
+  end if;
+
+  if v_license.is_used then
+    return json_build_object('success', false, 'message', 'Bu lisans kodu daha önce kullanılmıştır.');
+  end if;
+
+  -- Mevcut aktif aboneliği kontrol et (varsa bitiş tarihinin üstüne ekle - Stacking)
+  select valid_until into v_current_expiry
+  from public.user_subscriptions
+  where user_id = v_user_id;
+
+  if v_current_expiry is not null and v_current_expiry > now() then
+    v_new_expiry := v_current_expiry + (v_license.duration_days || ' days')::interval;
+  else
+    v_new_expiry := now() + (v_license.duration_days || ' days')::interval;
+  end if;
+
+  insert into public.user_subscriptions (user_id, plan, valid_until, updated_at)
+  values (v_user_id, v_license.plan, v_new_expiry, now())
+  on conflict (user_id) do update set
+    plan = excluded.plan,
+    valid_until = excluded.valid_until,
+    updated_at = now();
+
+  update public.license_codes
+  set is_used = true,
+      used_by = v_user_id,
+      activated_at = now()
+  where id = v_license.id;
+
+  return json_build_object(
+    'success', true,
+    'message', 'Tebrikler! PRO Lisansınız başarıyla tanımlandı.',
+    'plan', v_license.plan,
+    'valid_until', v_new_expiry,
+    'duration_days', v_license.duration_days
+  );
+end;
+$$;
+
+-- Yönetici İçin Lisans Kodu Üretim Fonksiyonu (RPC)
+create or replace function public.generate_license_code(
+  p_days int default 30,
+  p_plan text default 'pro',
+  p_note text default null
+)
+returns text
+language plpgsql
+security definer
+as $$
+declare
+  v_code text;
+begin
+  v_code := 'RSY-' || upper(p_plan) || '-' || p_days || '-' || upper(substr(md5(random()::text || clock_timestamp()::text), 1, 6));
+  
+  insert into public.license_codes (code, duration_days, plan, note)
+  values (v_code, p_days, p_plan, p_note);
+  
+  return v_code;
+end;
+$$;
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- ── 8. Günlük Kota Sayaçları (daily_usage_counters) ─────────────────────────
+-- ════════════════════════════════════════════════════════════════════════════
+
+create table if not exists public.daily_usage_counters (
+  id                  uuid default gen_random_uuid() primary key,
+  user_id             uuid not null references auth.users(id) on delete cascade,
+  usage_date          date not null default current_date,
+  daily_solver_count  int not null default 0,
+  daily_ai_count      int not null default 0,
+  created_at          timestamptz not null default now(),
+  updated_at          timestamptz not null default now(),
+  constraint unique_user_daily_usage unique (user_id, usage_date)
+);
+
+create index if not exists idx_daily_usage_user_date on public.daily_usage_counters (user_id, usage_date);
+
+alter table public.daily_usage_counters enable row level security;
+drop policy if exists own_daily_usage_select on public.daily_usage_counters;
+create policy own_daily_usage_select on public.daily_usage_counters 
+  for select using (user_id = auth.uid());
+
+-- Günlük Kullanım ve Hak Sorgulama RPC Fonksiyonu
+create or replace function public.get_daily_usage(p_user_id uuid default auth.uid())
+returns json
+language plpgsql
+security definer
+as $$
+declare
+  v_uid uuid;
+  v_row record;
+  v_is_pro boolean;
+  v_sub record;
+  v_solver_count int := 0;
+  v_ai_count int := 0;
+begin
+  v_uid := coalesce(p_user_id, auth.uid());
+  if v_uid is null then
+    return json_build_object('success', false, 'message', 'Kullanıcı bulunamadı.');
+  end if;
+
+  v_is_pro := public.is_user_pro(v_uid);
+  
+  select * into v_sub from public.user_subscriptions where user_id = v_uid;
+
+  select * into v_row
+  from public.daily_usage_counters
+  where user_id = v_uid and usage_date = current_date;
+
+  if v_row is not null then
+    v_solver_count := coalesce(v_row.daily_solver_count, 0);
+    v_ai_count := coalesce(v_row.daily_ai_count, 0);
+  end if;
+
+  return json_build_object(
+    'success', true,
+    'is_pro', v_is_pro,
+    'plan', coalesce(v_sub.plan, 'free'),
+    'valid_until', v_sub.valid_until,
+    'usage_date', current_date,
+    'daily_solver_count', v_solver_count,
+    'daily_ai_count', v_ai_count,
+    'solver_limit', case when v_is_pro then -1 else 3 end,
+    'ai_limit', case when v_is_pro then 30 else 2 end,
+    'can_solve', case when v_is_pro or v_solver_count < 3 then true else false end,
+    'can_ask_ai', case when (v_is_pro and v_ai_count < 30) or (not v_is_pro and v_ai_count < 2) then true else false end
+  );
+end;
+$$;
+
+-- Sayaç Artırma RPC Fonksiyonu (Edge Function ve Backend çağrıları için)
+create or replace function public.increment_daily_usage(p_user_id uuid default null, p_type text default 'solver')
+returns int
+language plpgsql
+security definer
+as $$
+declare
+  v_uid uuid;
+  v_new_count int := 0;
+begin
+  v_uid := coalesce(p_user_id, auth.uid());
+  if v_uid is null then
+    return 0;
+  end if;
+
+  if p_type = 'solver' then
+    insert into public.daily_usage_counters (user_id, usage_date, daily_solver_count, updated_at)
+    values (v_uid, current_date, 1, now())
+    on conflict (user_id, usage_date) do update set
+      daily_solver_count = public.daily_usage_counters.daily_solver_count + 1,
+      updated_at = now()
+    returning daily_solver_count into v_new_count;
+  elsif p_type = 'ai' then
+    insert into public.daily_usage_counters (user_id, usage_date, daily_ai_count, updated_at)
+    values (v_uid, current_date, 1, now())
+    on conflict (user_id, usage_date) do update set
+      daily_ai_count = public.daily_usage_counters.daily_ai_count + 1,
+      updated_at = now()
+    returning daily_ai_count into v_new_count;
+  else
+    raise exception 'Bilinmeyen sayaç tipi: %', p_type;
+  end if;
+
+  return v_new_count;
+end;
+$$;
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- ── 9. Kota Tetikleyicileri (Triggers - Ücretsiz Plan Sınırları) ─────────────
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- 9.1 Rasyon Kotası: Free kullanıcılar en fazla 3 aktif rasyon kaydedebilir
+create or replace function public.check_ration_quota()
+returns trigger
+language plpgsql
+security definer
+as $$
+declare
+  v_user_id uuid;
+  v_is_pro boolean;
+  v_count int;
+begin
+  v_user_id := coalesce(new.owner_id, auth.uid());
+  if v_user_id is null then
+    return new;
+  end if;
+
+  -- Silinmiş kayıtlar (soft-delete / tombstone) kota hesabını etkilemez
+  if new.deleted_at is not null then
+    return new;
+  end if;
+
+  v_is_pro := public.is_user_pro(v_user_id);
+  
+  if not v_is_pro then
+    select count(*) into v_count 
+    from public.rations 
+    where owner_id = v_user_id 
+      and deleted_at is null
+      and id <> new.id;
+
+    if v_count >= 3 then
+      raise exception 'Ücretsiz planda en fazla 3 rasyon kaydedebilirsiniz. Sınırsız rasyon için PRO lisansa geçiniz. (KOTA_ASILDI)';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_check_ration_quota on public.rations;
+create trigger trg_check_ration_quota
+before insert or update of deleted_at on public.rations
+for each row execute function public.check_ration_quota();
+
+-- 9.2 Çiftlik Kotası: Free kullanıcılar en fazla 1 aktif çiftlik açabilir
+create or replace function public.check_farm_quota()
+returns trigger
+language plpgsql
+security definer
+as $$
+declare
+  v_user_id uuid;
+  v_is_pro boolean;
+  v_count int;
+begin
+  v_user_id := coalesce(new.owner_id, auth.uid());
+  if v_user_id is null then
+    return new;
+  end if;
+
+  -- Silinmiş kayıtlar (soft-delete / tombstone) kota hesabını etkilemez
+  if new.deleted_at is not null then
+    return new;
+  end if;
+
+  v_is_pro := public.is_user_pro(v_user_id);
+  
+  if not v_is_pro then
+    select count(*) into v_count 
+    from public.farms 
+    where owner_id = v_user_id 
+      and deleted_at is null
+      and id <> new.id;
+
+    if v_count >= 1 then
+      raise exception 'Ücretsiz planda en fazla 1 çiftlik yönetebilirsiniz. Çoklu çiftlik (Danışman Modu) için PRO lisansa geçiniz. (KOTA_ASILDI)';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_check_farm_quota on public.farms;
+create trigger trg_check_farm_quota
+before insert or update of deleted_at on public.farms
+for each row execute function public.check_farm_quota();
+
+-- 9.3 Özel Yem Kotası: Free kullanıcılar en fazla 3 özel yem/premiks ekleyebilir
+create or replace function public.check_feed_quota()
+returns trigger
+language plpgsql
+security definer
+as $$
+declare
+  v_user_id uuid;
+  v_is_pro boolean;
+  v_count int;
+begin
+  v_user_id := coalesce(new.owner_id, auth.uid());
+  if v_user_id is null then
+    return new;
+  end if;
+
+  -- Silinmiş kayıtlar (soft-delete / tombstone) kota hesabını etkilemez
+  if new.deleted_at is not null then
+    return new;
+  end if;
+
+  v_is_pro := public.is_user_pro(v_user_id);
+  
+  if not v_is_pro then
+    select count(*) into v_count 
+    from public.user_feeds 
+    where owner_id = v_user_id 
+      and deleted_at is null
+      and id <> new.id;
+
+    if v_count >= 3 then
+      raise exception 'Ücretsiz planda en fazla 3 özel yem ekleyebilirsiniz. Sınırsız hammadde ve fabrika yemi için PRO lisansa geçiniz. (KOTA_ASILDI)';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_check_feed_quota on public.user_feeds;
+create trigger trg_check_feed_quota
+before insert or update of deleted_at on public.user_feeds
+for each row execute function public.check_feed_quota();
+
+-- 9.4 Saha Gözlem Kotası: Free kullanıcılar en fazla 1 aktif gözlem kaydı tutabilir
+create or replace function public.check_observation_quota()
+returns trigger
+language plpgsql
+security definer
+as $$
+declare
+  v_user_id uuid;
+  v_is_pro boolean;
+  v_count int;
+begin
+  v_user_id := coalesce(new.owner_id, auth.uid());
+  if v_user_id is null then
+    return new;
+  end if;
+
+  -- Silinmiş kayıtlar (soft-delete / tombstone) kota hesabını etkilemez
+  if new.deleted_at is not null then
+    return new;
+  end if;
+
+  v_is_pro := public.is_user_pro(v_user_id);
+  
+  if not v_is_pro then
+    select count(*) into v_count 
+    from public.field_observations 
+    where owner_id = v_user_id 
+      and deleted_at is null
+      and id <> new.id;
+
+    if v_count >= 1 then
+      raise exception 'Ücretsiz planda en fazla 1 saha gözlemi kaydedebilirsiniz. Geçmiş sürü takibi ve trend analizleri için PRO lisansa geçiniz. (KOTA_ASILDI)';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_check_observation_quota on public.field_observations;
+create trigger trg_check_observation_quota
+before insert or update of deleted_at on public.field_observations
+for each row execute function public.check_observation_quota();
+
+-- 9.5 Hayvan Profili Kotası: Free kullanıcılar en fazla 3 aktif profil kaydedebilir
+create or replace function public.check_animal_profile_quota()
+returns trigger
+language plpgsql
+security definer
+as $$
+declare
+  v_user_id uuid;
+  v_is_pro boolean;
+  v_count int;
+begin
+  v_user_id := coalesce(new.owner_id, auth.uid());
+  if v_user_id is null then
+    return new;
+  end if;
+
+  -- Silinmiş kayıtlar (soft-delete / tombstone) kota hesabını etkilemez
+  if new.deleted_at is not null then
+    return new;
+  end if;
+
+  v_is_pro := public.is_user_pro(v_user_id);
+  
+  if not v_is_pro then
+    select count(*) into v_count 
+    from public.animal_profiles 
+    where owner_id = v_user_id 
+      and deleted_at is null
+      and id <> new.id;
+
+    if v_count >= 3 then
+      raise exception 'Ücretsiz planda en fazla 3 hayvan profili kaydedebilirsiniz. Sınırsız profil oluşturmak için PRO lisansa geçiniz. (KOTA_ASILDI)';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_check_animal_profile_quota on public.animal_profiles;
+create trigger trg_check_animal_profile_quota
+before insert or update of deleted_at on public.animal_profiles
+for each row execute function public.check_animal_profile_quota();
+
+-- ── 9.6 Sürü Grubu Kotası Tetikleyicisi (Ücretsiz: Max 3) ───────────────────
+create or replace function public.check_herd_group_quota()
+returns trigger language plpgsql security definer as $$
+declare
+  v_user_id uuid;
+  v_is_pro boolean;
+  v_count int;
+begin
+  v_user_id := coalesce(new.owner_id, auth.uid());
+  if v_user_id is null then
+    return new;
+  end if;
+
+  -- Silinmiş kayıtlar (soft-delete / tombstone) kota hesabını etkilemez
+  if new.deleted_at is not null then
+    return new;
+  end if;
+
+  v_is_pro := public.is_user_pro(v_user_id);
+  
+  if not v_is_pro then
+    select count(*) into v_count 
+    from public.herd_groups 
+    where owner_id = v_user_id 
+      and deleted_at is null
+      and id <> new.id;
+
+    if v_count >= 3 then
+      raise exception 'Ücretsiz planda en fazla 3 sürü grubu oluşturabilirsiniz. Sınırsız sürü grubu oluşturmak için PRO lisansa geçiniz. (KOTA_ASILDI)';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_check_herd_group_quota on public.herd_groups;
+create trigger trg_check_herd_group_quota
+before insert or update of deleted_at on public.herd_groups
+for each row execute function public.check_herd_group_quota();
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- ── 10. Başlangıç / Demo PRO Lisans Kodları ─────────────────────────────────
+-- ════════════════════════════════════════════════════════════════════════════
+insert into public.license_codes (code, duration_days, plan, note) values
+  ('RSY-PRO-30-DEMO', 30, 'pro', '30 Günlük Test & Tanıtım Lisansı'),
+  ('RSY-PRO-365-DEMO', 365, 'pro', '1 Yıllık Test & Tanıtım Lisansı')
+on conflict (code) do nothing;
+
 
 

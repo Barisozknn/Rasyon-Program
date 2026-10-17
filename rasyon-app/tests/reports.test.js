@@ -145,31 +145,32 @@ describe('Excel rapor üretimi (FAZ 6)', () => {
   });
 });
 
+const BATCH_RESULTS = [
+  {
+    profile: { id: 'p1', name: 'İnek-1', lactationStage: 'early', milkYield: 40, bw: 650 },
+    result: SAMPLE_RESULT,
+    economics: {
+      daily: { feedCost_tl: 87, revenue_tl: 720, iofc_tl: 633, feedCostPerLiter_tl: 2.18, feedEfficiency: 1.7 },
+      herd:  { dailyIOFC_tl: 6330, monthlyIOFC_tl: 189900, annualIOFC_tl: 1930650 },
+      annual: { milkRevenue_tl: 219600, iofc_tl: 193065 },
+      status: { level: 'good', label: 'İyi', message: 'OK' },
+    },
+    groupName: 'Yüksek Verim', groupSize: 10, error: null,
+  },
+  {
+    profile: { id: 'p2', name: 'İnek-2', lactationStage: 'mid', milkYield: 25, bw: 600 },
+    result: SAMPLE_RESULT,
+    economics: {
+      daily: { feedCost_tl: 65, revenue_tl: 450, iofc_tl: 385, feedCostPerLiter_tl: 2.6, feedEfficiency: 1.4 },
+      herd:  { dailyIOFC_tl: 1925, monthlyIOFC_tl: 57750, annualIOFC_tl: 587125 },
+      annual: { milkRevenue_tl: 137250, iofc_tl: 117425 },
+      status: { level: 'good', label: 'İyi', message: 'OK' },
+    },
+    groupName: 'Orta Lakt', groupSize: 5, error: null,
+  },
+];
+
 describe('Sürü Özet PDF (FAZ 6 plan #4)', () => {
-  const BATCH_RESULTS = [
-    {
-      profile: { id: 'p1', name: 'İnek-1', lactationStage: 'early', milkYield: 40, bw: 650 },
-      result: SAMPLE_RESULT,
-      economics: {
-        daily: { feedCost_tl: 87, revenue_tl: 720, iofc_tl: 633, feedCostPerLiter_tl: 2.18, feedEfficiency: 1.7 },
-        herd:  { dailyIOFC_tl: 6330, monthlyIOFC_tl: 189900, annualIOFC_tl: 1930650 },
-        annual: { milkRevenue_tl: 219600, iofc_tl: 193065 },
-        status: { level: 'good', label: 'İyi', message: 'OK' },
-      },
-      groupName: 'Yüksek Verim', groupSize: 10, error: null,
-    },
-    {
-      profile: { id: 'p2', name: 'İnek-2', lactationStage: 'mid', milkYield: 25, bw: 600 },
-      result: SAMPLE_RESULT,
-      economics: {
-        daily: { feedCost_tl: 65, revenue_tl: 450, iofc_tl: 385, feedCostPerLiter_tl: 2.6, feedEfficiency: 1.4 },
-        herd:  { dailyIOFC_tl: 1925, monthlyIOFC_tl: 57750, annualIOFC_tl: 587125 },
-        annual: { milkRevenue_tl: 137250, iofc_tl: 117425 },
-        status: { level: 'good', label: 'İyi', message: 'OK' },
-      },
-      groupName: 'Orta Lakt', groupSize: 5, error: null,
-    },
-  ];
 
   it('generateHerdSummaryPDF → jsPDF nesnesi döner', async () => {
     const doc = await generateHerdSummaryPDF(BATCH_RESULTS, { milkPrice_tl: 18 });
@@ -214,3 +215,23 @@ describe('TMR Karıştırma Talimatı (FAZ 6 plan #2)', () => {
     expect(doc.internal.getNumberOfPages()).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('TMR ve Stok Excel Raporları', () => {
+  it('generateTmrExcel geçerli bir Workbook üretir', async () => {
+    const { generateTmrExcel } = await import('../src/reports/excelExport.js');
+    const wb = generateTmrExcel(BATCH_RESULTS);
+    expect(wb).toBeDefined();
+    expect(wb.SheetNames).toContain('TMR İhtiyacı');
+  });
+
+  it('generateStockExcel geçerli bir Workbook üretir', async () => {
+    const { generateStockExcel } = await import('../src/reports/excelExport.js');
+    const sampleStock = [
+      { feedName: 'Mısır Silajı', dailyKg: 150, stockQty: '5', stockUnit: 'ton', planQty: '30', planUnit: 'gun', status: 'Yeterli' }
+    ];
+    const wb = generateStockExcel(sampleStock);
+    expect(wb).toBeDefined();
+    expect(wb.SheetNames).toContain('Stok Takibi');
+  });
+});
+

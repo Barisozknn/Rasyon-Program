@@ -1140,8 +1140,8 @@ export function buildReminders({ lastResult, observations, profiles, animal = {}
         reminders.push({
           level: isCritical ? 'danger' : 'warn',
           icon: 'ti-packages',
-          title: (t('dashboard.stock_alert_title') || 'Stok Uyarısı') + (isCritical ? ' (Kritik)' : ''),
-          text: t('dashboard.stock_alert_text', { feed: stock.feedName || 'Yem', missing: missingText, plan: stock.planQty, unit: stock.planUnit }) + ` (~${Math.floor(daysWillLast)} gün kaldı)`,
+          title: (t('dashboard.stock_alert_title') || 'Stok Uyarısı') + (isCritical ? ` (${t('dashboard.critical')})` : ''),
+          text: t('dashboard.stock_alert_text', { feed: stock.feedName || t('dashboard.feed_fallback'), missing: missingText, plan: stock.planQty, unit: stock.planUnit }) + ` (~${Math.floor(daysWillLast)} ${t('dashboard.days_left')})`,
           nav: 'herd',
         });
       }

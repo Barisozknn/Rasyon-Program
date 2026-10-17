@@ -41,8 +41,10 @@ function statusLabel(state) {
 
 /**
  * Hesap & Bulut modal'ını aç. Oturum durumuna göre uyarlanır.
+ * @param {object} [options] - { mandatory?: boolean, message?: string }
  */
-export async function openAuthModal() {
+export async function openAuthModal(options = {}) {
+  const { mandatory = false, message = null } = options;
   closeAuthModal();
 
   const overlay = document.createElement('div');
@@ -50,23 +52,54 @@ export async function openAuthModal() {
   overlay.id = 'auth-modal-overlay';
   overlay.innerHTML = `
     <div class="feed-modal auth-modal" role="dialog" aria-modal="true" aria-label="${t('cloud.aria')}">
-      <div class="feed-modal-header">
-        <h2><i class="ti ti-cloud"></i> ${t('cloud.account_title')}</h2>
-        <button class="modal-close-btn" type="button" aria-label="${t('cloud.close')}"><i class="ti ti-x"></i></button>
+      <div class="auth-hero-banner">
+        <div class="auth-hero-brand">
+          <div class="auth-hero-logo">
+            <div class="auth-hero-icon-wrap">
+              <i class="ti ti-leaf"></i>
+            </div>
+            <div>
+              <div style="font-size:1.15rem; font-weight:800; line-height:1.2;">RasyoMetri</div>
+              <div style="font-size:0.68rem; font-weight:500; opacity:0.85; letter-spacing:0.04em;">NRC • NASEM • CNCPS v6.5</div>
+            </div>
+          </div>
+          ${mandatory ? '' : `<button class="auth-hero-close modal-close-btn" type="button" aria-label="${t('cloud.close')}"><i class="ti ti-x"></i></button>`}
+        </div>
+        <p class="auth-hero-desc">
+          ${mandatory
+            ? 'Rasyon hazırlamak ve tüm analizlere erişmek için hesabınıza giriş yapın veya ücretsiz hesap oluşturun.'
+            : 'Verilerinizi buluta yedekleyin, tüm cihazlarınızda rasyonlarınıza ve hayvan profillerinize anında erişin.'}
+        </p>
       </div>
-      <div class="feed-modal-body" id="auth-modal-body"></div>
+      <div class="feed-modal-body" id="auth-modal-body" style="padding: 1.25rem 1.5rem 1.5rem;"></div>
     </div>
   `;
   document.body.appendChild(overlay);
 
-  overlay.querySelector('.modal-close-btn').addEventListener('click', closeAuthModal);
-  overlay.addEventListener('click', (e) => { if (e.target === overlay) closeAuthModal(); });
-  document.addEventListener('keydown', _escHandler);
+  if (!mandatory) {
+    overlay.querySelector('.modal-close-btn')?.addEventListener('click', closeAuthModal);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) closeAuthModal(); });
+    document.addEventListener('keydown', _escHandler);
+  }
 
   const body = overlay.querySelector('#auth-modal-body');
 
+  if (message) {
+    const alertBox = document.createElement('div');
+    alertBox.className = 'box-warn';
+    alertBox.style.marginBottom = '1rem';
+    alertBox.style.fontSize = '0.85rem';
+    alertBox.style.lineHeight = '1.45';
+    alertBox.style.borderRadius = '10px';
+    alertBox.innerHTML = `<i class="ti ti-info-circle" style="margin-right:0.4rem; color:var(--primary);"></i> ${escHtml(message)}`;
+    body.appendChild(alertBox);
+  }
+
   if (!isCloudConfigured()) {
-    body.innerHTML = `<div class="box-warn">${t('cloud.not_configured')}</div>`;
+    const notConf = document.createElement('div');
+    notConf.className = 'box-warn';
+    notConf.textContent = t('cloud.not_configured');
+    body.appendChild(notConf);
     return;
   }
 
@@ -100,23 +133,36 @@ function renderAccountView(body, user) {
   const render = (state) => {
     body.innerHTML = `
       <div class="auth-account">
-        <div class="box-ok">${t('cloud.signed_in_as')}: <b>${escHtml(user.email || '')}</b></div>
+        <div class="box-ok" style="border-radius:12px; margin-bottom:1rem;">
+          <div style="font-size:0.8rem; color:var(--text-muted);">${t('cloud.signed_in_as')}</div>
+          <div style="font-weight:700; font-size:1rem; color:var(--text); margin-top:2px;">${escHtml(user.email || '')}</div>
+        </div>
         <div class="auth-status-row">
-          <span class="auth-status-icon"><i class="ti ${STATUS_ICON[state.status] || 'ti-cloud'}"></i></span>
-          <span>${escHtml(statusLabel(state))}</span>
+          <span class="auth-status-icon" style="color:var(--primary);"><i class="ti ${STATUS_ICON[state.status] || 'ti-cloud'}"></i></span>
+          <span style="font-weight:500;">${escHtml(statusLabel(state))}</span>
         </div>
-        ${state.lastSyncAt ? `<div class="text-small text-muted">${t('cloud.last_sync')}: ${new Date(state.lastSyncAt).toLocaleString()}</div>` : ''}
+        ${state.lastSyncAt ? `<div class="text-small text-muted" style="margin-top:0.3rem;"><i class="ti ti-history"></i> ${t('cloud.last_sync')}: ${new Date(state.lastSyncAt).toLocaleString()}</div>` : ''}
+        
+        <div class="mt-2">
+          <button class="btn btn-primary" id="auth-sync-now" ${state.status === 'syncing' ? 'disabled' : ''} style="width: 100%; padding:0.75rem; border-radius:10px;">
+            <i class="ti ti-cloud-upload"></i> ${t('cloud.save_sync')}
+          </button>
+        </div>
+        
         <div class="flex gap-1 mt-1" style="flex-wrap:wrap">
-          <button class="btn btn-primary" id="auth-sync-now" ${state.status === 'syncing' ? 'disabled' : ''} style="width: 100%;"><i class="ti ti-cloud-upload"></i> ${t('cloud.save_sync')}</button>
+          <button class="btn btn-secondary" id="auth-logout" style="flex:1; border-radius:10px;">
+            <i class="ti ti-logout"></i> ${t('cloud.logout')}
+          </button>
+          <button class="btn btn-ghost" id="auth-clear-cloud" style="flex:1; border-radius:10px; color:var(--danger); border:1px solid var(--border);">
+            <i class="ti ti-trash"></i> ${t('cloud.clear_cloud')}
+          </button>
         </div>
-        <div class="flex gap-1 mt-1" style="flex-wrap:wrap">
-          <button class="btn btn-danger" id="auth-logout">${t('cloud.logout')}</button>
-          <button class="btn btn-danger" id="auth-clear-cloud" style="opacity: 0.9;">${t('cloud.clear_cloud')}</button>
+        <div class="flex justify-center mt-1">
+          <button class="btn-link" id="auth-delete-account" style="opacity: 0.8; font-size: 0.8rem; color:var(--danger);">
+            ${t('cloud.delete_account')}
+          </button>
         </div>
-        <div class="flex gap-1 mt-1" style="flex-wrap:wrap">
-          <button class="btn-link" id="auth-delete-account" style="opacity: 0.8; font-size: 0.85em;">${t('cloud.delete_account')}</button>
-        </div>
-        <div class="text-small text-muted mt-1">${t('cloud.auto_save_warning')}</div>
+        <div class="text-small text-muted mt-1 text-center">${t('cloud.auto_save_warning')}</div>
       </div>
     `;
     body.querySelector('#auth-sync-now').addEventListener('click', () => syncNow());
@@ -126,19 +172,19 @@ function renderAccountView(body, user) {
       btn.innerHTML = `<i class="ti ti-loader-2 ti-spin"></i> Lütfen bekleyin...`;
       try {
         showToast('Kalan veriler buluta yükleniyor...', 'info');
-        await syncNow(); // Çıkış yapmadan önce her zaman son bir kez bulutla eşitle (pending durumu anlık güncellenmemiş olabilir)
+        await syncNow();
         await signOut();
         showToast(t('cloud.logout_done'), 'info');
         closeAuthModal();
       } catch (err) {
         btn.disabled = false;
-        btn.innerHTML = t('cloud.logout');
+        btn.innerHTML = `<i class="ti ti-logout"></i> ${t('cloud.logout')}`;
         showToast(t('cloud.err_generic') + err.message, 'error');
       }
     });
     body.querySelector('#auth-clear-cloud').addEventListener('click', async (e) => {
       if (!confirm('DİKKAT: Buluttaki TÜM verileriniz kalıcı olarak silinecektir! (Cihazınızdaki mevcut veriler silinmez). Onaylıyor musunuz?')) return;
-      const btn = e.target;
+      const btn = e.target.closest('button');
       btn.disabled = true;
       btn.innerHTML = `<i class="ti ti-loader-2 ti-spin"></i> Temizleniyor...`;
       try {
@@ -148,14 +194,14 @@ function renderAccountView(body, user) {
         showToast(t('cloud.err_generic') + err.message, 'error');
       } finally {
         btn.disabled = false;
-        btn.innerHTML = 'Bulut Verilerini Temizle';
+        btn.innerHTML = `<i class="ti ti-trash"></i> ${t('cloud.clear_cloud')}`;
       }
     });
     body.querySelector('#auth-delete-account').addEventListener('click', async () => {
       if (!confirm(t('cloud.delete_account_confirm'))) return;
       try {
         await deleteAccount();
-        showToast(t('cloud.logout_done'), 'info'); // Sign out successful
+        showToast(t('cloud.logout_done'), 'info');
         closeAuthModal();
       } catch (err) {
         showToast(t('cloud.err_generic') + err.message, 'error');
@@ -164,7 +210,6 @@ function renderAccountView(body, user) {
   };
 
   render(getSyncState());
-  // Senkron durumu değiştikçe görünümü tazele
   _unsub = onSyncStatus((state) => {
     if (document.getElementById('auth-modal-overlay')) render(state);
   });
@@ -208,30 +253,85 @@ function renderAuthForms(body) {
 
     const isLogin = mode === 'login';
     body.innerHTML = `
-      <div class="auth-tabs">
-        <button class="auth-tab ${isLogin ? 'active' : ''}" data-mode="login">${t('cloud.login_tab')}</button>
-        <button class="auth-tab ${!isLogin ? 'active' : ''}" data-mode="signup">${t('cloud.signup_tab')}</button>
+      <!-- 3'lü Avantaj Kartları -->
+      <div class="auth-feature-pills">
+        <div class="auth-feature-pill">
+          <i class="ti ti-cloud-check"></i>
+          <span>Bulut Yedek</span>
+        </div>
+        <div class="auth-feature-pill">
+          <i class="ti ti-robot"></i>
+          <span>AI Asistan</span>
+        </div>
+        <div class="auth-feature-pill">
+          <i class="ti ti-bolt"></i>
+          <span>Hızlı Çözüm</span>
+        </div>
       </div>
-      <div class="text-small text-muted mb-1">${t('cloud.cloud_intro')}</div>
+
+      <!-- Segment Tabs -->
+      <div class="auth-segment-tabs">
+        <button type="button" class="auth-segment-tab ${isLogin ? 'active' : ''}" data-mode="login">
+          <i class="ti ti-login"></i> ${t('cloud.login_tab') || 'Giriş Yap'}
+        </button>
+        <button type="button" class="auth-segment-tab ${!isLogin ? 'active' : ''}" data-mode="signup">
+          <i class="ti ti-user-plus"></i> ${t('cloud.signup_tab') || 'Kayıt Ol'}
+        </button>
+      </div>
+
       <form class="auth-form" id="auth-form" novalidate>
         <div class="form-group">
-          <label>${t('cloud.email')}</label>
-          <input type="email" id="auth-email" autocomplete="email" value="${escHtml(pendingEmail)}" required />
+          <label for="auth-email">
+            <span>${t('cloud.email')}</span>
+          </label>
+          <div class="auth-input-wrap">
+            <span class="input-icon"><i class="ti ti-mail"></i></span>
+            <input type="email" id="auth-email" autocomplete="email" placeholder="ornek@ciftlik.com" value="${escHtml(pendingEmail)}" required />
+          </div>
         </div>
+
         <div class="form-group">
-          <label>${t('cloud.password')}</label>
-          <input type="password" id="auth-password" autocomplete="${isLogin ? 'current-password' : 'new-password'}" required />
+          <label for="auth-password">
+            <span>${t('cloud.password')}</span>
+            ${isLogin ? `<button class="btn-link" id="auth-forgot" type="button" style="padding:0; margin:0; font-size:0.78rem;">${t('cloud.forgot')}</button>` : ''}
+          </label>
+          <div class="auth-input-wrap">
+            <span class="input-icon"><i class="ti ti-lock"></i></span>
+            <input type="password" id="auth-password" autocomplete="${isLogin ? 'current-password' : 'new-password'}" placeholder="${isLogin ? '••••••••' : 'En az 6 karakter'}" required />
+            <button type="button" class="auth-toggle-pwd" id="auth-toggle-pwd" title="Şifreyi Göster/Gizle" tabindex="-1">
+              <i class="ti ti-eye"></i>
+            </button>
+          </div>
         </div>
-        <div id="auth-msg" class="text-small" style="min-height:1.2em"></div>
-        <button type="submit" class="btn btn-primary" id="auth-submit" style="width:100%">
-          ${isLogin ? t('cloud.login_btn') : t('cloud.signup_btn')}
+
+        <div id="auth-msg" style="min-height:1.2em; margin-bottom:0.5rem;"></div>
+
+        <button type="submit" class="auth-submit-btn" id="auth-submit">
+          <i class="ti ${isLogin ? 'ti-login' : 'ti-user-check'}"></i>
+          <span>${isLogin ? t('cloud.login_btn') : t('cloud.signup_btn')}</span>
         </button>
       </form>
-      ${isLogin ? `<button class="btn-link" id="auth-forgot" type="button">${t('cloud.forgot')}</button>` : ''}
     `;
 
-    body.querySelectorAll('.auth-tab').forEach(tab => {
-      tab.addEventListener('click', () => { mode = tab.dataset.mode; render(); });
+    // Şifre Göster/Gizle Toggle
+    body.querySelector('#auth-toggle-pwd')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      const pwdInput = body.querySelector('#auth-password');
+      const icon = e.currentTarget.querySelector('i');
+      if (pwdInput.type === 'password') {
+        pwdInput.type = 'text';
+        icon.className = 'ti ti-eye-off';
+      } else {
+        pwdInput.type = 'password';
+        icon.className = 'ti ti-eye';
+      }
+    });
+
+    body.querySelectorAll('.auth-segment-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        mode = tab.dataset.mode;
+        render();
+      });
     });
 
     const form = body.querySelector('#auth-form');
@@ -242,16 +342,24 @@ function renderAuthForms(body) {
       e.preventDefault();
       const email = body.querySelector('#auth-email').value.trim();
       const password = body.querySelector('#auth-password').value;
-      if (!email || !password) { msg.innerHTML = `<span style="color:var(--danger)">${t('cloud.fill_fields')}</span>`; return; }
-      if (password.length < 6) { msg.innerHTML = `<span style="color:var(--danger)">${t('cloud.password_min')}</span>`; return; }
+      if (!email || !password) {
+        msg.innerHTML = `<span style="color:var(--danger); font-size:0.85rem;"><i class="ti ti-alert-triangle"></i> ${t('cloud.fill_fields')}</span>`;
+        return;
+      }
+      if (password.length < 6) {
+        msg.innerHTML = `<span style="color:var(--danger); font-size:0.85rem;"><i class="ti ti-alert-triangle"></i> ${t('cloud.password_min')}</span>`;
+        return;
+      }
 
       submitBtn.disabled = true;
-      msg.innerHTML = `<span class="text-muted"><i class="ti ti-loader-2 ti-spin"></i> …</span>`;
+      submitBtn.innerHTML = `<i class="ti ti-loader-2 ti-spin"></i> Lütfen bekleyin...`;
+      msg.innerHTML = '';
+
       try {
         if (mode === 'login') {
           await signIn(email, password);
           showToast(t('cloud.login_success'), 'success');
-          closeAuthModal();   // app onAuthChange → startSync
+          closeAuthModal();
         } else {
           const { needsConfirmation } = await signUp(email, password);
           if (needsConfirmation) {
@@ -266,52 +374,87 @@ function renderAuthForms(body) {
         }
       } catch (err) {
         const errorText = translateAuthError(err);
+        const isAlready = (err?.code === 'user_already_exists') ||
+                          (err?.message || '').toLowerCase().includes('already') ||
+                          (err?.message || '').toLowerCase().includes('zaten');
         const isUnconfirmed = (err?.message || '').toLowerCase().includes('not confirmed');
-        msg.innerHTML = `<span style="color:var(--danger)">${escHtml(errorText)}</span>`;
-        if (isUnconfirmed) {
-          msg.innerHTML += `
-            <div style="margin-top:0.5rem">
-              <button type="button" class="btn btn-secondary" id="auth-btn-goto-otp" style="width:100%; font-size:0.85rem; padding:6px 10px;">
-                <i class="ti ti-key"></i> ${t('cloud.err_unconfirmed_action')}
+
+        if (isAlready) {
+          msg.innerHTML = `
+            <div style="background: rgba(239, 68, 68, 0.08); border: 1.5px solid rgba(239, 68, 68, 0.3); border-radius: 12px; padding: 0.75rem 0.9rem; margin-top: 0.25rem;">
+              <div style="color: var(--danger, #ef4444); font-weight: 700; display: flex; align-items: center; gap: 0.4rem; font-size: 0.9rem;">
+                <i class="ti ti-alert-circle"></i> Bu E-posta Zaten Kayıtlı!
+              </div>
+              <div style="font-size: 0.82rem; color: var(--text); margin-top: 0.3rem; line-height: 1.45;">
+                <strong>${escHtml(email)}</strong> adresi ile açılmış bir hesap bulunmaktadır. Lütfen şifrenizle giriş yapınız.
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="auth-btn-goto-login" style="margin-top: 0.6rem; width: 100%; font-size: 0.85rem; padding: 7px 12px; border-radius: 8px;">
+                <i class="ti ti-login"></i> Giriş Yap Sekmesine Geç
               </button>
             </div>
           `;
-          body.querySelector('#auth-btn-goto-otp')?.addEventListener('click', () => {
+          body.querySelector('#auth-btn-goto-login')?.addEventListener('click', () => {
             pendingEmail = email;
-            mode = 'otp';
+            mode = 'login';
             render();
+            setTimeout(() => {
+              body.querySelector('#auth-password')?.focus();
+            }, 60);
           });
+        } else {
+          msg.innerHTML = `<span style="color:var(--danger); font-size:0.85rem;"><i class="ti ti-alert-circle"></i> ${escHtml(errorText)}</span>`;
+          if (isUnconfirmed) {
+            msg.innerHTML += `
+              <div style="margin-top:0.5rem">
+                <button type="button" class="btn btn-secondary btn-sm" id="auth-btn-goto-otp" style="width:100%; font-size:0.85rem; padding:6px 10px; border-radius:8px;">
+                  <i class="ti ti-key"></i> ${t('cloud.err_unconfirmed_action')}
+                </button>
+              </div>
+            `;
+            body.querySelector('#auth-btn-goto-otp')?.addEventListener('click', () => {
+              pendingEmail = email;
+              mode = 'otp';
+              render();
+            });
+          }
         }
       } finally {
         submitBtn.disabled = false;
+        submitBtn.innerHTML = `
+          <i class="ti ${isLogin ? 'ti-login' : 'ti-user-check'}"></i>
+          <span>${isLogin ? t('cloud.login_btn') : t('cloud.signup_btn')}</span>
+        `;
       }
     });
 
     const forgot = body.querySelector('#auth-forgot');
     if (forgot) forgot.addEventListener('click', async () => {
       const email = body.querySelector('#auth-email').value.trim();
-      if (!email) { msg.innerHTML = `<span style="color:var(--danger)">${t('cloud.forgot_need_email')}</span>`; return; }
+      if (!email) {
+        msg.innerHTML = `<span style="color:var(--danger); font-size:0.85rem;"><i class="ti ti-alert-triangle"></i> ${t('cloud.forgot_need_email')}</span>`;
+        return;
+      }
       try {
         await resetPassword(email);
-        msg.innerHTML = `<span style="color:var(--primary)">${t('cloud.reset_sent')}</span>`;
+        msg.innerHTML = `<span style="color:var(--primary); font-size:0.85rem;"><i class="ti ti-mail-forward"></i> ${t('cloud.reset_sent')}</span>`;
       } catch (err) {
-        msg.innerHTML = `<span style="color:var(--danger)">${escHtml(err.message)}</span>`;
+        msg.innerHTML = `<span style="color:var(--danger); font-size:0.85rem;"><i class="ti ti-alert-circle"></i> ${escHtml(err.message)}</span>`;
       }
     });
   };
 
   const renderOtpView = () => {
     body.innerHTML = `
-      <div class="auth-otp-view" style="text-align:center;">
-        <div style="font-size:2.4rem; color:var(--primary); margin-bottom: 0.5rem;">
+      <div class="auth-otp-view" style="text-align:center; padding: 0.5rem 0;">
+        <div style="width:64px; height:64px; border-radius:50%; background:rgba(37, 99, 235, 0.1); color:var(--primary, #2563eb); display:flex; align-items:center; justify-content:center; font-size:2rem; margin:0 auto 1rem; border:1px solid rgba(37, 99, 235, 0.2);">
           <i class="ti ti-mail-check"></i>
         </div>
-        <h3 style="margin:0 0 0.5rem 0; font-size:1.15rem; font-weight:600;">${t('cloud.otp_title')}</h3>
-        <p class="text-small text-muted" style="margin-bottom:1.25rem;">
-          <strong style="color:var(--text)">${escHtml(pendingEmail)}</strong> ${t('cloud.otp_subtitle')}
+        <h3 style="margin:0 0 0.4rem 0; font-size:1.2rem; font-weight:700; color:var(--text);">${t('cloud.otp_title')}</h3>
+        <p class="text-small text-muted" style="margin-bottom:1.5rem; line-height:1.45;">
+          <strong style="color:var(--text); font-weight:600;">${escHtml(pendingEmail)}</strong> ${t('cloud.otp_subtitle')}
         </p>
         <form class="auth-form" id="otp-form" novalidate style="margin-top:0;">
-          <div class="form-group" style="margin-bottom:1rem;">
+          <div class="form-group" style="margin-bottom:1.2rem;">
             <input
               type="text"
               id="auth-otp-code"
@@ -319,23 +462,24 @@ function renderAuthForms(body) {
               inputmode="numeric"
               autocomplete="one-time-code"
               placeholder="000000"
-              style="text-align:center; font-size:1.75rem; letter-spacing:0.45em; font-weight:700; width:100%; max-width:240px; margin:0 auto; display:block; padding:8px 12px; font-family:var(--font-mono, monospace); border:2px solid var(--primary);"
+              style="text-align:center; font-size:2rem; letter-spacing:0.4em; font-weight:700; width:100%; max-width:260px; margin:0 auto; display:block; padding:10px 14px; font-family:var(--font-mono, monospace); border:2px solid var(--primary, #2563eb); border-radius:12px; background:var(--bg-main, #f8fafc); box-shadow:0 2px 10px rgba(37,99,235,0.1);"
               required
               autofocus
             />
           </div>
           <div id="otp-msg" class="text-small" style="min-height:1.2em; margin-bottom:0.75rem;"></div>
-          <button type="submit" class="btn btn-primary" id="otp-submit" style="width:100%;">
-            <i class="ti ti-check"></i> ${t('cloud.otp_verify_btn')}
+          <button type="submit" class="auth-submit-btn" id="otp-submit">
+            <i class="ti ti-check"></i>
+            <span>${t('cloud.otp_verify_btn')}</span>
           </button>
         </form>
-        <div class="flex justify-between items-center mt-2" style="font-size:0.85rem; border-top:1px solid var(--border); padding-top:0.75rem;">
-          <button class="btn-link" id="otp-resend" type="button" style="padding:0;" ${resendCooldown > 0 ? 'disabled' : ''}>
+        <div class="flex justify-between items-center mt-2" style="font-size:0.85rem; border-top:1px solid var(--border); padding-top:0.85rem;">
+          <button class="btn-link" id="otp-resend" type="button" style="padding:0; text-decoration:none; font-weight:500;" ${resendCooldown > 0 ? 'disabled' : ''}>
             ${resendCooldown > 0
               ? `<i class="ti ti-clock"></i> ${resendCooldown} ${t('cloud.otp_resend_wait')}`
               : `<i class="ti ti-rotate-clockwise"></i> ${t('cloud.otp_resend_btn')}`}
           </button>
-          <button class="btn-link" id="otp-back" type="button" style="color:var(--text-muted); padding:0;">
+          <button class="btn-link" id="otp-back" type="button" style="color:var(--text-muted); padding:0; text-decoration:none; font-weight:500;">
             <i class="ti ti-arrow-left"></i> ${t('cloud.otp_back')}
           </button>
         </div>
@@ -351,7 +495,6 @@ function renderAuthForms(body) {
 
     otpInput.focus();
 
-    // Sadece rakam girişine izin ver ve 6 hane tamamlandığında otomatik onayla
     otpInput.addEventListener('input', (e) => {
       e.target.value = e.target.value.replace(/[^0-9]/g, '').slice(0, 6);
       if (e.target.value.length === 6) {
@@ -363,19 +506,21 @@ function renderAuthForms(body) {
       e.preventDefault();
       const code = otpInput.value.trim();
       if (!code || code.length < 6) {
-        otpMsg.innerHTML = `<span style="color:var(--danger)">${t('cloud.otp_placeholder')}</span>`;
+        otpMsg.innerHTML = `<span style="color:var(--danger); font-size:0.85rem;"><i class="ti ti-alert-triangle"></i> ${t('cloud.otp_placeholder')}</span>`;
         return;
       }
 
       otpSubmit.disabled = true;
-      otpMsg.innerHTML = `<span class="text-muted"><i class="ti ti-loader-2 ti-spin"></i> …</span>`;
+      otpSubmit.innerHTML = `<i class="ti ti-loader-2 ti-spin"></i> Doğrulanıyor...`;
+      otpMsg.innerHTML = '';
       try {
         await verifyOtp(pendingEmail, code, 'signup');
         showToast(t('cloud.otp_success'), 'success');
         closeAuthModal();
       } catch (err) {
-        otpMsg.innerHTML = `<span style="color:var(--danger)">${escHtml(translateAuthError(err))}</span>`;
+        otpMsg.innerHTML = `<span style="color:var(--danger); font-size:0.85rem;"><i class="ti ti-alert-circle"></i> ${escHtml(translateAuthError(err))}</span>`;
         otpSubmit.disabled = false;
+        otpSubmit.innerHTML = `<i class="ti ti-check"></i> <span>${t('cloud.otp_verify_btn')}</span>`;
         otpInput.focus();
         otpInput.select();
       }
@@ -384,13 +529,13 @@ function renderAuthForms(body) {
     resendBtn.addEventListener('click', async () => {
       if (resendCooldown > 0) return;
       resendBtn.disabled = true;
-      otpMsg.innerHTML = `<span class="text-muted"><i class="ti ti-loader-2 ti-spin"></i> …</span>`;
+      otpMsg.innerHTML = `<span class="text-muted"><i class="ti ti-loader-2 ti-spin"></i> Gönderiliyor...</span>`;
       try {
         await resendOtp(pendingEmail, 'signup');
-        otpMsg.innerHTML = `<span style="color:var(--primary)">${t('cloud.otp_resend_success')}</span>`;
+        otpMsg.innerHTML = `<span style="color:var(--primary); font-size:0.85rem;"><i class="ti ti-check"></i> ${t('cloud.otp_resend_success')}</span>`;
         startCooldown(60);
       } catch (err) {
-        otpMsg.innerHTML = `<span style="color:var(--danger)">${escHtml(translateAuthError(err))}</span>`;
+        otpMsg.innerHTML = `<span style="color:var(--danger); font-size:0.85rem;"><i class="ti ti-alert-circle"></i> ${escHtml(translateAuthError(err))}</span>`;
         resendBtn.disabled = false;
       }
     });
@@ -408,8 +553,11 @@ function renderAuthForms(body) {
 /** Supabase'in yaygın İngilizce hata mesajlarını anlaşılır metne çevirir. */
 function translateAuthError(err) {
   const m = (err?.message || '').toLowerCase();
+  const c = (err?.code || '').toLowerCase();
+  if (c === 'user_already_exists' || m.includes('already registered') || m.includes('already been registered') || m.includes('zaten mevcut') || m.includes('zaten kayıtlı')) {
+    return t('cloud.err_already') || 'Bu e-posta zaten kayıtlı. Giriş yapmayı deneyin.';
+  }
   if (m.includes('invalid login') || m.includes('invalid credentials')) return t('cloud.err_invalid_login');
-  if (m.includes('already registered') || m.includes('already been registered')) return t('cloud.err_already');
   if (m.includes('otp') || m.includes('token') || (m.includes('invalid') && m.includes('code'))) return t('cloud.err_invalid_otp');
   if (m.includes('email') && (m.includes('confirm') || m.includes('not confirmed'))) return t('cloud.signup_confirm');
   return err?.message || t('cloud.err_generic');

@@ -25,15 +25,12 @@ export async function getGLPK() {
 }
 
 /**
- * LP problemini çöz.
- * @param {object} lp — buildRationLP() çıktısı
+ * LP problemini yerel olarak çözer (Node.js testleri ve çevrimdışı fallback).
+ * @param {object} lp
  * @param {object} [opts]
- *   @param {number} [opts.msglev=0]  — mesaj seviyesi (0=off, 4=all)
- *   @param {boolean} [opts.presol=true]
- *   @param {number} [opts.tmlim]     — saniye cinsinden süre limiti
- * @returns {Promise<object>} { status, optimal, z, vars, message, raw }
+ * @returns {Promise<object>}
  */
-export async function solveLP(lp, opts = {}) {
+export async function solveLPLocal(lp, opts = {}) {
   const glpk = await getGLPK();
 
   // GLP sabitleri lpBuilder'da kendi kopyasıyla yazıldı —
@@ -67,6 +64,27 @@ export async function solveLP(lp, opts = {}) {
     raw,
   };
 }
+
+/**
+ * LP problemini çöz.
+ * Backend dönüşümü: Tarayıcıda Supabase Edge Function üzerinden çözer (Kota: Free 3/gün, PRO Sınırsız).
+ * Çevrimdışı veya test ortamında otomatik olarak solveLPLocal motoruna fallback yapar.
+ * 
+ * @param {object} lp — buildRationLP() çıktısı
+ * @param {object} [opts]
+ * @returns {Promise<object>} { status, optimal, z, vars, message, raw }
+ */
+export async function solveLP(lp, opts = {}) {
+  // Sadece Node.js test ortamında yerel çözücüye izin verilir
+  if (typeof process !== 'undefined' && Boolean(process.versions?.node)) {
+    return await solveLPLocal(lp, opts);
+  }
+
+  // Tarayıcı ortamında (Seçenek 2: Full Cloud): Çözüm YALNIZCA Supabase Edge Function üzerinden çalışır
+  const { solveRationBackend } = await import('../core/backendBridge.js');
+  return await solveRationBackend(lp, opts, solveLPLocal);
+}
+
 
 // ─── Yardımcılar ─────────────────────────────────────────────────────────────
 

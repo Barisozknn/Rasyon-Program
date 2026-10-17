@@ -37,7 +37,7 @@ import { ensureDefaultFarm, farmGetById, farmPut, getActiveFarm, setActiveFarmId
 import { openAuthModal } from './components/authPanel.js';
 import { initFarmSwitcher, refreshFarmButton } from './components/farmSwitcher.js';
 import { startSync, stopSync, onSyncStatus, syncNow, getSyncState } from '../data/sync/syncManager.js';
-import { onAuthChange, isCloudConfigured } from '../data/auth.js';
+import { onAuthChange, isCloudConfigured, getSession } from '../data/auth.js';
 import { showToast, showLoading } from './utils.js';
 import { validateForm, summarizeErrors } from './validation.js';
 import { initI18n, t } from './i18n.js';
@@ -230,27 +230,13 @@ function updateAppUIStrings() {
   updatePageTitle();
 }
 
-/** AI Asistan sekmesinin görsel kilit durumunu günceller */
+/** AI Asistan sekmesinin görsel durumunu günceller */
 export function updateAiTabUI() {
-  const isActivated = localStorage.getItem('ai_activated') === 'true';
   const aiTabs = document.querySelectorAll('[data-tab="ai"]');
-  
   aiTabs.forEach(btn => {
-    let lockIcon = btn.querySelector('.ai-lock-icon');
-    
-    if (!isActivated) {
-      btn.style.opacity = '0.6';
-      if (!lockIcon) {
-        lockIcon = document.createElement('i');
-        lockIcon.className = 'ti ti-lock ai-lock-icon';
-        lockIcon.style.marginLeft = 'auto';
-        lockIcon.style.opacity = '0.7';
-        btn.appendChild(lockIcon);
-      }
-    } else {
-      btn.style.opacity = '1';
-      if (lockIcon) lockIcon.remove();
-    }
+    btn.style.opacity = '1';
+    const lockIcon = btn.querySelector('.ai-lock-icon');
+    if (lockIcon) lockIcon.remove();
   });
 }
 
@@ -416,8 +402,21 @@ async function initCloud() {
       refreshFarmButton();
       updateAiTabUI();
       renderTab(activeTab);
+      openAuthModal({
+        mandatory: true,
+        message: 'Oturumunuz kapatıldı. RasyoMetri\'yi kullanmaya devam etmek için lütfen hesabınıza tekrar giriş yapınız.'
+      });
     }
   });
+
+  // Giriş yapmamış kullanıcı için uygulamayı kullanma zorunlu giriş kapısı (Auth Gate)
+  const currentSession = await getSession().catch(() => null);
+  if (!currentSession?.user) {
+    openAuthModal({
+      mandatory: true,
+      message: 'RasyoMetri Rasyon Programı\'nı kullanmak ve rasyon optimizasyonu/AI haklarınızı yönetebilmek için lütfen hesabınıza giriş yapınız veya ücretsiz kayıt olunuz.'
+    });
+  }
 }
 
 // ─── Optimize Handler ─────────────────────────────────────────────────────────
@@ -462,6 +461,14 @@ async function handleOptimize(optimizeInput) {
     if (optimizeInput.calcMode === undefined) {
       optimizeInput.calcMode = getSettings().science.calcMode || 'nrc';
     }
+
+    // FAZ 24: Ücretsiz plan temel NRC 2001 motorunu kullanır, PRO modeller PRO gerektirir
+    const { isUserPro } = await import('../core/licenseManager.js');
+    if (!isUserPro()) {
+      optimizeInput.system = 'NRC2001';
+      optimizeInput.calcMode = 'nrc';
+    }
+
     // FAZ 20.3: çözülmüş input'u sakla → Sonuçlar'da senaryo karşılaştırma temel alır.
     state.lastOptimizeInput = optimizeInput;
     // FAZ 14.1: Web Worker üzerinden optimize et (Worker yoksa main thread fallback).
@@ -856,8 +863,10 @@ async function init() {
   // Fire-and-forget: UI'ı bloklamaz; oturum varsa arka planda senkron başlar.
   initCloud();
 
+  // FAZ 24: Lisans ve Kota Durumunu Arka Planda Çek
+  import('../core/licenseManager.js').then(m => m.fetchLicenseStatus()).catch(() => {});
+
   updateAiTabUI();
-  checkAiActivationStatus().then(() => updateAiTabUI()).catch(() => {});
   await renderTab(activeTab);
 
   if (shouldShowOnboarding()) {

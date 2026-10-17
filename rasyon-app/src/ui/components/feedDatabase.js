@@ -233,7 +233,7 @@ function renderFeedRow(f, state) {
       <td><span class="category-pill ${catClass}">${catLabel(f.category)}</span></td>
       ${NUTRIENT_COLS.map(c => `<td class="num">${fmt(f[c.key])}</td>`).join('')}
       <td class="feed-actions">
-        <button class="btn-icon feed-detail-btn" data-id="${f.id}" title="${t('feeds.detail')}"><i class="ti ti-eye"></i></button>
+        <button class="btn-icon feed-detail-btn" data-id="${f.id}" title="${t('feeds.detail')}"><i class="ti ti-info-circle"></i></button>
         ${editBtn}
         ${delBtn}
       </td>

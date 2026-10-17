@@ -81,6 +81,9 @@ async function renderFarmList() {
   if (!body) return;
   const farms = await farmGetAll();
   const activeId = getActiveFarmId();
+  const { isUserPro } = await import('../../core/licenseManager.js');
+  const isPro = isUserPro();
+  const isAtLimit = !isPro && farms.length >= 1;
   body.innerHTML = `
     <div class="info-box">${t('farm.hint')}</div>
     <div class="farm-list">
@@ -94,7 +97,9 @@ async function renderFarmList() {
         </div>
       `).join('')}
     </div>
-    <button class="btn btn-primary mt-1" id="farm-new"><i class="ti ti-plus"></i> ${t('farm.new')}</button>
+    <button class="btn btn-primary mt-1" id="farm-new">
+      <i class="ti ti-plus"></i> ${t('farm.new')} ${isAtLimit ? '<span class="badge" style="background:#f59e0b; color:#fff; font-size:0.7rem; padding:2px 6px; border-radius:4px; margin-left:6px; font-weight:bold;">PRO</span>' : ''}
+    </button>
   `;
   body.querySelectorAll('.farm-select').forEach(b => b.addEventListener('click', () => switchFarm(b.dataset.id)));
   body.querySelectorAll('.farm-rename').forEach(b => b.addEventListener('click', () => renderFarmEdit(b.dataset.id)));
@@ -103,11 +108,27 @@ async function renderFarmList() {
 }
 
 async function createFarm() {
+  const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+  const farms = await farmGetAll();
+  if (!isUserPro() && farms.length >= 1) {
+    triggerProModal({
+      feature: 'farm',
+      title: t('pro.quota_farm_title'),
+      message: t('pro.quota_farm_msg'),
+    });
+    return;
+  }
   const name = prompt(t('farm.new_prompt'));
   if (!name || !name.trim()) return;
-  const f = await farmAdd({ name: name.trim() });
-  showToast(t('farm.created', { name: f.name }), 'success');
-  await renderFarmEdit(f.id);   // oluşturunca düzenleme formuna git (adres/danışman/bilim sistemi)
+  try {
+    const f = await farmAdd({ name: name.trim() });
+    showToast(t('farm.created', { name: f.name }), 'success');
+    await renderFarmEdit(f.id);   // oluşturunca düzenleme formuna git (adres/danışman/bilim sistemi)
+  } catch (err) {
+    if (err.message && !err.message.includes('KOTA_ASILDI')) {
+      showToast(err.message, 'error');
+    }
+  }
 }
 
 /** Çiftlik düzenleme formu (FAZ 16.11/2.3 — ad/adres/danışman/bilim sistemi). */
@@ -115,7 +136,9 @@ async function renderFarmEdit(id) {
   const body = document.getElementById('farm-modal-body');
   const f = await farmGetById(id);
   if (!body || !f) return;
-  body.innerHTML = `
+    const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+    const isPro = isUserPro();
+    body.innerHTML = `
     <button class="btn-link" id="farm-back" type="button"><i class="ti ti-arrow-left"></i> ${t('farm.back')}</button>
     <div class="form-group"><label>${t('farm.name_label')}</label>
       <input id="fe-name" type="text" maxlength="60" value="${escHtml(f.name || '')}" /></div>
@@ -126,18 +149,31 @@ async function renderFarmEdit(id) {
     <div class="form-group"><label>${t('farm.science')}</label>
       <select id="fe-science">
         <option value="">${t('farm.science_default')}</option>
-        <option value="NASEM2021" ${f.science === 'NASEM2021' ? 'selected' : ''}>NASEM 2021</option>
-        <option value="NRC2001" ${f.science === 'NRC2001' ? 'selected' : ''}>NRC 2001</option>
-        <option value="INRA2018" ${f.science === 'INRA2018' ? 'selected' : ''}>INRA 2018</option>
+        <option value="NRC2001" ${f.science === 'NRC2001' ? 'selected' : ''}>NRC 2001${isPro ? '' : ' (Ücretsiz)'}</option>
+        <option value="NASEM2021" ${f.science === 'NASEM2021' && isPro ? 'selected' : ''}>NASEM 2021${isPro ? '' : ' (⭐ PRO)'}</option>
+        <option value="INRA2018" ${f.science === 'INRA2018' && isPro ? 'selected' : ''}>INRA 2018${isPro ? '' : ' (⭐ PRO)'}</option>
       </select>
       <span class="hint">${t('farm.science_hint')}</span></div>
     <button class="btn btn-primary" id="fe-save" type="button">${t('farm.save')}</button>
   `;
   body.querySelector('#farm-back').addEventListener('click', renderFarmList);
+  body.querySelector('#fe-science')?.addEventListener('change', (e) => {
+    if (!isUserPro() && (e.target.value === 'NASEM2021' || e.target.value === 'INRA2018')) {
+      triggerProModal({
+        feature: 'science',
+        title: t('pro.science_title'),
+        message: t('pro.science_msg'),
+      });
+      e.target.value = f.science === 'NRC2001' ? 'NRC2001' : '';
+    }
+  });
   body.querySelector('#fe-save').addEventListener('click', async () => {
     const name = body.querySelector('#fe-name').value.trim();
     if (!name) { showToast(t('farm.name_req'), 'warn'); return; }
-    const science = body.querySelector('#fe-science').value;
+    let science = body.querySelector('#fe-science').value;
+    if (!isUserPro() && (science === 'NASEM2021' || science === 'INRA2018')) {
+      science = 'NRC2001';
+    }
     await farmPut({
       ...f, name,
       address: body.querySelector('#fe-address').value.trim(),

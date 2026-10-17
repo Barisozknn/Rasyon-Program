@@ -7,7 +7,7 @@
 
 import {
   animalProfileGetAll, rationGetById, rationGetAll,
-  observationAdd, observationGetByProfile, observationDelete, observationDeleteByProfile,
+  observationAdd, observationGetByProfile, observationDelete, observationDeleteByProfile, observationGetAll,
   compareObservationsDesc
 } from '../../data/db.js';
 import { analyzeObservations, performanceGrade } from '../../core/observationAnalysis.js';
@@ -371,6 +371,19 @@ export async function renderObservationsPanel(container, state, navParams = null
     }
 
     try {
+      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      if (!isUserPro()) {
+        const allObs = await observationGetAll();
+        if (allObs && allObs.length >= 1) {
+          triggerProModal({
+            feature: 'observation',
+            title: t('pro.quota_obs_title'),
+            message: t('pro.quota_obs_msg'),
+          });
+          return;
+        }
+      }
+
       await observationAdd({
         profileId: activeProfile.id,
         date: obsDate,
@@ -392,7 +405,9 @@ export async function renderObservationsPanel(container, state, navParams = null
       await refreshAnalysis(container, activeProfile, state);
     } catch (err) {
       console.error(err);
-      showToast(t('obs.save_err') + err.message, 'error');
+      if (err.message && !err.message.includes('KOTA_ASILDI')) {
+        showToast(t('obs.save_err') + err.message, 'error');
+      }
     } finally {
       isSubmitting = false;
       if (submitBtn) submitBtn.disabled = false;
@@ -410,6 +425,16 @@ export async function renderObservationsPanel(container, state, navParams = null
       const reader = new FileReader();
       reader.onload = async (ev) => {
         try {
+          const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+          if (!isUserPro()) {
+            triggerProModal({
+              feature: 'observation',
+              title: t('pro.obs_export_title'),
+              message: t('pro.obs_history_msg'),
+            });
+            return;
+          }
+
           const text = ev.target.result;
           // FAZ 16.13: CSV veya JSON — uzantı/içeriğe göre otomatik yönlendirme
           const { parseObservationFile } = await import('../../core/observationImporter.js');

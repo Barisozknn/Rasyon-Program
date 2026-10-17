@@ -55,7 +55,14 @@ export async function renderSettingsPanel(container, state, options = {}) {
       syncUser = sessionData?.session?.user || null;
     }
   }
-  const isAiActive = syncUser ? await checkAiActivationStatus() : false;
+
+  // FAZ 24: Lisans ve Kota Durumu
+  const { fetchLicenseStatus, activateLicenseCode, triggerProModal } = await import('../../core/licenseManager.js');
+  const licState = await fetchLicenseStatus();
+  const isPro = Boolean(licState?.isPro);
+  const remainingDays = licState?.remainingDays || 0;
+  const daily = licState?.dailyUsage || {};
+  const isAiActive = isPro || (syncUser ? await checkAiActivationStatus() : false);
   updateAiTabUI();
 
   container.innerHTML = `
@@ -84,9 +91,9 @@ export async function renderSettingsPanel(container, state, options = {}) {
           <div class="form-group">
             <label>${t('settings.requirement_system')}</label>
             <select id="set-system">
-              <option value="NASEM2021" ${s.science.system === 'NASEM2021' ? 'selected' : ''}>NASEM 2021</option>
-              <option value="NRC2001" ${s.science.system === 'NRC2001' ? 'selected' : ''}>NRC 2001</option>
-              <option value="INRA2018" ${s.science.system === 'INRA2018' ? 'selected' : ''}>INRA 2018</option>
+              <option value="NRC2001" ${s.science.system === 'NRC2001' || !isPro ? 'selected' : ''}>NRC 2001${isPro ? '' : ` (${t('pro.free_basic_engine')})`}</option>
+              <option value="NASEM2021" ${s.science.system === 'NASEM2021' && isPro ? 'selected' : ''}>NASEM 2021${isPro ? '' : ' (⭐ PRO)'}</option>
+              <option value="INRA2018" ${s.science.system === 'INRA2018' && isPro ? 'selected' : ''}>INRA 2018${isPro ? '' : ' (⭐ PRO)'}</option>
             </select>
             <span class="hint">${t('settings.requirement_hint')}</span>
           </div>
@@ -102,8 +109,8 @@ export async function renderSettingsPanel(container, state, options = {}) {
           <div class="form-group">
             <label>${t('settings.calc_mode')}</label>
             <select id="set-calc-mode">
-              <option value="nrc" ${(s.science.calcMode || 'nrc') === 'nrc' ? 'selected' : ''}>${t('settings.calc_mode_nrc')}</option>
-              <option value="cncps" ${s.science.calcMode === 'cncps' ? 'selected' : ''}>${t('settings.calc_mode_cncps')}</option>
+              <option value="nrc" ${(s.science.calcMode || 'nrc') === 'nrc' || !isPro ? 'selected' : ''}>${t('settings.calc_mode_nrc')}${isPro ? '' : ` (${t('pro.free_badge')})`}</option>
+              <option value="cncps" ${s.science.calcMode === 'cncps' && isPro ? 'selected' : ''}>${t('settings.calc_mode_cncps')}${isPro ? '' : ' (⭐ PRO)'}</option>
             </select>
             <span class="hint">${t('settings.calc_mode_hint')}</span>
           </div>
@@ -222,24 +229,80 @@ export async function renderSettingsPanel(container, state, options = {}) {
         </div>
       </div>
 
-      <!-- AI Aktivasyonu -->
-      <div class="card mt-2" id="ai-activation-card">
-        <div class="card-title"><i class="ti ti-sparkles"></i> ${t('settings.ai_activation')}</div>
-        <div class="info-box">${t('settings.ai_activation_desc')}</div>
-        ${!syncUser ? `
-          <div class="alert alert-warning" style="margin-top: 0.5rem; padding: 0.75rem; border-radius: var(--radius); border: 1px solid var(--warning); color: var(--warning); display: flex; align-items: center; gap: 0.5rem;">
-            <i class="ti ti-alert-triangle"></i> ${t('settings.ai_login_warning')}
+      <!-- Lisans ve Kota Yönetimi (FAZ 24 / Backend Dönüşümü) -->
+      <div class="card mt-2" id="license-management-card">
+        <div class="license-card-header">
+          <div class="card-title m-0" style="font-weight: 800; display:flex; align-items:center; gap:0.5rem;">
+            <i class="ti ti-crown" style="color: #f59e0b;"></i> ${t('pro.license_mgmt')}
           </div>
-        ` : ''}
-        <div class="form-grid mt-1">
-          <div class="form-group full-width" style="display:flex; gap:0.5rem;">
-            <input type="text" id="ai-code-input" placeholder="${t('settings.ai_activation_code')}" style="flex:1" 
-              ${isAiActive ? 'disabled value="********"' : (!syncUser ? 'disabled' : '')} />
-            <button class="btn ${isAiActive ? 'btn-success' : 'btn-primary'}" id="btn-activate-ai" 
-              ${isAiActive || !syncUser ? 'disabled' : ''}>
-              ${isAiActive ? '<i class="ti ti-check"></i> ' + t('settings.ai_already_active') : '<i class="ti ti-key"></i> ' + t('settings.ai_activate_btn')}
-            </button>
+          <div class="license-pill ${isPro ? 'pro' : 'free'}">
+            ${isPro 
+              ? `<i class="ti ti-rosette-discount-check-filled"></i> ${t('pro.pro_active_days', { days: remainingDays })}` 
+              : `<i class="ti ti-circle"></i> ${t('pro.free_plan_badge')}`}
           </div>
+        </div>
+
+        <div class="info-box">
+          ${isPro ? t('pro.pro_active_desc') : t('pro.free_plan_desc')}
+        </div>
+
+        <!-- Günlük Kullanım Sayaçları -->
+        <div class="quota-meters-grid">
+          <div class="quota-meter-item">
+            <div class="quota-meter-label">
+              <span><i class="ti ti-calculator"></i> ${t('pro.solver_meter_title')}</span>
+              <span>${isPro ? t('pro.unlimited') : `${daily.daily_solver_count || 0} / 3`}</span>
+            </div>
+            <div class="quota-meter-bar">
+              <div class="quota-meter-fill ${!isPro && (daily.daily_solver_count >= 3) ? 'danger' : ''}" 
+                   style="width: ${isPro ? '100%' : `${Math.min(100, ((daily.daily_solver_count || 0) / 3) * 100)}%`}"></div>
+            </div>
+            <div class="quota-meter-hint">
+              ${isPro ? t('pro.unlimited_solver_hint') : t('pro.solves_left', { count: Math.max(0, 3 - (daily.daily_solver_count || 0)) })}
+            </div>
+          </div>
+
+          <div class="quota-meter-item">
+            <div class="quota-meter-label">
+              <span><i class="ti ti-sparkles"></i> ${t('pro.ai_meter_title')}</span>
+              <span>${isPro ? `${daily.daily_ai_count || 0} / 30` : `${daily.daily_ai_count || 0} / 2`}</span>
+            </div>
+            <div class="quota-meter-bar">
+              <div class="quota-meter-fill ${((daily.daily_ai_count || 0) >= (isPro ? 30 : 2)) ? 'danger' : ''}" 
+                   style="width: ${Math.min(100, ((daily.daily_ai_count || 0) / (isPro ? 30 : 2)) * 100)}%"></div>
+            </div>
+            <div class="quota-meter-hint">
+              ${t('pro.questions_left', { count: Math.max(0, (isPro ? 30 : 2) - (daily.daily_ai_count || 0)) })}
+            </div>
+          </div>
+        </div>
+
+        <!-- Lisans Kodu Aktivasyon Formu -->
+        <div class="form-grid mt-2">
+          <div class="form-group full-width">
+            <label style="font-weight: 600; font-size: 0.88rem; margin-bottom: 0.4rem; display:block;">
+              <i class="ti ti-key"></i> ${t('pro.enter_code_title')}
+            </label>
+            <div style="display:flex; gap:0.5rem;">
+              <input type="text" id="license-code-input" placeholder="${t('pro.code_ph')}" style="flex:1" ${!syncUser ? 'disabled' : ''} />
+              <button class="btn btn-primary" id="btn-activate-license" ${!syncUser ? 'disabled' : ''}>
+                <i class="ti ti-bolt"></i> ${t('pro.activate_btn')}
+              </button>
+            </div>
+            <div class="text-small text-muted mt-1">
+              ${!syncUser ? t('pro.login_req_license') : t('pro.stacking_hint')}
+            </div>
+          </div>
+        </div>
+
+        <!-- Paketler & İletişim Butonu -->
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border);">
+          <div style="font-size:0.85rem; color:var(--text-muted);">
+            ${t('pro.packages_summary')}
+          </div>
+          <button class="btn btn-outline-primary btn-sm" id="btn-open-pricing-modal">
+            <i class="ti ti-shopping-cart"></i> ${t('pro.explore_packages_btn')}
+          </button>
         </div>
       </div>
 
@@ -281,71 +344,82 @@ export async function renderSettingsPanel(container, state, options = {}) {
 
   const systemSelect = container.querySelector('#set-system');
   const descBox = container.querySelector('#system-desc');
+  const calcModeSelect = container.querySelector('#set-calc-mode');
 
   function refreshDesc() {
     const infoMap = getSystemInfo();
-    const info = infoMap[systemSelect.value] || infoMap.NASEM2021;
+    const info = infoMap[systemSelect.value] || infoMap.NRC2001;
     descBox.innerHTML = `<b>${escHtml(info.label)}:</b> ${info.desc}`;
   }
   refreshDesc();
-  systemSelect.addEventListener('change', refreshDesc);
 
-  // ── AI Aktivasyonu ──
-  const btnActivateAi = container.querySelector('#btn-activate-ai');
-  const inputAiCode = container.querySelector('#ai-code-input');
-  if (btnActivateAi) {
-    btnActivateAi.addEventListener('click', async () => {
-      const code = inputAiCode.value.trim();
-      if (!code) return;
-      
-      btnActivateAi.disabled = true;
-      btnActivateAi.innerHTML = '<i class="ti ti-loader-2 ti-spin"></i>';
-      
-      try {
-        const { getSupabaseClient } = await import('../../data/sync/supabaseClient.js');
-        const supabase = await getSupabaseClient();
-        
-        if (!supabase) {
-          throw new Error("Supabase bağlantısı kurulamadı. (Bulut ayarlarını kontrol edin)");
-        }
-        // --- YENİ AKTİVASYON MANTIĞI (Bulut Hesap Tabanlı) ---
-        const syncState = getSyncState();
-        if (!syncState || !syncState.user) {
-          throw new Error("Yapay Zeka aktivasyonu için öncelikle Bulut hesabınıza giriş yapmalısınız.");
-        }
-        
-        const userId = syncState.user.id;
-        
-        // Cihaz kimliği yerine doğrudan kullanıcının ID'sini (auth.uid) gönderiyoruz
-        const { data, error } = await supabase.rpc('activate_ai_code', { p_code: code, p_device_id: userId });
-        
-        if (error) throw error;
-        
-        if (data && data.success) {
-          // Başarılıysa kullanıcının profil (metadata) dosyasına ai_activated: true yaz
-          await supabase.auth.updateUser({ data: { ai_activated: true } });
-          
-          localStorage.setItem('ai_activated', 'true');
-          options?.onAiActivated?.();
-          if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('rasyon:ai-activated'));
-          showToast(t('settings.ai_activated_success'), 'success');
-          inputAiCode.disabled = true;
-          inputAiCode.value = '********';
-          btnActivateAi.className = 'btn btn-success';
-          btnActivateAi.innerHTML = '<i class="ti ti-check"></i> ' + t('settings.ai_already_active');
-        } else {
-          showToast(data?.message || t('settings.ai_activated_error'), 'error');
-          btnActivateAi.disabled = false;
-          btnActivateAi.innerHTML = '<i class="ti ti-key"></i> ' + t('settings.ai_activate_btn');
-        }
-      } catch (err) {
-        console.error('AI Activation error:', err);
-        showToast(t('settings.ai_activated_error'), 'error');
-        btnActivateAi.disabled = false;
-        btnActivateAi.innerHTML = '<i class="ti ti-key"></i> ' + t('settings.ai_activate_btn');
+  systemSelect.addEventListener('change', () => {
+    if (!isPro && systemSelect.value !== 'NRC2001') {
+      triggerProModal({
+        feature: 'science',
+        title: t('pro.science_title'),
+        message: t('pro.science_msg'),
+      });
+      systemSelect.value = 'NRC2001';
+    }
+    refreshDesc();
+  });
+
+  if (calcModeSelect) {
+    calcModeSelect.addEventListener('change', () => {
+      if (!isPro && calcModeSelect.value === 'cncps') {
+        triggerProModal({
+          feature: 'science',
+          title: t('pro.science_title'),
+          message: t('pro.science_msg'),
+        });
+        calcModeSelect.value = 'nrc';
       }
     });
   }
+
+  // ── Lisans Aktivasyonu & Paket Modal (FAZ 24) ──
+  const btnActivateLicense = container.querySelector('#btn-activate-license');
+  const inputLicenseCode = container.querySelector('#license-code-input');
+  const btnOpenPricingModal = container.querySelector('#btn-open-pricing-modal');
+
+  if (btnOpenPricingModal) {
+    btnOpenPricingModal.addEventListener('click', () => {
+      triggerProModal();
+    });
+  }
+
+  if (btnActivateLicense) {
+    btnActivateLicense.addEventListener('click', async () => {
+      const code = inputLicenseCode.value.trim();
+      if (!code) return;
+      
+      btnActivateLicense.disabled = true;
+      btnActivateLicense.innerHTML = '<i class="ti ti-loader-2 ti-spin"></i>';
+      
+      try {
+        const result = await activateLicenseCode(code);
+        if (result.success) {
+          showToast(result.message, 'success');
+          // Paneli güncel bilgilerle yeniden render et
+          renderSettingsPanel(container, state, options);
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('rasyon:license-activated', { detail: result }));
+          }
+        } else {
+          showToast(result.message || t('pro.invalid_code'), 'error');
+          btnActivateLicense.disabled = false;
+          btnActivateLicense.innerHTML = `<i class="ti ti-bolt"></i> ${t('pro.activate_btn')}`;
+        }
+      } catch (err) {
+        console.error('License Activation error:', err);
+        showToast(err.message || t('pro.activation_failed'), 'error');
+        btnActivateLicense.disabled = false;
+        btnActivateLicense.innerHTML = `<i class="ti ti-bolt"></i> ${t('pro.activate_btn')}`;
+      }
+    });
+  }
+
 
   // ── Hesap & Bulut (FAZ 16.10) ──
   const cloudCard = container.querySelector('#cloud-settings-card');
