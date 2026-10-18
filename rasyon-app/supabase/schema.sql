@@ -514,6 +514,7 @@ security definer
 as $$
 declare
   v_uid uuid;
+  v_user_email text;
   v_row record;
   v_is_pro boolean;
   v_sub record;
@@ -539,11 +540,23 @@ begin
     v_ai_count := coalesce(v_row.daily_ai_count, 0);
   end if;
 
+  -- Kullanıcının güncel e-posta adresini al
+  select lower(trim(email)) into v_user_email
+  from auth.users
+  where id = v_uid;
+
   v_has_used_trial := exists (
     select 1 from public.license_code_activations a
     join public.license_codes c on c.id = a.code_id
     where a.user_id = v_uid
       and replace(upper(c.code), 'İ', 'I') = 'RASYOMETRI7'
+  ) or (
+    coalesce(v_user_email, '') <> '' and exists (
+      select 1 from public.trial_used_emails t
+      join public.license_codes c on c.id = t.code_id
+      where lower(t.email) = v_user_email
+        and replace(upper(c.code), 'İ', 'I') = 'RASYOMETRI7'
+    )
   );
 
   return json_build_object(

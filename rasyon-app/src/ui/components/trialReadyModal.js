@@ -31,14 +31,14 @@ export function shouldShowTrialReadyModal() {
     if (localStorage.getItem(userShownKey) === '1') return false;
     
     const syncUser = getSyncState()?.user;
-    if (syncUser?.id) {
-      if (localStorage.getItem(`rasyometri_trial_used_${syncUser.id}`) === 'true') {
-        return false;
-      }
-    } else {
-      if (localStorage.getItem('rasyometri_trial_used') === 'true') {
-        return false;
-      }
+    if (syncUser?.id && localStorage.getItem(`rasyometri_trial_used_${syncUser.id}`) === 'true') {
+      return false;
+    }
+    if (syncUser?.email && localStorage.getItem(`rasyometri_trial_used_email_${syncUser.email.toLowerCase().trim()}`) === 'true') {
+      return false;
+    }
+    if (localStorage.getItem('rasyometri_trial_used') === 'true') {
+      return false;
     }
     return true;
   } catch {
@@ -206,6 +206,17 @@ export function showTrialReadyModal() {
           window.dispatchEvent(new CustomEvent('rasyon:license-activated', { detail: result }));
         }
       } else {
+        const isTrialAlreadyUsedError = Boolean(result?.isTrialAlreadyUsed) || Boolean(result?.message && (
+          result.message.includes('daha önce') ||
+          result.message.includes('kullanılmış') ||
+          result.message.includes('kullandınız') ||
+          result.message.includes('already used') ||
+          result.message.includes('already redeemed') ||
+          result.message.includes('deneme kodu')
+        ));
+        if (isTrialAlreadyUsedError) {
+          closeTrialReadyModal();
+        }
         showToast(result.message || t('pro.activation_failed'), 'error');
         btnActivate.disabled = false;
         btnActivate.innerHTML = `<i class="ti ti-bolt"></i> ${t('trialModal.activate_now')}`;

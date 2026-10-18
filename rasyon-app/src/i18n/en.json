@@ -2125,6 +2125,7 @@
     "trial_code_filled": "Trial code filled into the input!",
     "trial_login_req": "Please log in first to use the trial code.",
     "trial_already_used": "You have already used this trial code on your account. Each account can only use it once.",
+    "trial_email_already_used": "This trial code has already been used with this email address. Each email address can only benefit from the trial code once.",
     "code_already_redeemed": "This license code has already been redeemed.",
     "enter_valid_code": "Please enter a valid license code.",
     "cloud_conn_error": "Could not connect to cloud. Please check your internet connection."

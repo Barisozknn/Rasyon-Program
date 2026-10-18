@@ -67,7 +67,9 @@ export async function renderSettingsPanel(container, state, options = {}) {
 
   // 7 Günlük Deneme Kodu Kullanıldı mı Kontrolü (Aktivasyon sonrası kalıcı gizleme)
   const userTrialKey = syncUser?.id ? `rasyometri_trial_used_${syncUser.id}` : null;
+  const userEmailKey = syncUser?.email ? `rasyometri_trial_used_email_${syncUser.email.toLowerCase().trim()}` : null;
   const isTrialUsedInStorage = (userTrialKey && localStorage.getItem(userTrialKey) === 'true') ||
+                               (userEmailKey && localStorage.getItem(userEmailKey) === 'true') ||
                                localStorage.getItem('rasyometri_trial_used') === 'true';
   const isTrialUsedOnServer = Boolean(licState?.hasUsedTrial);
   const showTrialNotice = !isTrialUsedInStorage && !isTrialUsedOnServer;
@@ -526,8 +528,10 @@ export async function renderSettingsPanel(container, state, options = {}) {
 
       const markTrialUsedAndHide = () => {
         const uid = syncUser?.id;
+        const email = syncUser?.email;
         try {
           if (uid) localStorage.setItem(`rasyometri_trial_used_${uid}`, 'true');
+          if (email) localStorage.setItem(`rasyometri_trial_used_email_${email.toLowerCase().trim()}`, 'true');
           localStorage.setItem('rasyometri_trial_used', 'true');
         } catch (e) {}
         const banner = container.querySelector('#trial-promo-banner');
@@ -552,8 +556,20 @@ export async function renderSettingsPanel(container, state, options = {}) {
             window.dispatchEvent(new CustomEvent('rasyon:license-activated', { detail: result }));
           }
         } else {
-          // Eğer bu deneme kodu daha önce bu hesapta kullanılmışsa da bir daha gösterme
-          if (isTrialCode && result.message && (result.message.includes('daha önce kullandınız') || result.message.includes('already used'))) {
+          // Eğer bu deneme kodu daha önce bu hesapta/e-postada kullanılmışsa veya deneme kodu kullanılmış hatası verirse alanı hemen kaldır
+          const isTrialAlreadyUsedError = isTrialCode && (
+            Boolean(result?.isTrialAlreadyUsed) ||
+            Boolean(result?.message && (
+              result.message.includes('daha önce') ||
+              result.message.includes('kullanılmış') ||
+              result.message.includes('kullandınız') ||
+              result.message.includes('already used') ||
+              result.message.includes('already redeemed') ||
+              result.message.includes('deneme kodu')
+            ))
+          );
+
+          if (isTrialAlreadyUsedError) {
             markTrialUsedAndHide();
           }
           showToast(result.message || t('pro.invalid_code'), 'error');
@@ -567,6 +583,17 @@ export async function renderSettingsPanel(container, state, options = {}) {
         btnActivateLicense.innerHTML = `<i class="ti ti-bolt"></i> ${t('pro.activate_btn')}`;
       }
     });
+
+    const onTrialUsedGlobal = () => {
+      const banner = container.querySelector('#trial-promo-banner');
+      if (banner) {
+        banner.style.opacity = '0';
+        banner.style.transform = 'scale(0.96)';
+        banner.style.transition = 'all 0.3s ease';
+        setTimeout(() => banner.remove(), 300);
+      }
+    };
+    window.addEventListener('rasyon:trial-already-used', onTrialUsedGlobal);
   }
 
 

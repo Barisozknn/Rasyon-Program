@@ -2125,6 +2125,7 @@
     "trial_code_filled": "Deneme kodu kutuya dolduruldu!",
     "trial_login_req": "Deneme kodunu kullanabilmek için lütfen önce giriş yapınız.",
     "trial_already_used": "Bu deneme kodunu hesabınızda daha önce kullandınız. Her hesap yalnızca 1 kez faydalanabilir.",
+    "trial_email_already_used": "Bu e-posta adresi ile deneme kodu daha önce kullanılmıştır. Her e-posta adresi yalnızca 1 kez deneme kodundan faydalanabilir.",
     "code_already_redeemed": "Bu lisans kodu daha önce kullanılmıştır.",
     "enter_valid_code": "Lütfen geçerli bir lisans kodu giriniz.",
     "cloud_conn_error": "Bulut bağlantısı kurulamadı. Lütfen internet bağlantınızı kontrol ediniz."

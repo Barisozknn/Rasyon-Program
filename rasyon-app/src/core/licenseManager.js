@@ -90,10 +90,12 @@ export async function fetchLicenseStatus() {
 
     const syncUser = getSyncState()?.user;
     let userId = syncUser?.id;
+    let userEmail = syncUser?.email;
 
     if (!userId) {
       const { data: sessionData } = await supabase.auth.getSession();
       userId = sessionData?.session?.user?.id;
+      userEmail = sessionData?.session?.user?.email;
     }
 
     if (!userId) {
@@ -120,10 +122,17 @@ export async function fetchLicenseStatus() {
         remainingDays = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
       }
 
-      const hasUsedTrial = Boolean(data.has_used_trial);
-      if (hasUsedTrial && typeof localStorage !== 'undefined' && userId) {
+      const userTrialKey = userId ? `rasyometri_trial_used_${userId}` : null;
+      const userEmailKey = userEmail ? `rasyometri_trial_used_email_${userEmail.toLowerCase().trim()}` : null;
+      const isTrialUsedInStorage = (userTrialKey && typeof localStorage !== 'undefined' && localStorage.getItem(userTrialKey) === 'true') ||
+                                   (userEmailKey && typeof localStorage !== 'undefined' && localStorage.getItem(userEmailKey) === 'true') ||
+                                   (typeof localStorage !== 'undefined' && localStorage.getItem('rasyometri_trial_used') === 'true');
+
+      const hasUsedTrial = Boolean(data.has_used_trial) || isTrialUsedInStorage || Boolean(_state.hasUsedTrial);
+      if (hasUsedTrial && typeof localStorage !== 'undefined') {
         try {
-          localStorage.setItem(`rasyometri_trial_used_${userId}`, 'true');
+          if (userId) localStorage.setItem(`rasyometri_trial_used_${userId}`, 'true');
+          if (userEmail) localStorage.setItem(`rasyometri_trial_used_email_${userEmail.toLowerCase().trim()}`, 'true');
           localStorage.setItem('rasyometri_trial_used', 'true');
         } catch (e) {}
       }
@@ -133,7 +142,7 @@ export async function fetchLicenseStatus() {
         plan: data.plan || (data.is_pro ? 'pro' : 'free'),
         validUntil: data.valid_until || null,
         remainingDays,
-        hasUsedTrial: hasUsedTrial || _state.hasUsedTrial,
+        hasUsedTrial,
         dailyUsage: {
           daily_solver_count: data.daily_solver_count ?? 0,
           daily_ai_count: data.daily_ai_count ?? 0,
@@ -167,7 +176,7 @@ export async function fetchLicenseStatus() {
 /**
  * Yeni lisans kodunu aktif eder (Stacking / Süre biriktirir).
  * @param {string} code
- * @returns {Promise<{success: boolean, message: string}>}
+ * @returns {Promise<{success: boolean, message: string, isTrialAlreadyUsed?: boolean}>}
  */
 export async function activateLicenseCode(code) {
   if (!code || !code.trim()) {
@@ -198,6 +207,7 @@ export async function activateLicenseCode(code) {
         const syncUser = getSyncState()?.user;
         if (typeof localStorage !== 'undefined') {
           if (syncUser?.id) localStorage.setItem(`rasyometri_trial_used_${syncUser.id}`, 'true');
+          if (syncUser?.email) localStorage.setItem(`rasyometri_trial_used_email_${syncUser.email.toLowerCase().trim()}`, 'true');
           localStorage.setItem('rasyometri_trial_used', 'true');
         }
       } catch (e) {}
@@ -216,35 +226,55 @@ export async function activateLicenseCode(code) {
     };
   }
 
-  if (isTrial && data?.message && (data.message.includes('daha önce kullandınız') || data.message.includes('already used'))) {
+  const rawMsg = data?.message || '';
+  const isTrialAlreadyUsed = isTrial && (
+    rawMsg.includes('daha önce') ||
+    rawMsg.includes('kullanılmış') ||
+    rawMsg.includes('kullandınız') ||
+    rawMsg.includes('already used') ||
+    rawMsg.includes('already redeemed') ||
+    rawMsg.includes('deneme kodu')
+  );
+
+  if (isTrialAlreadyUsed) {
     _state.hasUsedTrial = true;
     try {
       const syncUser = getSyncState()?.user;
       if (typeof localStorage !== 'undefined') {
         if (syncUser?.id) localStorage.setItem(`rasyometri_trial_used_${syncUser.id}`, 'true');
+        if (syncUser?.email) localStorage.setItem(`rasyometri_trial_used_email_${syncUser.email.toLowerCase().trim()}`, 'true');
         localStorage.setItem('rasyometri_trial_used', 'true');
       }
     } catch (e) {}
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('rasyon:trial-already-used', {
+        detail: { code: cleanInput, message: rawMsg }
+      }));
+    }
   }
 
   let errorMsg = t('pro.invalid_code');
-  if (data?.message) {
-    if (data.message.includes('daha önce kullandınız') || data.message.includes('already used')) {
+  if (rawMsg) {
+    if (rawMsg.includes('e-posta') || rawMsg.includes('email')) {
+      errorMsg = t('pro.trial_email_already_used') || rawMsg;
+    } else if (rawMsg.includes('daha önce kullandınız') || rawMsg.includes('already used')) {
       errorMsg = t('pro.trial_already_used');
-    } else if (data.message.includes('daha önce kullanılmıştır') || data.message.includes('already redeemed')) {
-      errorMsg = t('pro.code_already_redeemed');
-    } else if (data.message.includes('oturum açmalısınız') || data.message.includes('log in')) {
+    } else if (rawMsg.includes('daha önce kullanılmıştır') || rawMsg.includes('already redeemed')) {
+      errorMsg = isTrial ? (t('pro.trial_already_used') || rawMsg) : t('pro.code_already_redeemed');
+    } else if (rawMsg.includes('oturum açmalısınız') || rawMsg.includes('log in')) {
       errorMsg = t('pro.login_req_license');
-    } else if (data.message.includes('Geçersiz lisans kodu')) {
+    } else if (rawMsg.includes('Geçersiz lisans kodu')) {
       errorMsg = t('pro.invalid_code');
     } else {
-      errorMsg = data.message;
+      errorMsg = rawMsg;
     }
   }
 
   return {
     success: false,
     message: errorMsg,
+    isTrialAlreadyUsed: Boolean(isTrialAlreadyUsed),
   };
 }
 
