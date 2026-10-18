@@ -43,6 +43,7 @@ import { validateForm, summarizeErrors } from './validation.js';
 import { initI18n, t } from './i18n.js';
 import { registerSW } from 'virtual:pwa-register';
 import { checkAiActivationStatus } from '../core/aiService.js';
+import { resolveTabAlias } from '../core/toolHandler.js';
 
 // FAZ 15.9 — Optimize öncesi state.animal'da kontrol edilecek alanlar (FIELD_RULES anahtarları)
 const ANIMAL_VALIDATE_FIELDS = [
@@ -395,7 +396,7 @@ async function initCloud() {
         await startSync(session.user);
         refreshFarmButton();
         renderTab(activeTab);
-        if (shouldShowOnboarding()) {
+        if (shouldShowOnboarding(session?.user?.id)) {
           showOnboarding();
         }
       }, 0);
@@ -876,7 +877,7 @@ async function init() {
   // Tanıtım turu: Yalnızca aktif oturumu olan kullanıcılar için açılışta başlat.
   // Oturumu henüz olmayanlar için tanıtım turu giriş işlemi başarıyla tamamlandıktan sonra açılır.
   const initialSession = await getSession().catch(() => null);
-  if (initialSession?.user && shouldShowOnboarding()) {
+  if (initialSession?.user && shouldShowOnboarding(initialSession.user.id)) {
     showOnboarding();
   }
 }
@@ -890,6 +891,17 @@ if (typeof window !== 'undefined') {
       if (isAlreadyLocked) {
         renderTab('ai');
       }
+    }
+  });
+
+  // Yapay zeka asistanından gelen sekme yönlendirmelerini dinle
+  window.addEventListener('ai:navigate', (e) => {
+    const rawTab = e.detail?.tab;
+    const tab = resolveTabAlias(rawTab);
+    if (tab && TABS.includes(tab)) {
+      switchTab(tab);
+    } else {
+      console.warn(`[ai:navigate] Geçersiz sekme adı: "${rawTab}" -> "${tab}"`);
     }
   });
 }

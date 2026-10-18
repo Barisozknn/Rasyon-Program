@@ -17,6 +17,7 @@ let _state = {
   plan: 'free',
   validUntil: null,
   remainingDays: 0,
+  hasUsedTrial: false,
   dailyUsage: {
     daily_solver_count: 0,
     daily_ai_count: 0,
@@ -36,6 +37,7 @@ try {
       const parsed = JSON.parse(cached);
       if (parsed && typeof parsed === 'object') {
         _state = { ..._state, ...parsed };
+        _state.hasUsedTrial = Boolean(parsed.hasUsedTrial);
         // Tarih geçerlilik kontrolü
         if (_state.validUntil) {
           const diffMs = new Date(_state.validUntil).getTime() - Date.now();
@@ -118,11 +120,20 @@ export async function fetchLicenseStatus() {
         remainingDays = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
       }
 
+      const hasUsedTrial = Boolean(data.has_used_trial);
+      if (hasUsedTrial && typeof localStorage !== 'undefined' && userId) {
+        try {
+          localStorage.setItem(`rasyometri_trial_used_${userId}`, 'true');
+          localStorage.setItem('rasyometri_trial_used', 'true');
+        } catch (e) {}
+      }
+
       _state = {
         isPro: Boolean(data.is_pro),
         plan: data.plan || (data.is_pro ? 'pro' : 'free'),
         validUntil: data.valid_until || null,
         remainingDays,
+        hasUsedTrial: hasUsedTrial || _state.hasUsedTrial,
         dailyUsage: {
           daily_solver_count: data.daily_solver_count ?? 0,
           daily_ai_count: data.daily_ai_count ?? 0,
@@ -160,35 +171,80 @@ export async function fetchLicenseStatus() {
  */
 export async function activateLicenseCode(code) {
   if (!code || !code.trim()) {
-    return { success: false, message: 'Lütfen geçerli bir lisans kodu giriniz.' };
+    return { success: false, message: t('pro.enter_valid_code') || 'Lütfen geçerli bir lisans kodu giriniz.' };
   }
 
   const supabase = await getSupabaseClient();
   if (!supabase) {
-    return { success: false, message: 'Bulut bağlantısı kurulamadı. Lütfen internet bağlantınızı kontrol ediniz.' };
+    return { success: false, message: t('pro.cloud_conn_error') || 'Bulut bağlantısı kurulamadı. Lütfen internet bağlantınızı kontrol ediniz.' };
   }
 
+  const cleanInput = code.trim();
   const { data, error } = await supabase.rpc('activate_license_code', {
-    p_code: code.trim(),
+    p_code: cleanInput,
   });
 
   if (error) {
     return { success: false, message: error.message || t('pro.activation_failed') };
   }
 
+  const normClean = cleanInput.toLocaleUpperCase('tr-TR').replace(/İ/g, 'I').replace(/\s+/g, '');
+  const isTrial = (normClean === 'RASYOMETRI7');
+
   if (data && data.success) {
+    if (isTrial) {
+      _state.hasUsedTrial = true;
+      try {
+        const syncUser = getSyncState()?.user;
+        if (typeof localStorage !== 'undefined') {
+          if (syncUser?.id) localStorage.setItem(`rasyometri_trial_used_${syncUser.id}`, 'true');
+          localStorage.setItem('rasyometri_trial_used', 'true');
+        }
+      } catch (e) {}
+    }
+
     await fetchLicenseStatus();
+    const successMsg = data.duration_days
+      ? t('pro.activation_success_days', { days: data.duration_days, plan: (data.plan || 'PRO').toUpperCase() })
+      : (data.message || t('pro.activation_success'));
+
     return {
       success: true,
-      message: data.message || t('pro.activation_success'),
+      message: successMsg,
       validUntil: data.valid_until,
       durationDays: data.duration_days,
     };
   }
 
+  if (isTrial && data?.message && (data.message.includes('daha önce kullandınız') || data.message.includes('already used'))) {
+    _state.hasUsedTrial = true;
+    try {
+      const syncUser = getSyncState()?.user;
+      if (typeof localStorage !== 'undefined') {
+        if (syncUser?.id) localStorage.setItem(`rasyometri_trial_used_${syncUser.id}`, 'true');
+        localStorage.setItem('rasyometri_trial_used', 'true');
+      }
+    } catch (e) {}
+  }
+
+  let errorMsg = t('pro.invalid_code');
+  if (data?.message) {
+    if (data.message.includes('daha önce kullandınız') || data.message.includes('already used')) {
+      errorMsg = t('pro.trial_already_used');
+    } else if (data.message.includes('daha önce kullanılmıştır') || data.message.includes('already redeemed')) {
+      errorMsg = t('pro.code_already_redeemed');
+    } else if (data.message.includes('oturum açmalısınız') || data.message.includes('log in')) {
+      errorMsg = t('pro.login_req_license');
+    } else if (data.message.includes('Geçersiz lisans kodu')) {
+      errorMsg = t('pro.invalid_code');
+    } else {
+      errorMsg = data.message;
+    }
+  }
+
   return {
     success: false,
-    message: data?.message || t('pro.invalid_code'),
+    message: errorMsg,
   };
 }
 

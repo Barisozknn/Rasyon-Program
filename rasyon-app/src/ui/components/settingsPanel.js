@@ -65,6 +65,13 @@ export async function renderSettingsPanel(container, state, options = {}) {
   const isAiActive = isPro || (syncUser ? await checkAiActivationStatus() : false);
   updateAiTabUI();
 
+  // 7 Günlük Deneme Kodu Kullanıldı mı Kontrolü (Aktivasyon sonrası kalıcı gizleme)
+  const userTrialKey = syncUser?.id ? `rasyometri_trial_used_${syncUser.id}` : null;
+  const isTrialUsedInStorage = (userTrialKey && localStorage.getItem(userTrialKey) === 'true') ||
+                               localStorage.getItem('rasyometri_trial_used') === 'true';
+  const isTrialUsedOnServer = Boolean(licState?.hasUsedTrial);
+  const showTrialNotice = !isTrialUsedInStorage && !isTrialUsedOnServer;
+
   container.innerHTML = `
     <!-- 📖 Sekme Yardımı -->
     <details class="tab-help-accordion" style="margin-bottom:0.75rem">
@@ -283,6 +290,20 @@ export async function renderSettingsPanel(container, state, options = {}) {
             <label style="font-weight: 600; font-size: 0.88rem; margin-bottom: 0.4rem; display:block;">
               <i class="ti ti-key"></i> ${t('pro.enter_code_title')}
             </label>
+            ${showTrialNotice ? `
+              <div class="trial-promo-banner" id="trial-promo-banner">
+                <div class="trial-promo-content">
+                  <span class="trial-promo-icon"><i class="ti ti-gift"></i></span>
+                  <div class="trial-promo-text">
+                    <span class="trial-promo-title">${t('pro.trial_code_title')}</span>
+                    <strong class="trial-promo-code" id="trial-promo-code-val" title="${t('pro.trial_code_copy_hint')}">RASYOMETRİ7</strong>
+                  </div>
+                </div>
+                <button type="button" class="trial-promo-btn" id="btn-fill-trial-code" title="${t('pro.trial_code_fill_hint')}">
+                  <i class="ti ti-copy"></i> ${t('pro.trial_code_fill')}
+                </button>
+              </div>
+            ` : ''}
             <div style="display:flex; gap:0.5rem;">
               <input type="text" id="license-code-input" placeholder="${t('pro.code_ph')}" style="flex:1" ${!syncUser ? 'disabled' : ''} />
               <button class="btn btn-primary" id="btn-activate-license" ${!syncUser ? 'disabled' : ''}>
@@ -314,7 +335,78 @@ export async function renderSettingsPanel(container, state, options = {}) {
         <button class="btn btn-primary" id="cloud-open-account"><i class="ti ti-login"></i> ${t('cloud.open_account')}</button>
       </div>
 
-      <!-- 5. Veri Yönetimi -->
+      <!-- 5. İletişim & Destek -->
+      <div class="card mt-2 contact-card" id="contact-settings-card">
+        <div class="card-title" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem">
+          <span><i class="ti ti-headset" style="color:var(--primary); margin-right:0.3rem"></i> ${t('settings.contact_title') || '📬 İletişim & Destek'}</span>
+          <span class="contact-online-badge"><span class="pulse-dot"></span> ${t('settings.contact_active_support') || 'Aktif Destek'}</span>
+        </div>
+        
+        <div class="contact-card-inner">
+          <div class="contact-hero-wrap">
+            <div class="contact-icon-box">
+              <i class="ti ti-mail-fast"></i>
+            </div>
+            <div class="contact-hero-content">
+              <div class="contact-hero-heading">${t('settings.contact_hero_heading') || 'Sorularınız, lisans talepleriniz veya önerileriniz için buradayız.'}</div>
+              <p class="contact-hero-text">
+                ${t('settings.contact_desc') || 'Teknik destek, PRO lisans satın alma, sürü entegrasyonu veya yeni özellik önerileriniz için ekibimizle doğrudan iletişime geçebilirsiniz.'}
+              </p>
+            </div>
+          </div>
+
+          <div class="contact-box-main">
+            <div class="contact-email-row">
+              <div class="contact-email-display">
+                <span class="contact-email-icon"><i class="ti ti-mail"></i></span>
+                <span class="contact-email-address" id="contact-email-text">rasyometri@gmail.com</span>
+              </div>
+              <div class="contact-actions-wrap">
+                <a href="mailto:rasyometri@gmail.com?subject=RasyoMetri%20%C4%B0leti%C5%9Fim" class="btn btn-primary" id="btn-contact-mail">
+                  <i class="ti ti-send"></i> ${t('settings.contact_send_email') || 'E-posta Gönder'}
+                </a>
+                <button type="button" class="btn btn-secondary" id="btn-copy-contact-email" title="${t('settings.contact_copy_email') || 'E-postayı Kopyala'}">
+                  <i class="ti ti-copy"></i> <span id="copy-btn-text">${t('settings.contact_copy_email') || 'Kopyala'}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Hızlı İletişim Şablonları -->
+            <div class="contact-topics-section">
+              <div class="contact-topics-label">
+                <i class="ti ti-category-2"></i> ${t('settings.contact_quick_topics') || 'Hızlı İletişim Şablonları'}:
+              </div>
+              <div class="contact-topics-grid">
+                <a href="mailto:rasyometri@gmail.com?subject=RasyoMetri%20PRO%20Lisans%20Talebi&body=Merhaba,%20RasyoMetri%20PRO%20lisans%C4%B1%20sat%C4%B1n%20almak%20ve%20detaylar%C4%B1%20%C3%B6%C4%9Frenmek%20istiyorum." class="contact-topic-chip">
+                  <i class="ti ti-star"></i> <span>${t('settings.contact_topic_pro') || 'PRO Lisans Talebi'}</span>
+                </a>
+                <a href="mailto:rasyometri@gmail.com?subject=RasyoMetri%20Teknik%20Destek%20Talebi&body=Merhaba,%20RasyoMetri%20kullan%C4%B1rken%20kar%C5%9F%C4%B1la%C5%9Ft%C4%B1%C4%9F%C4%B1m%20durum%20veya%20yard%C4%B1m%20istedi%C4%9Fim%20konu%20%C5%9Fu%20%C5%9Fekildedir:" class="contact-topic-chip">
+                  <i class="ti ti-tool"></i> <span>${t('settings.contact_topic_support') || 'Teknik Destek'}</span>
+                </a>
+                <a href="mailto:rasyometri@gmail.com?subject=RasyoMetri%20%C3%96neri%20ve%20Geri%20Bildirim&body=Merhaba,%20RasyoMetri%20hakk%C4%B1ndaki%20%C3%B6nerim%20veya%20geri%20bildirimim%20%C5%9Fu%20%C5%9Fekildedir:" class="contact-topic-chip">
+                  <i class="ti ti-bulb"></i> <span>${t('settings.contact_topic_feedback') || 'Öneri & Geri Bildirim'}</span>
+                </a>
+                <a href="mailto:rasyometri@gmail.com?subject=RasyoMetri%20Kurumsal%20%C4%B0%C5%9F%20Birli%C4%9Fi&body=Merhaba,%20kurumsal%20veya%20saha%20i%C5%9F%20birli%C4%9Fi%20konusunda%20g%C3%B6r%C3%BC%C5%9Fmek%20istiyoruz." class="contact-topic-chip">
+                  <i class="ti ti-building-store"></i> <span>${t('settings.contact_topic_business') || 'Kurumsal & İş Birliği'}</span>
+                </a>
+              </div>
+            </div>
+
+            <div class="contact-footer-info">
+              <div class="contact-footer-item">
+                <i class="ti ti-clock-check"></i>
+                <span>${t('settings.contact_response_time') || 'Ortalama yanıt süresi: En geç 24 saat'}</span>
+              </div>
+              <div class="contact-footer-item">
+                <i class="ti ti-shield-check"></i>
+                <span>${t('settings.contact_official_channel') || 'Resmi Destek Hattı: rasyometri@gmail.com'}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6. Veri Yönetimi -->
       <div class="card mt-2">
         <div class="card-title">${t('settings.data_management')}</div>
         <div class="info-box">${t('settings.data_hint')}</div>
@@ -382,6 +474,38 @@ export async function renderSettingsPanel(container, state, options = {}) {
   const btnActivateLicense = container.querySelector('#btn-activate-license');
   const inputLicenseCode = container.querySelector('#license-code-input');
   const btnOpenPricingModal = container.querySelector('#btn-open-pricing-modal');
+  const btnFillTrial = container.querySelector('#btn-fill-trial-code');
+  const trialChip = container.querySelector('#trial-promo-code-val');
+
+  const fillTrialCode = () => {
+    if (inputLicenseCode) {
+      if (!syncUser) {
+        showToast(t('pro.trial_login_req'), 'warning');
+        openAuthModal();
+        return;
+      }
+      inputLicenseCode.value = 'RASYOMETRİ7';
+      inputLicenseCode.focus();
+      inputLicenseCode.select();
+      showToast(t('pro.trial_code_filled'), 'info');
+    }
+  };
+
+  if (btnFillTrial) {
+    btnFillTrial.addEventListener('click', fillTrialCode);
+  }
+  if (trialChip) {
+    trialChip.addEventListener('click', fillTrialCode);
+  }
+
+  if (inputLicenseCode) {
+    inputLicenseCode.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        btnActivateLicense?.click();
+      }
+    });
+  }
 
   if (btnOpenPricingModal) {
     btnOpenPricingModal.addEventListener('click', () => {
@@ -397,9 +521,30 @@ export async function renderSettingsPanel(container, state, options = {}) {
       btnActivateLicense.disabled = true;
       btnActivateLicense.innerHTML = '<i class="ti ti-loader-2 ti-spin"></i>';
       
+      const normCode = code.toLocaleUpperCase('tr-TR').replace(/İ/g, 'I').replace(/\s+/g, '');
+      const isTrialCode = (normCode === 'RASYOMETRI7');
+
+      const markTrialUsedAndHide = () => {
+        const uid = syncUser?.id;
+        try {
+          if (uid) localStorage.setItem(`rasyometri_trial_used_${uid}`, 'true');
+          localStorage.setItem('rasyometri_trial_used', 'true');
+        } catch (e) {}
+        const banner = container.querySelector('#trial-promo-banner');
+        if (banner) {
+          banner.style.opacity = '0';
+          banner.style.transform = 'scale(0.96)';
+          banner.style.transition = 'all 0.3s ease';
+          setTimeout(() => banner.remove(), 300);
+        }
+      };
+
       try {
         const result = await activateLicenseCode(code);
         if (result.success) {
+          if (isTrialCode) {
+            markTrialUsedAndHide();
+          }
           showToast(result.message, 'success');
           // Paneli güncel bilgilerle yeniden render et
           renderSettingsPanel(container, state, options);
@@ -407,6 +552,10 @@ export async function renderSettingsPanel(container, state, options = {}) {
             window.dispatchEvent(new CustomEvent('rasyon:license-activated', { detail: result }));
           }
         } else {
+          // Eğer bu deneme kodu daha önce bu hesapta kullanılmışsa da bir daha gösterme
+          if (isTrialCode && result.message && (result.message.includes('daha önce kullandınız') || result.message.includes('already used'))) {
+            markTrialUsedAndHide();
+          }
           showToast(result.message || t('pro.invalid_code'), 'error');
           btnActivateLicense.disabled = false;
           btnActivateLicense.innerHTML = `<i class="ti ti-bolt"></i> ${t('pro.activate_btn')}`;
@@ -665,7 +814,7 @@ export async function renderSettingsPanel(container, state, options = {}) {
   // ── Onboarding tekrar göster ──
   container.querySelector('#set-show-onboarding').addEventListener('click', () => {
     resetOnboarding();
-    showOnboarding();
+    showOnboarding(null, { isReplay: true });
   });
 
   // ── Varsayılana döndür ──
@@ -676,6 +825,38 @@ export async function renderSettingsPanel(container, state, options = {}) {
     showToast('Ayarlar varsayılana döndürüldü.', 'success');
     renderSettingsPanel(container, state, options);  // formu tazele
   });
+
+  // ── İletişim / E-posta Kopyalama ──
+  const btnCopyEmail = container.querySelector('#btn-copy-contact-email');
+  if (btnCopyEmail) {
+    btnCopyEmail.addEventListener('click', async () => {
+      const email = 'rasyometri@gmail.com';
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(email);
+        } else {
+          const tempInput = document.createElement('input');
+          tempInput.value = email;
+          document.body.appendChild(tempInput);
+          tempInput.select();
+          document.execCommand('copy');
+          tempInput.remove();
+        }
+        showToast(t('settings.contact_copied_toast') || 'E-posta adresi panoya kopyalandı: rasyometri@gmail.com', 'success');
+        const origHtml = btnCopyEmail.innerHTML;
+        btnCopyEmail.classList.remove('btn-secondary');
+        btnCopyEmail.classList.add('btn-success');
+        btnCopyEmail.innerHTML = '<i class="ti ti-check"></i> ' + (t('common.copied') || 'Kopyalandı!');
+        setTimeout(() => {
+          btnCopyEmail.classList.remove('btn-success');
+          btnCopyEmail.classList.add('btn-secondary');
+          btnCopyEmail.innerHTML = origHtml;
+        }, 2200);
+      } catch (err) {
+        showToast('Kopyalama başarısız: ' + err.message, 'error');
+      }
+    });
+  }
 
   // ── Uzaktan yeni ayarlar geldiyse paneli otomatik tazele ──
   const onRemoteSettingsChange = (e) => {

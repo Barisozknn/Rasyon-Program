@@ -7,28 +7,40 @@
  */
 
 import { t } from '../i18n.js';
+import { showTrialReadyModal, shouldShowTrialReadyModal } from './trialReadyModal.js';
+import { getSyncState } from '../../data/sync/syncManager.js';
 
 const KEY = 'onboarding_done_v1';
 
 // İçerik i18n'den (onboard.s{n}_title/desc/tip) — render anında çözülür
 const STEP_ICONS = ['ti-clipboard-list', 'ti-leaf', 'ti-scale', 'ti-chart-bar', 'ti-report-analytics', 'ti-sparkles', 'ti-bulb', 'ti-cloud'];
 
-export function shouldShowOnboarding() {
+function getStorageKey(userId) {
+  const uid = userId || getSyncState()?.user?.id;
+  return uid ? `onboarding_done_${uid}` : KEY;
+}
+
+export function shouldShowOnboarding(userId) {
   try {
-    return !localStorage.getItem(KEY);
+    const key = getStorageKey(userId);
+    return !localStorage.getItem(key);
   } catch {
     return false;
   }
 }
 
-export function markOnboardingDone() {
+export function markOnboardingDone(userId) {
   try {
+    const key = getStorageKey(userId);
+    localStorage.setItem(key, '1');
     localStorage.setItem(KEY, '1');
   } catch { /* ignore */ }
 }
 
-export function resetOnboarding() {
+export function resetOnboarding(userId) {
   try {
+    const key = getStorageKey(userId);
+    localStorage.removeItem(key);
     localStorage.removeItem(KEY);
   } catch { /* ignore */ }
 }
@@ -36,11 +48,26 @@ export function resetOnboarding() {
 /**
  * Onboarding modalını oluşturur ve DOM'a ekler.
  * @param {function} [onDone] — kullanıcı tamamladığında çağrılır
+ * @param {object} [options] — { isReplay: boolean }
  */
-export function showOnboarding(onDone) {
-  // Zaten açık mı veya giriş modalı ekranda mı?
+export function showOnboarding(onDone, options = {}) {
+  // Zaten açık mı?
   if (document.getElementById('onboarding-modal')) return;
-  if (document.getElementById('auth-modal-overlay')) return;
+
+  // Giriş modalı hala DOM'daysa (kapanma animasyonu vb.), kapanmasını bekleyelim
+  if (document.getElementById('auth-modal-overlay')) {
+    let attempts = 0;
+    const interval = setInterval(() => {
+      attempts++;
+      if (!document.getElementById('auth-modal-overlay')) {
+        clearInterval(interval);
+        showOnboarding(onDone, options);
+      } else if (attempts > 30) {
+        clearInterval(interval);
+      }
+    }, 100);
+    return;
+  }
 
   let currentStep = 0;
 
@@ -116,9 +143,20 @@ export function showOnboarding(onDone) {
     markOnboardingDone();
     overlay.remove();
     onDone?.();
+
+    if (!options.isReplay && shouldShowTrialReadyModal()) {
+      setTimeout(() => {
+        showTrialReadyModal();
+      }, 250);
+    }
   }
 
   overlay.appendChild(card);
-  document.body.appendChild(overlay);
-  render();
+  try {
+    render();
+    document.body.appendChild(overlay);
+  } catch (err) {
+    console.error('[onboarding] Render error:', err);
+    overlay.remove();
+  }
 }

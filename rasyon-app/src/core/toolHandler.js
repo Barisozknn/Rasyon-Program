@@ -15,6 +15,116 @@ import {
 } from '../data/db.js';
 import { getSettings, saveSettings } from '../data/settings.js';
 import { calcAllRequirements } from './animalRequirements.js';
+import { recommendations } from '../data/recommendations.js';
+import { feedMatchesQuery } from '../data/feedService.js';
+
+export const TAB_ALIASES = {
+  dashboard: 'dashboard',
+  ana_sayfa: 'dashboard',
+  anasayfa: 'dashboard',
+  panel: 'dashboard',
+  ozet: 'dashboard',
+  özet: 'dashboard',
+  animal: 'animal',
+  animals: 'animal',
+  hayvan: 'animal',
+  hayvan_profili: 'animal',
+  profil: 'animal',
+  feeds: 'feeds',
+  feed: 'feeds',
+  yem: 'feeds',
+  yemler: 'feeds',
+  yem_veritabani: 'feeds',
+  yem_kutuphanesi: 'feeds',
+  ration: 'ration',
+  rations: 'ration',
+  rasyon: 'ration',
+  rasyon_kurucu: 'ration',
+  rasyonlar: 'ration',
+  formülasyon: 'ration',
+  formulasyon: 'ration',
+  results: 'results',
+  result: 'results',
+  sonuclar: 'results',
+  sonuçlar: 'results',
+  rapor: 'results',
+  grafik: 'results',
+  grafikler: 'results',
+  herd: 'herd',
+  suru: 'herd',
+  sürü: 'herd',
+  ciftlik: 'herd',
+  çiftlik: 'herd',
+  ciftlik_paneli: 'herd',
+  çiftlik_paneli: 'herd',
+  prices: 'prices',
+  price: 'prices',
+  fiyat: 'prices',
+  fiyatlar: 'prices',
+  fiyat_yoneticisi: 'prices',
+  observations: 'observations',
+  observation: 'observations',
+  gozlem: 'observations',
+  gözlem: 'observations',
+  saha_gozlem: 'observations',
+  saha_gözlem: 'observations',
+  ai: 'ai',
+  asistan: 'ai',
+  ai_asistan: 'ai',
+  yapay_zeka: 'ai',
+  recommendations: 'recommendations',
+  recommendation: 'recommendations',
+  tavsiye: 'recommendations',
+  tavsiyeler: 'recommendations',
+  oneriler: 'recommendations',
+  öneriler: 'recommendations',
+  settings: 'settings',
+  setting: 'settings',
+  ayar: 'settings',
+  ayarlar: 'settings'
+};
+
+export function resolveTabAlias(input) {
+  if (!input || typeof input !== 'string') return 'dashboard';
+  const clean = input.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  return TAB_ALIASES[clean] || input;
+}
+
+export async function findProfile(idOrName) {
+  if (!idOrName) return null;
+  const p = await animalProfileGetById(idOrName).catch(() => null);
+  if (p) return p;
+  const all = await animalProfileGetAll().catch(() => []);
+  const clean = String(idOrName).toLowerCase().trim();
+  return all.find(item => String(item.id).toLowerCase() === clean || (item.name && item.name.toLowerCase().trim() === clean));
+}
+
+export async function findRation(idOrName) {
+  if (!idOrName) return null;
+  const r = await rationGetById(idOrName).catch(() => null);
+  if (r) return r;
+  const all = await rationGetAll().catch(() => []);
+  const clean = String(idOrName).toLowerCase().trim();
+  return all.find(item => String(item.id).toLowerCase() === clean || (item.name && item.name.toLowerCase().trim() === clean));
+}
+
+export async function findFeed(idOrName) {
+  if (!idOrName) return null;
+  const f = await feedGetById(idOrName).catch(() => null);
+  if (f) return f;
+  const all = await feedGetAll().catch(() => []);
+  const clean = String(idOrName).toLowerCase().trim();
+  return all.find(item => String(item.id).toLowerCase() === clean || (item.name && item.name.toLowerCase().trim() === clean));
+}
+
+export async function findGroup(idOrName) {
+  if (!idOrName) return null;
+  const g = await herdGroupGetById(idOrName).catch(() => null);
+  if (g) return g;
+  const all = await herdGroupGetAll().catch(() => []);
+  const clean = String(idOrName).toLowerCase().trim();
+  return all.find(item => String(item.id).toLowerCase() === clean || (item.name && item.name.toLowerCase().trim() === clean));
+}
 
 /**
  * AI tarafından çağrılan araçları (tools) işleyen yönlendirici (dispatcher).
@@ -38,18 +148,19 @@ export async function handleToolCall(toolName, argsStr) {
       // 1. DASHBOARD
       case 'get_dashboard_summary': {
         const [farm, profiles, rations, groups] = await Promise.all([
-          getActiveFarm(),
+          getActiveFarm().catch(() => null),
           animalProfileGetAll().catch(() => []),
           rationGetAll().catch(() => []),
           herdGroupGetAll().catch(() => [])
         ]);
         const settings = getSettings();
+        const milkPrice = settings?.defaults?.milkPrice_tl ?? settings?.economics?.milkPrice_tl ?? 18;
         return {
-          farmName: farm?.name || settings?.farm?.name || 'Bilinmeyen Çiftlik',
+          farmName: farm?.name || settings?.farm?.name || 'Varsayılan Çiftlik',
           totalProfiles: profiles.length,
           totalRations: rations.length,
           totalGroups: groups.length,
-          milkPrice: settings?.economics?.milkPrice || 0
+          milkPrice: milkPrice
         };
       }
       case 'get_efficiency_and_cost_metrics': {
@@ -58,32 +169,35 @@ export async function handleToolCall(toolName, argsStr) {
         if (!recent) return { error: "Hesaplanmış rasyon bulunamadı." };
         
         const my = recent.animal?.milkYield || 0;
-        const dmi = recent.result?.dmi || 0;
-        const efficiency = dmi > 0 ? (my / dmi).toFixed(2) : 0;
+        const dmi = typeof recent.result?.dmi === 'object'
+          ? (recent.result?.dmi?.achieved_kg ?? recent.result?.dmi?.target_kg ?? 0)
+          : (Number(recent.result?.dmi) || 0);
+        const efficiency = dmi > 0 ? Number((my / dmi).toFixed(2)) : 0;
+        const totalCost = recent.result?.totalCost ?? recent.result?.cost ?? 0;
         
         return { 
           rationName: recent.name, 
           milkYield: my, 
           dmi: dmi, 
           feedEfficiency: efficiency, 
-          totalCost: recent.result?.cost || 0 
+          totalCost: totalCost 
         };
       }
 
       // 2. HAYVAN PROFİLİ & ÇİFTLİK
       case 'list_animal_profiles': {
-        const profiles = await animalProfileGetAll();
+        const profiles = await animalProfileGetAll().catch(() => []);
         return profiles.map(p => ({ id: p.id, name: p.name, breed: p.breed, groupId: p.groupId }));
       }
       case 'get_profile_details': {
         if (!args.profile_id) return { error: "profile_id parametresi eksik." };
-        const profile = await animalProfileGetById(args.profile_id);
+        const profile = await findProfile(args.profile_id);
         if (!profile) return { error: "Profil bulunamadı." };
         return profile;
       }
       case 'calc_animal_requirements': {
         if (!args.profile_id) return { error: "profile_id parametresi eksik." };
-        const profile = await animalProfileGetById(args.profile_id);
+        const profile = await findProfile(args.profile_id);
         if (!profile) return { error: "Profil bulunamadı." };
         const reqs = calcAllRequirements(profile);
         return {
@@ -95,7 +209,7 @@ export async function handleToolCall(toolName, argsStr) {
         };
       }
       case 'get_group_active_rations': {
-        const groups = await herdGroupGetAll();
+        const groups = await herdGroupGetAll().catch(() => []);
         return groups.map(g => ({
           groupId: g.id,
           groupName: g.name,
@@ -104,13 +218,13 @@ export async function handleToolCall(toolName, argsStr) {
         }));
       }
       case 'get_tmr_loading_needs': {
-        const groups = await herdGroupGetAll();
-        const rations = await rationGetAll();
+        const groups = await herdGroupGetAll().catch(() => []);
+        const rations = await rationGetAll().catch(() => []);
         const tmrList = [];
         
         for (const g of groups) {
           if (g.rationId) {
-            const r = rations.find(x => x.id === g.rationId);
+            const r = rations.find(x => String(x.id) === String(g.rationId));
             if (r && r.result && r.result.items) {
                const totalHead = g.headCount || 1;
                const ingredients = r.result.items.map(item => ({ 
@@ -137,44 +251,44 @@ export async function handleToolCall(toolName, argsStr) {
       // 3. YEM VERİTABANI
       case 'search_feed_database': {
         if (!args.keyword) return { error: "keyword parametresi eksik." };
-        const feeds = await feedGetAll();
-        const kw = args.keyword.toLowerCase();
-        const matches = feeds.filter(f => (f.name || '').toLowerCase().includes(kw) || (f.category || '').toLowerCase().includes(kw));
-        return matches.map(f => ({ id: f.id, name: f.name, category: f.category, price: f.pricePerTon || 0 })).slice(0, 15);
+        const feeds = await feedGetAll().catch(() => []);
+        const kw = String(args.keyword).toLowerCase().trim();
+        const matches = feeds.filter(f => feedMatchesQuery(f, kw) || (f.category || '').toLowerCase().includes(kw));
+        return matches.map(f => ({ id: f.id, name: f.name, category: f.category, pricePerTon: f.pricePerTon || 0 })).slice(0, 15);
       }
       case 'get_feed_nutrition': {
         if (!args.feed_id) return { error: "feed_id parametresi eksik." };
-        const feed = await feedGetById(args.feed_id);
+        const feed = await findFeed(args.feed_id);
         if (!feed) return { error: "Yem bulunamadı." };
         return feed; // Tüm detayları dönüyoruz, AI içinden seçecek
       }
 
       // 4. RASYON & SONUÇLAR
       case 'list_saved_rations': {
-        const rations = await rationGetAll();
+        const rations = await rationGetAll().catch(() => []);
         return rations.map(r => ({
           id: r.id,
           name: r.name,
           date: r.updatedAt || r.createdAt,
           status: r.result?.statusName || 'Bilinmiyor',
-          cost: r.result?.cost || 0
+          cost: r.result?.totalCost ?? r.result?.cost ?? 0
         }));
       }
       case 'get_ration_composition': {
         if (!args.ration_id) return { error: "ration_id parametresi eksik." };
-        const ration = await rationGetById(args.ration_id);
+        const ration = await findRation(args.ration_id);
         if (!ration) return { error: "Rasyon bulunamadı." };
         return ration.result?.composition || { error: "Bu rasyonun kompozisyon sonucu yok." };
       }
       case 'get_ration_ingredients': {
         if (!args.ration_id) return { error: "ration_id parametresi eksik." };
-        const ration = await rationGetById(args.ration_id);
+        const ration = await findRation(args.ration_id);
         if (!ration) return { error: "Rasyon bulunamadı." };
         return ration.result?.items || { error: "Bu rasyonun hammadde listesi yok." };
       }
       case 'run_ration_optimizer': {
         if (!args.ration_id) return { error: "ration_id parametresi eksik." };
-        const ration = await rationGetById(args.ration_id);
+        const ration = await findRation(args.ration_id);
         if (!ration) return { error: "Rasyon bulunamadı." };
         
         // Optimizasyon için asgari girdiler kontrol ediliyor
@@ -182,32 +296,51 @@ export async function handleToolCall(toolName, argsStr) {
           return { error: "Rasyonun hayvan profili veya seçili yemleri eksik, optimizasyon yapılamaz." };
         }
         
-        // Sadece rasyon verisi ile optimizer'ı simüle ediyoruz (Gerçek motor çok ağır olabilir)
-        // Eğer rationOptimizer entegre edilecekse, burada import edilip optimizeRation(ration) çağrılmalıdır.
-        // Ancak AI'ın backend/edge function'ı kitlememesi için mevcut rasyon sonucunu güncellenmiş varsayıyoruz.
         return { 
           status: "simulated_success", 
           message: "Optimizasyon çalıştırıldı (Simülasyon). Sonuçlar rasyon sonuçlarıyla aynı kabul ediliyor.",
           resultSummary: {
-            cost: ration.result?.cost || 0,
+            cost: ration.result?.totalCost ?? ration.result?.cost ?? 0,
             statusName: ration.result?.statusName || "Unknown"
           }
         };
       }
       case 'get_cncps_fractions': {
         if (!args.ration_id) return { error: "ration_id parametresi eksik." };
-        const ration = await rationGetById(args.ration_id);
-        return ration?.result?.cncps || { message: "CNCPS değerleri bu rasyonda bulunamadı." };
+        const ration = await findRation(args.ration_id);
+        if (!ration) return { error: "Rasyon bulunamadı." };
+        const fractions = ration.result?.cncpsSubFractions || ration.result?.cncps;
+        return fractions || { message: "CNCPS değerleri bu rasyonda bulunamadı." };
       }
 
       // 5. SAHA GÖZLEM & TAVSİYELER
       case 'get_all_profile_observations': {
         if (!args.profile_id) return { error: "profile_id parametresi eksik." };
-        const obs = await observationGetByProfile(args.profile_id);
+        const profile = await findProfile(args.profile_id);
+        const pid = profile ? profile.id : args.profile_id;
+        const obs = await observationGetByProfile(pid).catch(() => []);
         return obs;
       }
-      case 'search_academic_recommendations':
-        return { message: `Makale araması yapıldı: '${args.topic}'. (Tavsiyeler veritabanı henüz API'ye bağlanmadı).` };
+      case 'search_academic_recommendations': {
+        if (!args.topic) return { error: "topic parametresi eksik." };
+        const query = String(args.topic).toLowerCase().trim();
+        const matches = (recommendations || []).filter(rec => 
+          (rec.title && rec.title.toLowerCase().includes(query)) ||
+          (rec.content && rec.content.toLowerCase().includes(query)) ||
+          (rec.category && rec.category.toLowerCase().includes(query)) ||
+          (rec.scientificSource && rec.scientificSource.toLowerCase().includes(query))
+        );
+        if (matches.length === 0) {
+          return { message: `'${args.topic}' konusu ile ilgili akademik tavsiye bulunamadı. Genel rasyon ve sürü yönetimi ilkelerine başvurabilirsiniz.` };
+        }
+        return matches.slice(0, 5).map(m => ({
+          title: m.title,
+          category: m.category,
+          content: m.content,
+          scientificSource: m.scientificSource,
+          reliability: m.reliability
+        }));
+      }
 
       // 6. AYARLAR & ARAYÜZ
       case 'get_system_settings':
@@ -215,9 +348,10 @@ export async function handleToolCall(toolName, argsStr) {
       
       case 'navigate_to_tab': {
         // Tarayıcı tarafında tetiklenecek bir event
+        const targetTab = resolveTabAlias(args.tab_name);
         if (typeof window !== 'undefined') {
-          window.dispatchEvent(new CustomEvent('ai:navigate', { detail: { tab: args.tab_name } }));
-          return { status: "success", message: `Kullanıcı '${args.tab_name}' sekmesine yönlendirildi.` };
+          window.dispatchEvent(new CustomEvent('ai:navigate', { detail: { tab: targetTab } }));
+          return { status: "success", message: `Kullanıcı '${targetTab}' sekmesine yönlendirildi.` };
         }
         return { error: "Tarayıcı ortamı değil." };
       }
@@ -226,48 +360,53 @@ export async function handleToolCall(toolName, argsStr) {
       case 'assign_ration_to_group': {
         if (!args.group_id || !args.ration_id) return { error: "group_id veya ration_id eksik." };
         
+        const group = await findGroup(args.group_id);
+        const ration = await findRation(args.ration_id);
+        if (!group) return { error: "Grup bulunamadı." };
+        if (!ration) return { error: "Rasyon bulunamadı." };
+        
         // Kullanıcı onayı iste
-        if (typeof window !== 'undefined') {
-          const group = await herdGroupGetById(args.group_id);
-          const ration = await rationGetById(args.ration_id);
-          const gName = group ? group.name : args.group_id;
-          const rName = ration ? ration.name : args.ration_id;
-          
-          if (!window.confirm(`Yapay Zeka, '${rName}' adlı rasyonu '${gName}' grubuna atamak istiyor. Onaylıyor musunuz?`)) {
+        if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+          if (!window.confirm(`Yapay Zeka, '${ration.name}' adlı rasyonu '${group.name}' grubuna atamak istiyor. Onaylıyor musunuz?`)) {
             return { error: "Kullanıcı işlemi reddetti." };
           }
         }
         
-        const group = await herdGroupGetById(args.group_id);
-        if (!group) return { error: "Grup bulunamadı." };
-        
-        group.rationId = args.ration_id;
+        group.rationId = ration.id;
         await herdGroupPut(group);
-        return { status: "success", message: "Rasyon başarıyla gruba atandı." };
+        return { status: "success", message: `'${ration.name}' rasyonu başarıyla '${group.name}' grubuna atandı.` };
       }
         
       case 'update_feed_price': {
         if (!args.feed_id || args.new_price_tl === undefined) return { error: "feed_id veya new_price_tl eksik." };
         
-        const feed = await feedGetById(args.feed_id);
+        const feed = await findFeed(args.feed_id);
         if (!feed) return { error: "Yem bulunamadı." };
 
-        if (typeof window !== 'undefined') {
-          if (!window.confirm(`Yapay Zeka, '${feed.name}' yeminin fiyatını ${args.new_price_tl} TL olarak güncellemek istiyor. Onaylıyor musunuz?`)) {
+        let priceTon = Number(args.new_price_tl);
+        if (priceTon > 0 && priceTon < 100) {
+          priceTon = priceTon * 1000;
+        }
+
+        if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+          if (!window.confirm(`Yapay Zeka, '${feed.name}' yeminin ton fiyatını ${priceTon} TL olarak güncellemek istiyor. Onaylıyor musunuz?`)) {
             return { error: "Kullanıcı işlemi reddetti." };
           }
         }
 
-        feed.pricePerTon = Number(args.new_price_tl);
+        feed.pricePerTon = priceTon;
         await feedPut(feed);
-        return { status: "success", message: `Yem fiyatı başarıyla güncellendi.` };
+        return { status: "success", message: `'${feed.name}' yemi ton fiyatı ${priceTon} TL olarak güncellendi.` };
       }
 
       case 'add_field_observation': {
         if (!args.profile_id || !args.date || !args.note) return { error: "Gerekli parametreler eksik (profile_id, date, note)." };
         
+        const profile = await findProfile(args.profile_id);
+        const pid = profile ? profile.id : args.profile_id;
+        
         const obsData = {
-          profileId: args.profile_id,
+          profileId: pid,
           date: args.date,
           notes: args.note + (args.changes ? `\nDeğişiklik: ${args.changes}` : '')
         };
@@ -279,28 +418,45 @@ export async function handleToolCall(toolName, argsStr) {
       case 'update_default_settings': {
         if (!args.key || args.value === undefined) return { error: "key veya value eksik." };
         
-        if (typeof window !== 'undefined') {
-          if (!window.confirm(`Yapay Zeka, '${args.key}' ayarını '${args.value}' olarak değiştirmek istiyor. Onaylıyor musunuz?`)) {
+        const keyMap = {
+          milkprice: 'milkPrice_tl',
+          milk_price: 'milkPrice_tl',
+          milkprice_tl: 'milkPrice_tl',
+          sutfiyati: 'milkPrice_tl',
+          sütfiyatı: 'milkPrice_tl',
+          sut_fiyati: 'milkPrice_tl',
+          süt_fiyatı: 'milkPrice_tl',
+          parity: 'parity',
+          parite: 'parity',
+          bcs: 'bcs',
+          ambienttemp: 'ambientTemp',
+          ambient_temp: 'ambientTemp',
+          sicaklik: 'ambientTemp',
+          sıcaklık: 'ambientTemp',
+          humidity: 'humidity',
+          nem: 'humidity'
+        };
+        const rawKey = String(args.key).toLowerCase().replace(/[\s-]+/g, '_');
+        const normalizedKey = keyMap[rawKey] || args.key;
+
+        if (typeof window !== 'undefined' && typeof window.confirm === 'function') {
+          if (!window.confirm(`Yapay Zeka, '${normalizedKey}' ayarını '${args.value}' olarak değiştirmek istiyor. Onaylıyor musunuz?`)) {
             return { error: "Kullanıcı işlemi reddetti." };
           }
         }
 
         const currentSettings = getSettings();
-        // Varsayılan değerler "defaults" altında, bilim "science" altında veya kökte (economics) olabilir
-        // Basit bir arama ve yerleştirme yapalım
-        if (currentSettings.defaults && args.key in currentSettings.defaults) {
-          saveSettings({ defaults: { [args.key]: args.value } });
-        } else if (currentSettings.science && args.key in currentSettings.science) {
-          saveSettings({ science: { [args.key]: args.value } });
-        } else if (currentSettings.economics && args.key in currentSettings.economics) {
-           saveSettings({ economics: { [args.key]: args.value } });
+        if (currentSettings.defaults && normalizedKey in currentSettings.defaults) {
+          saveSettings({ defaults: { [normalizedKey]: Number(args.value) || args.value } });
+        } else if (currentSettings.science && normalizedKey in currentSettings.science) {
+          saveSettings({ science: { [normalizedKey]: args.value } });
+        } else if (currentSettings.farm && normalizedKey in currentSettings.farm) {
+          saveSettings({ farm: { [normalizedKey]: args.value } });
         } else {
-           // Doğrudan ayarların köküne veya yeni bir alana kaydet (Örn: milkPrice_tl)
-           // Hangi kategoride olduğunu kestiremiyorsak doğrudan defaults'a atalım
-           saveSettings({ defaults: { [args.key]: args.value } });
+          saveSettings({ defaults: { [normalizedKey]: Number(args.value) || args.value } });
         }
         
-        return { status: "success", message: `Ayar güncellendi: ${args.key} = ${args.value}` };
+        return { status: "success", message: `Ayar güncellendi: ${normalizedKey} = ${args.value}` };
       }
 
       default:

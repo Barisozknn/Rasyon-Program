@@ -266,19 +266,54 @@ create table if not exists public.license_codes (
   plan            text not null default 'pro',
   customer_email  text,
   is_used         boolean not null default false,
+  is_multi_use    boolean not null default false, -- true ise birden fazla farklı hesap kullanabilir (deneme/promosyon kodu)
   used_by         uuid references auth.users(id) on delete set null,
   activated_at    timestamptz,
   note            text,
   created_at      timestamptz not null default now()
 );
 
+-- Var olan tablolarda eksik kalmaması için geriye dönük kolon kontrolü
+alter table public.license_codes 
+add column if not exists is_multi_use boolean not null default false;
+
+-- Çoklu hesap kullanımına açık kodların kullanıcı bazında takibi (Örn: 14 günlük deneme kodları)
+create table if not exists public.license_code_activations (
+  id              uuid default gen_random_uuid() primary key,
+  code_id         uuid not null references public.license_codes(id) on delete cascade,
+  user_id         uuid not null references auth.users(id) on delete cascade,
+  activated_at    timestamptz not null default now(),
+  unique (code_id, user_id)
+);
+
+-- Kalıcı Deneme Kodu E-posta Takibi (Hesap silinse bile e-posta kaydı kalır, suistimali önler)
+create table if not exists public.trial_used_emails (
+  id              uuid default gen_random_uuid() primary key,
+  code_id         uuid not null references public.license_codes(id) on delete cascade,
+  email           text not null,
+  user_id         uuid, -- o anki kullanıcı id'si (referans yok, silinirse de kayıt kalır)
+  used_at         timestamptz not null default now(),
+  unique (code_id, email)
+);
+
 create index if not exists idx_license_codes_code on public.license_codes (code);
 create index if not exists idx_license_codes_used_by on public.license_codes (used_by);
+create index if not exists idx_license_activations_code_user on public.license_code_activations (code_id, user_id);
+create index if not exists idx_trial_used_emails_code_email on public.trial_used_emails (code_id, email);
 
 alter table public.license_codes enable row level security;
--- Güvenlik: Kod tablosu istemciden doğrudan okunamaz/yazılamaz. Sadece RPC ve service_role erişir.
+alter table public.license_code_activations enable row level security;
+alter table public.trial_used_emails enable row level security;
+
+-- Güvenlik: Kod tablosu ve aktivasyon takibi istemciden doğrudan okunamaz/yazılamaz. Sadece RPC ve service_role erişir.
 drop policy if exists no_direct_license_access on public.license_codes;
 create policy no_direct_license_access on public.license_codes for all using (false);
+
+drop policy if exists no_direct_license_activation_access on public.license_code_activations;
+create policy no_direct_license_activation_access on public.license_code_activations for all using (false);
+
+drop policy if exists no_direct_trial_email_access on public.trial_used_emails;
+create policy no_direct_trial_email_access on public.trial_used_emails for all using (false);
 
 -- PRO Kullanıcı Doğrulama Fonksiyonu (Tüm Trigger ve RLS kuralları bunu kullanır)
 create or replace function public.is_user_pro(p_uid uuid default auth.uid())
@@ -303,7 +338,7 @@ begin
 end;
 $$;
 
--- Lisans Kodu Aktivasyon RPC Fonksiyonu (Süreleri biriktirir / Stacking destekler)
+-- Lisans Kodu Aktivasyon RPC Fonksiyonu (Tekil ve Çoklu/Deneme kodlarını destekler, süreleri biriktirir)
 create or replace function public.activate_license_code(p_code text)
 returns json
 language plpgsql
@@ -311,6 +346,7 @@ security definer
 as $$
 declare
   v_user_id uuid;
+  v_user_email text;
   v_clean_code text;
   v_license record;
   v_current_expiry timestamptz;
@@ -321,19 +357,58 @@ begin
     return json_build_object('success', false, 'message', 'Hata: Lisans aktivasyonu için önce oturum açmalısınız.');
   end if;
 
+  -- Kullanıcının güncel e-posta adresini güvenli şekilde al
+  select lower(trim(email)) into v_user_email
+  from auth.users
+  where id = v_user_id;
+
+  v_user_email := coalesce(v_user_email, '');
+
   v_clean_code := upper(trim(p_code));
 
   select * into v_license
   from public.license_codes
   where upper(code) = v_clean_code
+     or replace(upper(code), 'İ', 'I') = replace(replace(v_clean_code, 'i', 'I'), 'İ', 'I')
+  order by (upper(code) = v_clean_code) desc
   limit 1;
 
   if v_license is null then
     return json_build_object('success', false, 'message', 'Geçersiz lisans kodu. Lütfen kontrol ediniz.');
   end if;
 
-  if v_license.is_used then
-    return json_build_object('success', false, 'message', 'Bu lisans kodu daha önce kullanılmıştır.');
+  -- 1) Çoklu kullanım (Multi-use / Deneme kodu) kontrolü
+  if coalesce(v_license.is_multi_use, false) then
+    -- A) Aktif kullanıcı ID bazında kontrol
+    if exists (
+      select 1 from public.license_code_activations a
+      join public.license_codes c on c.id = a.code_id
+      where a.user_id = v_user_id
+        and (
+          a.code_id = v_license.id 
+          or replace(upper(c.code), 'İ', 'I') = replace(upper(v_license.code), 'İ', 'I')
+        )
+    ) then
+      return json_build_object('success', false, 'message', 'Bu deneme kodunu hesabınızda daha önce kullandınız. Her hesap yalnızca 1 kez faydalanabilir.');
+    end if;
+
+    -- B) Kalıcı e-posta bazında kontrol (Hesap silinip yeniden açılsa dahi engeller)
+    if v_user_email <> '' and exists (
+      select 1 from public.trial_used_emails t
+      join public.license_codes c on c.id = t.code_id
+      where lower(t.email) = v_user_email
+        and (
+          t.code_id = v_license.id 
+          or replace(upper(c.code), 'İ', 'I') = replace(upper(v_license.code), 'İ', 'I')
+        )
+    ) then
+      return json_build_object('success', false, 'message', 'Bu e-posta adresi ile deneme kodu daha önce kullanılmıştır. Her e-posta adresi yalnızca 1 kez deneme kodundan faydalanabilir.');
+    end if;
+  else
+    -- 2) Tek seferlik standart lisans kodu kontrolü
+    if v_license.is_used then
+      return json_build_object('success', false, 'message', 'Bu lisans kodu daha önce kullanılmıştır.');
+    end if;
   end if;
 
   -- Mevcut aktif aboneliği kontrol et (varsa bitiş tarihinin üstüne ekle - Stacking)
@@ -354,15 +429,31 @@ begin
     valid_until = excluded.valid_until,
     updated_at = now();
 
-  update public.license_codes
-  set is_used = true,
-      used_by = v_user_id,
-      activated_at = now()
-  where id = v_license.id;
+  -- Kod kullanım kaydı
+  if coalesce(v_license.is_multi_use, false) then
+    -- Çoklu deneme kodlarında kullanıcı kaydı düşüyoruz
+    insert into public.license_code_activations (code_id, user_id, activated_at)
+    values (v_license.id, v_user_id, now())
+    on conflict (code_id, user_id) do nothing;
+
+    -- Kalıcı e-posta kaydı düşüyoruz (Hesap silinse bile kalır, suistimali engeller)
+    if v_user_email <> '' then
+      insert into public.trial_used_emails (code_id, email, user_id, used_at)
+      values (v_license.id, v_user_email, v_user_id, now())
+      on conflict (code_id, email) do nothing;
+    end if;
+  else
+    -- Tek kullanımlık kodlarda kodu kullanılan olarak işaretliyoruz
+    update public.license_codes
+    set is_used = true,
+        used_by = v_user_id,
+        activated_at = now()
+    where id = v_license.id;
+  end if;
 
   return json_build_object(
     'success', true,
-    'message', 'Tebrikler! PRO Lisansınız başarıyla tanımlandı.',
+    'message', 'Tebrikler! ' || v_license.duration_days || ' Günlük ' || upper(v_license.plan) || ' Lisansınız başarıyla tanımlandı.',
     'plan', v_license.plan,
     'valid_until', v_new_expiry,
     'duration_days', v_license.duration_days
@@ -428,6 +519,7 @@ declare
   v_sub record;
   v_solver_count int := 0;
   v_ai_count int := 0;
+  v_has_used_trial boolean := false;
 begin
   v_uid := coalesce(p_user_id, auth.uid());
   if v_uid is null then
@@ -447,6 +539,13 @@ begin
     v_ai_count := coalesce(v_row.daily_ai_count, 0);
   end if;
 
+  v_has_used_trial := exists (
+    select 1 from public.license_code_activations a
+    join public.license_codes c on c.id = a.code_id
+    where a.user_id = v_uid
+      and replace(upper(c.code), 'İ', 'I') = 'RASYOMETRI7'
+  );
+
   return json_build_object(
     'success', true,
     'is_pro', v_is_pro,
@@ -455,6 +554,7 @@ begin
     'usage_date', current_date,
     'daily_solver_count', v_solver_count,
     'daily_ai_count', v_ai_count,
+    'has_used_trial', v_has_used_trial,
     'solver_limit', case when v_is_pro then -1 else 3 end,
     'ai_limit', case when v_is_pro then 30 else 2 end,
     'can_solve', case when v_is_pro or v_solver_count < 3 then true else false end,
@@ -764,10 +864,14 @@ for each row execute function public.check_herd_group_quota();
 -- ════════════════════════════════════════════════════════════════════════════
 -- ── 10. Başlangıç / Demo PRO Lisans Kodları ─────────────────────────────────
 -- ════════════════════════════════════════════════════════════════════════════
-insert into public.license_codes (code, duration_days, plan, note) values
-  ('RSY-PRO-30-DEMO', 30, 'pro', '30 Günlük Test & Tanıtım Lisansı'),
-  ('RSY-PRO-365-DEMO', 365, 'pro', '1 Yıllık Test & Tanıtım Lisansı')
-on conflict (code) do nothing;
+insert into public.license_codes (code, duration_days, plan, is_multi_use, note) values
+  ('R5F6H2', 30, 'pro', false, '30 Günlük Test & Tanıtım Lisansı (Tek Kullanımlık)'),
+  ('L34AS0', 365, 'pro', false, '1 Yıllık Test & Tanıtım Lisansı (Tek Kullanımlık)'),
+  ('RASYOMETRİ7', 7, 'pro', true, '7 Günlük Çoklu Hesap Deneme Kodu (Her Hesap 1 Kez Kullanabilir)')
+on conflict (code) do update set
+  duration_days = excluded.duration_days,
+  is_multi_use = excluded.is_multi_use,
+  plan = excluded.plan;
 
 
 

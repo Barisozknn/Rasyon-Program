@@ -114,12 +114,12 @@ export const toolsSchema = [
     type: "function",
     function: {
       name: "update_feed_price",
-      description: "Doğrudan o yemin fiyatını günceller.",
+      description: "Doğrudan o yemin fiyatını günceller. Fiyat TL/ton birimindedir.",
       parameters: {
         type: "object",
         properties: {
-          feed_id: { type: "string", description: "Fiyatı güncellenecek yemin ID'si" },
-          new_price_tl: { type: "number", description: "Yemin yeni fiyatı (TL)" }
+          feed_id: { type: "string", description: "Fiyatı güncellenecek yemin ID'si veya adı" },
+          new_price_tl: { type: "number", description: "Yemin yeni ton fiyatı (TL/ton cinsinden, örn: 8500 TL/ton)" }
         },
         required: ["feed_id", "new_price_tl"]
       }
@@ -250,7 +250,7 @@ export const toolsSchema = [
       parameters: {
         type: "object",
         properties: {
-          key: { type: "string", description: "Değiştirilecek ayar anahtarı (örn: milkPrice, defaultBw)" },
+          key: { type: "string", description: "Değiştirilecek ayar anahtarı (örn: milkPrice_tl, parity, bcs, ambientTemp, humidity)" },
           value: { type: "number", description: "Yeni değer" }
         },
         required: ["key", "value"]
@@ -265,7 +265,23 @@ export const toolsSchema = [
       parameters: {
         type: "object",
         properties: {
-          tab_name: { type: "string", description: "Sekme adı (örn: dashboard, rations, herd)" }
+          tab_name: {
+            type: "string",
+            enum: [
+              "dashboard",
+              "animal",
+              "feeds",
+              "ration",
+              "results",
+              "herd",
+              "prices",
+              "observations",
+              "ai",
+              "recommendations",
+              "settings"
+            ],
+            description: "Hedef sekme kimliği: 'dashboard' (Ana Sayfa), 'animal' (Hayvan Profili), 'feeds' (Yem Veritabanı), 'ration' (Rasyon Kurucu), 'results' (Sonuçlar), 'herd' (Çiftlik Paneli/Sürü), 'prices' (Fiyat Yöneticisi), 'observations' (Saha Gözlem), 'ai' (AI Asistan), 'recommendations' (Tavsiyeler), 'settings' (Ayarlar)."
+          }
         },
         required: ["tab_name"]
       }

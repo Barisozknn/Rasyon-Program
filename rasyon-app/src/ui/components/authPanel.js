@@ -21,8 +21,9 @@ let _cooldownTimer = null;
 let _modalLock = Promise.resolve();
 
 function checkAndTriggerOnboarding() {
+  const syncUser = getSyncState()?.user;
   setTimeout(() => {
-    if (shouldShowOnboarding()) {
+    if (shouldShowOnboarding(syncUser?.id)) {
       showOnboarding();
     }
   }, 250);
@@ -115,7 +116,7 @@ async function _doOpenAuthModal(options = {}) {
             : (t('cloud.optional_hero_desc') || 'Verilerinizi buluta yedekleyin, tüm cihazlarınızda rasyonlarınıza ve hayvan profillerinize anında erişin.')}
         </p>
       </div>
-      <div class="feed-modal-body" id="auth-modal-body" style="padding: 1.25rem 1.5rem 1.5rem;"></div>
+      <div class="feed-modal-body auth-modal-body" id="auth-modal-body"></div>
     </div>
   `;
   document.body.appendChild(overlay);
