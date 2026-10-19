@@ -11,7 +11,7 @@ bulut tabanlı modern rasyon ve sürü yönetim sistemi.**
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![Supabase](https://img.shields.io/badge/Supabase-Backend%20%26%20RLS-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
-[![Tests](https://img.shields.io/badge/Vitest-1139%20Passed-green?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Tests](https://img.shields.io/badge/Vitest-1167%20Passed-green?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
 [![PWA](https://img.shields.io/badge/PWA-Ready-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)](https://web.dev/progressive-web-apps)
 [![Vercel](https://img.shields.io/badge/Vercel-Deployed-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://rasyometri.com)
 [![Domain](https://img.shields.io/badge/Domain-rasyometri.com-0284c7?style=for-the-badge&logo=googlechrome&logoColor=white)](https://rasyometri.com)
@@ -63,7 +63,7 @@ bulut tabanlı modern rasyon ve sürü yönetim sistemi.**
 ### 💎 Freemium & PRO Lisans Yönetimi (PostgreSQL RLS & Trigger Güvenceli)
 - **Ücretsiz Plan (Free):**
   - En fazla 3 Hayvan Profili ve 3 Sürü Grubu (PostgreSQL trigger seviyesinde %100 backend kontrollü kota).
-  - Günlük 2 optimizasyon çözümü (Backend RPC limit denetimi).
+  - Günlük 3 optimizasyon çözümü (Backend RPC limit denetimi).
   - Standart PDF ve Excel rapor dışa aktarımı.
 - **PRO Plan:**
   - Sınırsız hayvan profili ve sınırsız sürü grubu.
@@ -79,13 +79,21 @@ bulut tabanlı modern rasyon ve sürü yönetim sistemi.**
 
 ### 🚜 Çiftlik & Sürü Yönetimi
 - **Çoklu Çiftlik Desteği:** Farklı çiftlikler arasında tek tıkla geçiş yapabilme.
+- **Sürü Hesaplama Kapsamı:** Dashboard üzerinde sadece sağmallar veya kuru dönemler dahil hesaplama filtreleme seçenekleri.
 - **Sürü Grupları:** Sağmal, kuru dönem (far-off / close-up) ve düve gruplarının ayrı ayrı yönetimi.
 - **Saha Gözlem Modülü:** Dışkı puanlama ve Vücut Kondisyon Skoru (BCS) kayıt ve trend takibi.
 - **Ekonomik Değerlendirme:** Günlük yem maliyeti, litre süt başına yem gideri ve IOFC (Yem Maliyeti Sonrası Gelir) analizi.
 
+### 💡 Uzman Bilimsel Tavsiyeler (Recommendations)
+- NASEM 2021 ve NRC 2001 kılavuzluğunda kategorize edilmiş akademik uzman tavsiyeleri:
+  - Kuru Dönem ve Geçiş Beslemesi stratejileri,
+  - Laktasyon rasyonu ve pik süt optimizasyonu,
+  - Rumen sağlığı, peNDF dengesi ve asidoz koruması,
+  - Barınak refahı, su tüketimi, buzağı ve düve yetiştirme prensipleri.
+
 ### ✨ Yapay Zeka (AI) Asistanı
 - Rasyondaki besin maddesi açıklarını tespit eden ve alternatif yem önerileri sunan yapay zeka danışmanı.
-- Çiftlik verimliliğini artırmaya yönelik akıllı yemleme stratejileri.
+- Çiftlik verimliliğini artırmaya yönelik akıllı yemleme stratejileri ve 22 sistem fonksiyonunu tetikleme yeteneği.
 
 ### 📈 Profesyonel Raporlama & Dışa Aktarma
 - **Gelişmiş Excel (`xlsx-js-style`):** Renkli başlıklar, zebra satır stilleri, otomatik sütun genişlikleri ve formüllü tablolar.
@@ -112,7 +120,7 @@ RasyoMetri
 ├── UI Katmanı (PWA Shell / Vanilla JS Components)
 │   ├── Dashboard, AnimalForm, FeedDatabase, RationBuilder, ResultsPanel
 │   ├── HerdBatchPanel, FarmSwitcher, PriceManager, ObservationsPanel
-│   └── AiAssistantPanel, SettingsPanel, AuthPanel, Onboarding
+│   └── AiAssistantPanel, RecommendationsPanel, SettingsPanel, AuthPanel, Onboarding
 ├── Sunucu & Edge Functions Motoru (Supabase Backend)
 │   ├── solve-ration (Yetki, kota ve sunucu tabanlı rasyon optimizasyon servisi)
 │   ├── export-pdf & export-excel (Lisanslı ve stilize rapor derleyiciler)
@@ -143,7 +151,7 @@ RasyoMetri
 | **Yazı Tipleri** | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
 | **Raporlama Çıktıları** | [jsPDF](https://github.com/parallax/jsPDF), [jspdf-autotable](https://github.com/simonbengtsson/jsPDF-AutoTable), [xlsx-js-style](https://github.com/SheetJSDev/xlsx-js-style) |
 | **Metin & Güvenlik** | [marked](https://github.com/markedjs/marked), [DOMPurify](https://github.com/cure53/DOMPurify) |
-| **Test Çerçevesi** | [Vitest](https://vitest.dev/) (57 test dosyası, 1139 test senaryosu) |
+| **Test Çerçevesi** | [Vitest](https://vitest.dev/) (59 test dosyası, 1167 test senaryosu) |
 
 ---
 
@@ -209,7 +217,7 @@ RasyoMetri, internet tarayıcısı üzerinden masaüstü ve mobil cihazlara yere
 
 ## 🧪 Test Kapsamı ve Kalite Güvencesi
 
-RasyoMetri, hayvan besleme biliminde kritik olan hesaplama doğruluğunu garanti altına almak amacıyla **1139 adet birim ve entegrasyon testi** ile sürekli denetlenir:
+RasyoMetri, hayvan besleme biliminde kritik olan hesaplama doğruluğunu garanti altına almak amacıyla **1167 adet birim ve entegrasyon testi** ile sürekli denetlenir:
 - NRC 2001, NASEM 2021 ve CNCPS enerji/protein matematik modelleri
 - Rasyon çözücü optimizasyon kısıtları, duyarlılık analizi ve soft constraints
 - IndexedDB CRUD işlemleri, veri göçleri (UUID migration) ve yedekleme mekanizmaları
