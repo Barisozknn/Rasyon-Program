@@ -30,12 +30,12 @@ export function attachReportHandlers(container, state, { onRationLoaded } = {}) 
 
   container.querySelector('#btn-pdf')?.addEventListener('click', async () => {
     try {
-      const { isUserPro, triggerProModal } = await import('../../../core/licenseManager.js');
+      const { isUserPro, triggerProModal, getQuotaMessage, getQuotaTitle } = await import('../../../core/licenseManager.js');
       if (!isUserPro()) {
         triggerProModal({
           feature: 'pdf',
           title: t('pro.pdf_title'),
-          message: t('pro.pdf_msg'),
+          message: getQuotaMessage('reports'),
         });
         return;
       }
@@ -51,12 +51,12 @@ export function attachReportHandlers(container, state, { onRationLoaded } = {}) 
 
   container.querySelector('#btn-excel')?.addEventListener('click', async () => {
     try {
-      const { isUserPro, triggerProModal } = await import('../../../core/licenseManager.js');
+      const { isUserPro, triggerProModal, getQuotaMessage, getQuotaTitle } = await import('../../../core/licenseManager.js');
       if (!isUserPro()) {
         triggerProModal({
           feature: 'excel',
           title: t('pro.excel_title'),
-          message: t('pro.excel_msg'),
+          message: getQuotaMessage('reports'),
         });
         return;
       }
@@ -77,14 +77,14 @@ export function attachReportHandlers(container, state, { onRationLoaded } = {}) 
   // Rasyonu kaydet (geçmiş için)
   container.querySelector('#btn-save-ration')?.addEventListener('click', async () => {
     try {
-      const { isUserPro, triggerProModal } = await import('../../../core/licenseManager.js');
+      const { isUserPro, triggerProModal, getQuotaMessage, getQuotaTitle } = await import('../../../core/licenseManager.js');
       if (!isUserPro()) {
         const existingRations = await rationGetAll();
         if (existingRations && existingRations.length >= 3) {
           triggerProModal({
             feature: 'ration',
-            title: t('pro.quota_ration_title'),
-            message: t('pro.quota_ration_msg'),
+            title: getQuotaTitle('rations'),
+            message: getQuotaMessage('rations', existingRations.length),
           });
           return;
         }

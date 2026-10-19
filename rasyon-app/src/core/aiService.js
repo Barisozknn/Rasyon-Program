@@ -62,13 +62,14 @@ export async function askGemini(messages) {
           errMsg.includes('AI_QUOTA_EXCEEDED') ||
           errMsg.includes('soru hakkınız doldu')
         ) {
-          const { triggerProModal } = await import('./licenseManager.js');
+          const { triggerProModal, getQuotaMessage, getQuotaTitle } = await import('./licenseManager.js');
+          const msg = getQuotaMessage('ai');
           triggerProModal({
             feature: 'ai',
-            title: 'Günlük Soru Sınırı',
-            message: errMsg || 'Bugünkü ücretsiz yapay zeka soru hakkınız doldu (Günlük kota: 2 soru). Sınırsız uzman rasyon danışmanlığı için PRO plana geçebilirsiniz.',
+            title: getQuotaTitle('ai'),
+            message: msg,
           });
-          throw new Error('Bugünkü yapay zeka soru hakkınız doldu.');
+          throw new Error(msg);
         }
 
         if (status === 401 || errCode === 'AUTH_REQUIRED' || errMsg.includes('hesabınıza giriş')) {

@@ -402,16 +402,17 @@ function setupProfileHandlers(container, state, profiles, groups) {
 
     // Ücretsiz planda max 3 profil kotası kontrolü
     if (!state.animal._profileId) {
-      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      const { isUserPro, triggerProModal, getQuotaMessage, getQuotaTitle } = await import('../../core/licenseManager.js');
       if (!isUserPro()) {
         const existing = await animalProfileGetAll();
         if (existing.length >= 3) {
+          const msg = getQuotaMessage('animalProfiles', existing.length);
           triggerProModal({
             feature: 'animal_profile',
-            title: t('pro.quota_profile_title'),
-            message: t('pro.quota_profile_msg'),
+            title: getQuotaTitle('animalProfiles'),
+            message: msg,
           });
-          showToast(t('pro.quota_profile_msg'), 'warn');
+          showToast(msg, 'warn');
           return;
         }
       }
@@ -530,13 +531,14 @@ function renderHerdManager(panel, parentContainer, state, groups) {
 
     // Ücretsiz planda max 3 sürü grubu kotası kontrolü
     if (!isUserPro() && groups.length >= 3) {
-      const { triggerProModal } = await import('../../core/licenseManager.js');
+      const { triggerProModal, getQuotaMessage, getQuotaTitle } = await import('../../core/licenseManager.js');
+      const msg = getQuotaMessage('herdGroups', groups.length);
       triggerProModal({
         feature: 'herdGroups',
-        title: t('pro.quota_group_title'),
-        message: t('pro.quota_group_msg'),
+        title: getQuotaTitle('herdGroups'),
+        message: msg,
       });
-      showToast(t('pro.quota_group_msg'), 'warn');
+      showToast(msg, 'warn');
       return;
     }
 

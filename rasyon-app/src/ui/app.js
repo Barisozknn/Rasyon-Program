@@ -44,6 +44,7 @@ import { initI18n, t } from './i18n.js';
 import { registerSW } from 'virtual:pwa-register';
 import { checkAiActivationStatus } from '../core/aiService.js';
 import { resolveTabAlias } from '../core/toolHandler.js';
+import { initCookieBanner } from './components/cookieBanner.js';
 
 // FAZ 15.9 — Optimize öncesi state.animal'da kontrol edilecek alanlar (FIELD_RULES anahtarları)
 const ANIMAL_VALIDATE_FIELDS = [
@@ -873,6 +874,9 @@ async function init() {
 
   updateAiTabUI();
   await renderTab(activeTab);
+
+  // Çerez ve Teknik Yerel Depolama Bilgilendirme Bandı
+  initCookieBanner();
 
   // Tanıtım turu: Yalnızca aktif oturumu olan kullanıcılar için açılışta başlat.
   // Oturumu henüz olmayanlar için tanıtım turu giriş işlemi başarıyla tamamlandıktan sonra açılır.

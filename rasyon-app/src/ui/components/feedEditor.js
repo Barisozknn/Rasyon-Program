@@ -326,7 +326,7 @@ export function openFeedDetail(feed) {
 export async function openFeedEditor(feed, mode = 'new', onSave) {
   const isEdit = mode === 'edit';
   if (!isEdit) {
-    const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+    const { isUserPro, triggerProModal, getQuotaMessage, getQuotaTitle } = await import('../../core/licenseManager.js');
     if (!isUserPro()) {
       const { feedGetAll } = await import('../../data/db.js');
       const all = await feedGetAll();
@@ -334,8 +334,8 @@ export async function openFeedEditor(feed, mode = 'new', onSave) {
       if (customCount >= 3) {
         triggerProModal({
           feature: 'feed',
-          title: t('pro.quota_feed_title'),
-          message: t('pro.quota_feed_msg'),
+          title: getQuotaTitle('userFeeds'),
+          message: getQuotaMessage('userFeeds', customCount),
         });
         return;
       }
@@ -468,7 +468,7 @@ async function handleSave(current, isEdit, onSave) {
       saved = await updateFeed(current.id, data);
       showToast(t('fe.updated', { name: saved.name }), 'success');
     } else {
-      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      const { isUserPro, triggerProModal, getQuotaMessage, getQuotaTitle } = await import('../../core/licenseManager.js');
       if (!isUserPro()) {
         const { feedGetAll } = await import('../../data/db.js');
         const all = await feedGetAll();
@@ -476,8 +476,8 @@ async function handleSave(current, isEdit, onSave) {
         if (customCount >= 3) {
           triggerProModal({
             feature: 'feed',
-            title: t('pro.quota_feed_title'),
-            message: t('pro.quota_feed_msg'),
+            title: getQuotaTitle('userFeeds'),
+            message: getQuotaMessage('userFeeds', customCount),
           });
           return;
         }

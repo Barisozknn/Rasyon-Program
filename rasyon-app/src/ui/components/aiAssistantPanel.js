@@ -483,13 +483,14 @@ export async function renderAiAssistantPanel(container) {
       const typingEl = document.getElementById(typingId);
       if (typingEl) typingEl.remove();
 
-      const isQuotaError = error.message?.includes('soru hakkınız doldu') || error.message?.includes('AI_QUOTA_EXCEEDED');
+      const isQuotaError = error.message?.includes('soru hakkınız doldu') || error.message?.includes('AI_QUOTA_EXCEEDED') || error.message?.includes('yapay zeka soru');
       const isAuthError = error.message?.includes('hesap girişi zorunludur') || error.message?.includes('hesabınıza giriş');
 
       let errorMessage;
       if (isQuotaError) {
-        errorMessage = t('ai.quota_err_msg');
-        showToast(t('ai.quota_err_toast'), "warn");
+        const { getQuotaMessage } = await import('../../core/licenseManager.js');
+        errorMessage = getQuotaMessage('ai');
+        showToast(errorMessage, "warn");
       } else if (isAuthError) {
         errorMessage = t('ai.auth_err_msg');
         showToast(t('ai.auth_err_toast'), "warn");

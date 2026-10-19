@@ -108,13 +108,13 @@ async function renderFarmList() {
 }
 
 async function createFarm() {
-  const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+  const { isUserPro, triggerProModal, getQuotaMessage, getQuotaTitle } = await import('../../core/licenseManager.js');
   const farms = await farmGetAll();
   if (!isUserPro() && farms.length >= 1) {
     triggerProModal({
       feature: 'farm',
-      title: t('pro.quota_farm_title'),
-      message: t('pro.quota_farm_msg'),
+      title: getQuotaTitle('farm'),
+      message: getQuotaMessage('farm', farms.length),
     });
     return;
   }

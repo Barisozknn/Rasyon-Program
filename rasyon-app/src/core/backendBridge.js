@@ -107,12 +107,14 @@ export async function solveRationBackend(lp, opts = {}, localFallbackFn = null) 
       const errMsg = errBody?.error || edgeError.message || 'Optimizasyon sırasında sunucu hatası oluştu.';
 
       if (errCode === 'SOLVER_LIMIT_REACHED' || errMsg.includes('Bugünkü optimizasyon hakkınız doldu')) {
+        const { getQuotaMessage, getQuotaTitle } = await import('./licenseManager.js');
+        const msg = getQuotaMessage('solver');
         triggerProModal({
           feature: 'solver',
-          title: t('pro.quota_solver_title'),
-          message: t('pro.quota_solver_msg'),
+          title: getQuotaTitle('solver'),
+          message: msg,
         });
-        throw new Error(t('pro.quota_solver_msg'));
+        throw new Error(msg);
       }
 
       if (errCode === 'SCIENCE_MODEL_PRO_REQUIRED' || errMsg.includes('PRO lisans') || errMsg.includes('CNCPS')) {
@@ -197,12 +199,14 @@ export async function solveRationBackend(lp, opts = {}, localFallbackFn = null) 
         const { data: usageData } = await supabase.rpc('get_daily_usage', { p_user_id: userId });
         const dailyCount = usageData?.daily_solver_count ?? 0;
         if (dailyCount >= 3) {
+          const { getQuotaMessage, getQuotaTitle } = await import('./licenseManager.js');
+          const msg = getQuotaMessage('solver');
           triggerProModal({
             feature: 'solver',
-            title: t('pro.quota_solver_title'),
-            message: t('pro.quota_solver_msg'),
+            title: getQuotaTitle('solver'),
+            message: msg,
           });
-          throw new Error(t('pro.quota_solver_msg') || 'Bugünkü optimizasyon hakkınız doldu (3/3).');
+          throw new Error(msg);
         }
       }
 
@@ -359,30 +363,17 @@ export async function assertBackendQuota(storeName, record = {}) {
     if (error) {
       console.warn('Backend kota sorgusu hatası:', error);
     } else if (count !== null && count >= limit) {
-      const titles = {
-        rations: t('pro.quota_ration_title'),
-        farms: t('pro.quota_farm_title'),
-        userFeeds: t('pro.quota_feed_title'),
-        fieldObservations: t('pro.quota_obs_title'),
-        animalProfiles: t('pro.quota_profile_title'),
-        herdGroups: t('pro.quota_group_title')
-      };
-      const messages = {
-        rations: t('pro.quota_ration_msg'),
-        farms: t('pro.quota_farm_msg'),
-        userFeeds: t('pro.quota_feed_msg'),
-        fieldObservations: t('pro.quota_obs_msg'),
-        animalProfiles: t('pro.quota_profile_msg'),
-        herdGroups: t('pro.quota_group_msg')
-      };
+      const { getQuotaMessage, getQuotaTitle } = await import('./licenseManager.js');
+      const title = getQuotaTitle(storeName);
+      const msg = getQuotaMessage(storeName, count);
 
       triggerProModal({
         feature: storeName,
-        title: titles[storeName] || t('pro.quota_title'),
-        message: messages[storeName] || t('pro.quota_desc')
+        title,
+        message: msg
       });
 
-      throw new Error(`KOTA_ASILDI: ${messages[storeName]}`);
+      throw new Error(`KOTA_ASILDI: ${msg}`);
     }
   }
 

@@ -9,6 +9,7 @@
 import { activateLicenseCode, isUserPro } from '../../core/licenseManager.js';
 import { showToast } from '../utils.js';
 import { t } from '../i18n.js';
+import { openLegalModal } from './legalModal.js';
 
 let _activeModal = null;
 
@@ -114,6 +115,13 @@ export function openProModal(options = {}) {
           </button>
         </form>
       </div>
+
+      <!-- Lisans & İade Koşulları -->
+      <div class="pro-modal-legal text-center mt-2" style="font-size:0.75rem; color:var(--text-muted); padding-top:0.25rem;">
+        <a href="#" id="pro-modal-license-link" style="color:var(--text-muted); text-decoration:underline; display:inline-flex; align-items:center; gap:4px;">
+          <i class="ti ti-shield-check"></i> ${t('legal.license_link_text')}
+        </a>
+      </div>
     </div>
   `;
 
@@ -126,6 +134,11 @@ export function openProModal(options = {}) {
 
   overlay.addEventListener('click', (ev) => {
     if (ev.target === overlay) closeProModal();
+  });
+
+  overlay.querySelector('#pro-modal-license-link')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    openLegalModal('license');
   });
 
   const actForm = overlay.querySelector('#pro-modal-act-form');

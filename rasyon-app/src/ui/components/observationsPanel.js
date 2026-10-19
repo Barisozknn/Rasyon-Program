@@ -371,14 +371,14 @@ export async function renderObservationsPanel(container, state, navParams = null
     }
 
     try {
-      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      const { isUserPro, triggerProModal, getQuotaMessage, getQuotaTitle } = await import('../../core/licenseManager.js');
       if (!isUserPro()) {
         const allObs = await observationGetAll();
         if (allObs && allObs.length >= 1) {
           triggerProModal({
             feature: 'observation',
-            title: t('pro.quota_obs_title'),
-            message: t('pro.quota_obs_msg'),
+            title: getQuotaTitle('fieldObservations'),
+            message: getQuotaMessage('fieldObservations', allObs.length),
           });
           return;
         }

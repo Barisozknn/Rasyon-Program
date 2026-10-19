@@ -11,7 +11,7 @@ bulut tabanlı modern rasyon ve sürü yönetim sistemi.**
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![Supabase](https://img.shields.io/badge/Supabase-Backend%20%26%20RLS-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
-[![Tests](https://img.shields.io/badge/Vitest-1167%20Passed-green?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Tests](https://img.shields.io/badge/Vitest-1182%20Passed-green?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
 [![PWA](https://img.shields.io/badge/PWA-Ready-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)](https://web.dev/progressive-web-apps)
 [![Vercel](https://img.shields.io/badge/Vercel-Deployed-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://rasyometri.com)
 [![Domain](https://img.shields.io/badge/Domain-rasyometri.com-0284c7?style=for-the-badge&logo=googlechrome&logoColor=white)](https://rasyometri.com)
@@ -108,6 +108,11 @@ bulut tabanlı modern rasyon ve sürü yönetim sistemi.**
 - **PWA Hibrit Altyapısı (Hızlı Önbellek):** Uygulama arayüzü (app shell), yazı tipleri ve statik varlıklar Service Worker tarafından önbelleğe alınarak tarayıcıda ultra hızlı açılır.
 - **Yerel Taslak & Veri Eşitleme:** Hayvan profilleri, yem kütüphanesi ve rasyon taslakları tarayıcıda (`IndexedDB`) hızlı yerel erişim için tutulurken, değişiklikler arka planda Supabase veritabanıyla otomatik senkronize edilir.
 
+### ⚖️ Hukuki Uyumluluk, KVKK & Çerez Şeffaflığı
+- **Zorunlu Teknik Depolama Bildirimi:** Reklam veya izleme çerezi barındırmayan, sadece oturum ve çevrimdışı çalışma için gerekli depolama araçlarını açıklayan modern çerez bandı.
+- **4 Sekmeli Hukuki Metinler:** Kullanım Koşulları (Veterinerlik Karar Destek Sorumluluk Reddi), Gizlilik & KVKK Aydınlatma Metni (Yapay Zeka veri güvencesiyle), Çerez Politikası ve PRO Lisans Satış & İade Koşulları (6502 Sayılı Tüketici Kanunu uyumlu).
+- **Entegre Erişim Noktaları:** Giriş/kayıt formu, PRO lisans modalı ve ayarlar paneli üzerinden tek tıkla incelenebilen şeffaf yasal bağlantılar.
+
 ### 🌍 Çoklu Dil Desteği (i18n)
 - Türkçe ve İngilizce (TR/EN) dillerine tam uyumlu, dinamik yerelleştirme altyapısı.
 
@@ -120,7 +125,7 @@ RasyoMetri
 ├── UI Katmanı (PWA Shell / Vanilla JS Components)
 │   ├── Dashboard, AnimalForm, FeedDatabase, RationBuilder, ResultsPanel
 │   ├── HerdBatchPanel, FarmSwitcher, PriceManager, ObservationsPanel
-│   └── AiAssistantPanel, RecommendationsPanel, SettingsPanel, AuthPanel, Onboarding
+│   └── AiAssistantPanel, RecommendationsPanel, SettingsPanel, AuthPanel, Onboarding, CookieBanner, LegalModal
 ├── Sunucu & Edge Functions Motoru (Supabase Backend)
 │   ├── solve-ration (Yetki, kota ve sunucu tabanlı rasyon optimizasyon servisi)
 │   ├── export-pdf & export-excel (Lisanslı ve stilize rapor derleyiciler)
@@ -151,7 +156,7 @@ RasyoMetri
 | **Yazı Tipleri** | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
 | **Raporlama Çıktıları** | [jsPDF](https://github.com/parallax/jsPDF), [jspdf-autotable](https://github.com/simonbengtsson/jsPDF-AutoTable), [xlsx-js-style](https://github.com/SheetJSDev/xlsx-js-style) |
 | **Metin & Güvenlik** | [marked](https://github.com/markedjs/marked), [DOMPurify](https://github.com/cure53/DOMPurify) |
-| **Test Çerçevesi** | [Vitest](https://vitest.dev/) (59 test dosyası, 1167 test senaryosu) |
+| **Test Çerçevesi** | [Vitest](https://vitest.dev/) (62 test dosyası, 1182 test senaryosu) |
 
 ---
 
@@ -217,11 +222,12 @@ RasyoMetri, internet tarayıcısı üzerinden masaüstü ve mobil cihazlara yere
 
 ## 🧪 Test Kapsamı ve Kalite Güvencesi
 
-RasyoMetri, hayvan besleme biliminde kritik olan hesaplama doğruluğunu garanti altına almak amacıyla **1167 adet birim ve entegrasyon testi** ile sürekli denetlenir:
+RasyoMetri, hayvan besleme biliminde kritik olan hesaplama doğruluğunu garanti altına almak amacıyla **62 test dosyasında toplam 1182 adet birim ve entegrasyon testi** ile sürekli denetlenir:
 - NRC 2001, NASEM 2021 ve CNCPS enerji/protein matematik modelleri
 - Rasyon çözücü optimizasyon kısıtları, duyarlılık analizi ve soft constraints
 - IndexedDB CRUD işlemleri, veri göçleri (UUID migration) ve yedekleme mekanizmaları
 - Supabase adaptörü, RLS kural uyumu ve çift yönlü senkronizasyon motoru
+- Çerez bilgilendirme bandı, 4 sekmeli yasal metinler modalı ve giriş/PRO entegrasyon testleri
 - Türkçe ve İngilizce sözlük eksiksizlik ve i18n entegrasyon doğrulaması
 
 ---

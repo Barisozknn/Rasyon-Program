@@ -279,6 +279,121 @@ export async function activateLicenseCode(code) {
 }
 
 /**
+ * Kullanıcının daha önce PRO olup süresinin dolup dolmadığını döndürür.
+ * @returns {boolean}
+ */
+export function hasExpiredPro() {
+  if (_state.isPro) return false;
+  return Boolean(_state.validUntil || _state.hasUsedTrial || _state.plan === 'expired');
+}
+
+const FEATURE_LIMITS = {
+  farm: 1,
+  farms: 1,
+  herdGroups: 3,
+  group: 3,
+  animalProfiles: 3,
+  animal_profile: 3,
+  profile: 3,
+  rations: 3,
+  ration: 3,
+  userFeeds: 3,
+  feed: 3,
+  fieldObservations: 1,
+  observation: 1,
+  solver: 3,
+  optimization: 3,
+  ai: 2,
+  reports: 0,
+  pdf: 0,
+  excel: 0,
+};
+
+/**
+ * Özelliğe ve mevcut kayıt sayısına göre uygun kota veya süre bitimi mesajını döndürür.
+ * @param {string} feature
+ * @param {number} [count=0]
+ * @returns {string}
+ */
+export function getQuotaMessage(feature, count = 0) {
+  const limit = FEATURE_LIMITS[feature] ?? 0;
+  const isExpired = hasExpiredPro() || (count > limit);
+
+  switch (feature) {
+    case 'farm':
+    case 'farms':
+      return isExpired ? t('pro.expired_farm_msg', { count: count || 1 }) : t('pro.quota_farm_msg');
+    case 'herdGroups':
+    case 'group':
+      return isExpired ? t('pro.expired_group_msg', { count: count || 3 }) : t('pro.quota_group_msg');
+    case 'animalProfiles':
+    case 'animal_profile':
+    case 'profile':
+      return isExpired ? t('pro.expired_profile_msg', { count: count || 3 }) : t('pro.quota_profile_msg');
+    case 'rations':
+    case 'ration':
+      return isExpired ? t('pro.expired_ration_msg', { count: count || 3 }) : t('pro.quota_ration_msg');
+    case 'userFeeds':
+    case 'feed':
+      return isExpired ? t('pro.expired_feed_msg', { count: count || 3 }) : t('pro.quota_feed_msg');
+    case 'fieldObservations':
+    case 'observation':
+      return isExpired ? t('pro.expired_obs_msg', { count: count || 1 }) : t('pro.quota_obs_msg');
+    case 'solver':
+    case 'optimization':
+      return isExpired ? t('pro.expired_solver_msg') : t('pro.quota_solver_msg');
+    case 'ai':
+      return isExpired ? t('pro.expired_ai_msg') : t('pro.quota_ai_msg');
+    case 'reports':
+    case 'pdf':
+    case 'excel':
+      return isExpired ? t('pro.expired_reports_msg') : (feature === 'excel' ? t('pro.excel_msg') : t('pro.pdf_msg'));
+    default:
+      return t('pro.quota_desc');
+  }
+}
+
+/**
+ * Özelliğe göre kota başlığını döndürür.
+ * @param {string} feature
+ * @returns {string}
+ */
+export function getQuotaTitle(feature) {
+  switch (feature) {
+    case 'farm':
+    case 'farms':
+      return t('pro.quota_farm_title');
+    case 'herdGroups':
+    case 'group':
+      return t('pro.quota_group_title');
+    case 'animalProfiles':
+    case 'animal_profile':
+    case 'profile':
+      return t('pro.quota_profile_title');
+    case 'rations':
+    case 'ration':
+      return t('pro.quota_ration_title');
+    case 'userFeeds':
+    case 'feed':
+      return t('pro.quota_feed_title');
+    case 'fieldObservations':
+    case 'observation':
+      return t('pro.quota_obs_title');
+    case 'solver':
+    case 'optimization':
+      return t('pro.quota_solver_title');
+    case 'ai':
+      return t('pro.quota_ai_title');
+    case 'reports':
+    case 'pdf':
+    case 'excel':
+      return t('pro.reports_title');
+    default:
+      return t('pro.quota_title');
+  }
+}
+
+/**
  * Kota aşımlarında veya kilitli bir özelliğe tıklandığında PRO Tanıtım Penceresini açar.
  * @param {object} [opts]
  */

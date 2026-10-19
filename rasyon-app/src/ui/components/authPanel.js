@@ -15,6 +15,7 @@ import { syncNow, getSyncState, onSyncStatus } from '../../data/sync/syncManager
 import { showToast, escHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { shouldShowOnboarding, showOnboarding } from './onboarding.js';
+import { openLegalModal } from './legalModal.js';
 
 let _unsub = null;
 let _cooldownTimer = null;
@@ -188,8 +189,17 @@ function renderAccountView(body, user) {
           </button>
         </div>
         <div class="text-small text-muted mt-1 text-center">${t('cloud.auto_save_warning')}</div>
+        <div class="text-center mt-2" style="font-size:0.75rem;">
+          <a href="#" class="auth-account-legal-link" style="color:var(--text-muted); text-decoration:underline; display:inline-flex; align-items:center; gap:4px;">
+            <i class="ti ti-scale"></i> ${t('legal.modal_title')}
+          </a>
+        </div>
       </div>
     `;
+    body.querySelector('.auth-account-legal-link')?.addEventListener('click', (e) => {
+      e.preventDefault();
+      openLegalModal('terms');
+    });
     body.querySelector('#auth-sync-now').addEventListener('click', () => syncNow());
     body.querySelector('#auth-logout').addEventListener('click', async (e) => {
       const btn = e.target.closest('button');
@@ -342,6 +352,13 @@ function renderAuthForms(body) {
           <span>${isLogin ? t('cloud.login_btn') : t('cloud.signup_btn')}</span>
         </button>
       </form>
+
+      <div class="auth-legal-notice text-center text-muted mt-2" style="font-size:0.75rem; line-height:1.45; opacity:0.85;">
+        ${t('legal.auth_agreement', {
+          terms: `<a href="#" class="auth-legal-link" data-tab="terms" style="color:var(--primary); text-decoration:underline; font-weight:500;">${t('legal.terms_link_text')}</a>`,
+          privacy: `<a href="#" class="auth-legal-link" data-tab="privacy" style="color:var(--primary); text-decoration:underline; font-weight:500;">${t('legal.privacy_link_text')}</a>`
+        })}
+      </div>
     `;
 
     // Şifre Göster/Gizle Toggle
@@ -362,6 +379,13 @@ function renderAuthForms(body) {
       tab.addEventListener('click', () => {
         mode = tab.dataset.mode;
         render();
+      });
+    });
+
+    body.querySelectorAll('.auth-legal-link').forEach(link => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        openLegalModal(link.dataset.tab || 'terms');
       });
     });
 

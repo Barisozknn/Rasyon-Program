@@ -712,12 +712,12 @@ function attachBatchPDFHandler(container) {
         showToast(t('herd.pdf_run_first'), 'error');
         return;
       }
-      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      const { isUserPro, triggerProModal, getQuotaMessage } = await import('../../core/licenseManager.js');
       if (!isUserPro()) {
         triggerProModal({
           feature: 'pdf',
           title: t('pro.batch_pdf_title'),
-          message: t('pro.batch_pdf_msg'),
+          message: getQuotaMessage('reports'),
         });
         return;
       }
@@ -737,12 +737,12 @@ function attachBatchPDFHandler(container) {
   if (btnTmrPdf) {
     btnTmrPdf.addEventListener('click', async () => {
       if (!_lastBatchResults || _lastBatchResults.length === 0) return;
-      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      const { isUserPro, triggerProModal, getQuotaMessage } = await import('../../core/licenseManager.js');
       if (!isUserPro()) {
         triggerProModal({
           feature: 'pdf',
           title: t('pro.batch_pdf_title'),
-          message: t('pro.batch_pdf_msg'),
+          message: getQuotaMessage('reports'),
         });
         return;
       }
@@ -762,12 +762,12 @@ function attachBatchPDFHandler(container) {
   if (btnTmrExcel) {
     btnTmrExcel.addEventListener('click', async () => {
       if (!_lastBatchResults || _lastBatchResults.length === 0) return;
-      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      const { isUserPro, triggerProModal, getQuotaMessage } = await import('../../core/licenseManager.js');
       if (!isUserPro()) {
         triggerProModal({
           feature: 'excel',
           title: t('pro.tmr_excel_title'),
-          message: t('pro.batch_excel_msg'),
+          message: getQuotaMessage('reports'),
         });
         return;
       }
@@ -907,12 +907,12 @@ function attachStockHandlers(container) {
   const btnStockPdf = container.querySelector('#btn-stock-pdf');
   if (btnStockPdf) {
     btnStockPdf.addEventListener('click', async () => {
-      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      const { isUserPro, triggerProModal, getQuotaMessage } = await import('../../core/licenseManager.js');
       if (!isUserPro()) {
         triggerProModal({
           feature: 'pdf',
           title: t('pro.batch_pdf_title'),
-          message: t('pro.batch_pdf_msg'),
+          message: getQuotaMessage('reports'),
         });
         return;
       }
@@ -940,12 +940,12 @@ function attachStockHandlers(container) {
   const btnStockExcel = container.querySelector('#btn-stock-excel');
   if (btnStockExcel) {
     btnStockExcel.addEventListener('click', async () => {
-      const { isUserPro, triggerProModal } = await import('../../core/licenseManager.js');
+      const { isUserPro, triggerProModal, getQuotaMessage } = await import('../../core/licenseManager.js');
       if (!isUserPro()) {
         triggerProModal({
           feature: 'excel',
           title: t('pro.stock_excel_title'),
-          message: t('pro.batch_excel_msg'),
+          message: getQuotaMessage('reports'),
         });
         return;
       }

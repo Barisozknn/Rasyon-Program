@@ -23,6 +23,7 @@ import { checkAiActivationStatus } from '../../core/aiService.js';
 import { showToast, escHtml } from '../utils.js';
 import { t, setLanguage } from '../i18n.js';
 import { updateAiTabUI } from '../app.js';
+import { openLegalModal } from './legalModal.js';
 
 const CLOUD_STATUS_ICON = { idle: 'ti-cloud', syncing: 'ti-refresh', synced: 'ti-cloud-check', pending: 'ti-clock', offline: 'ti-cloud-off', error: 'ti-alert-triangle' };
 
@@ -320,8 +321,12 @@ export async function renderSettingsPanel(container, state, options = {}) {
 
         <!-- Paketler & İletişim Butonu -->
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border);">
-          <div style="font-size:0.85rem; color:var(--text-muted);">
-            ${t('pro.packages_summary')}
+          <div style="font-size:0.85rem; color:var(--text-muted); display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+            <span>${t('pro.packages_summary')}</span>
+            <span>·</span>
+            <a href="#" id="settings-license-terms-link" style="color:var(--text-muted); text-decoration:underline; font-size:0.8rem; display:inline-flex; align-items:center; gap:3px;">
+              <i class="ti ti-shield-check"></i> ${t('legal.license_link_text')}
+            </a>
           </div>
           <button class="btn btn-outline-primary btn-sm" id="btn-open-pricing-modal">
             <i class="ti ti-shopping-cart"></i> ${t('pro.explore_packages_btn')}
@@ -424,10 +429,11 @@ export async function renderSettingsPanel(container, state, options = {}) {
 
       <!-- Kaydet / Genel -->
       <div class="card mt-2">
-        <div class="btn-row">
+        <div class="btn-row" style="flex-wrap:wrap; gap:0.5rem;">
           <button class="btn btn-primary" id="set-save"><i class="ti ti-device-floppy"></i> ${t('settings.save')}</button>
           <button class="btn btn-secondary" id="set-show-onboarding"><i class="ti ti-help-circle"></i> ${t('settings.show_onboarding')}</button>
           <button class="btn btn-secondary" id="set-reset"><i class="ti ti-arrow-back-up"></i> ${t('settings.reset')}</button>
+          <button class="btn btn-secondary" id="set-open-legal"><i class="ti ti-scale"></i> ${t('legal.modal_title')}</button>
         </div>
         <div id="set-status" class="text-small text-muted mt-1">
           ${s.updatedAt ? `${t('settings.last_saved')}: ${new Date(s.updatedAt).toLocaleString()}` : t('settings.not_customized')}
@@ -512,6 +518,14 @@ export async function renderSettingsPanel(container, state, options = {}) {
   if (btnOpenPricingModal) {
     btnOpenPricingModal.addEventListener('click', () => {
       triggerProModal();
+    });
+  }
+
+  const linkLicenseTerms = container.querySelector('#settings-license-terms-link');
+  if (linkLicenseTerms) {
+    linkLicenseTerms.addEventListener('click', (e) => {
+      e.preventDefault();
+      openLegalModal('license');
     });
   }
 
@@ -851,6 +865,11 @@ export async function renderSettingsPanel(container, state, options = {}) {
     onSettingsChange(def);
     showToast('Ayarlar varsayılana döndürüldü.', 'success');
     renderSettingsPanel(container, state, options);  // formu tazele
+  });
+
+  // ── Hukuki Bilgiler & Politikalar ──
+  container.querySelector('#set-open-legal')?.addEventListener('click', () => {
+    openLegalModal('terms');
   });
 
   // ── İletişim / E-posta Kopyalama ──
