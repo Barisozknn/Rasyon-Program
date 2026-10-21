@@ -8,7 +8,7 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import '@tabler/icons-webfont/dist/tabler-icons.min.css';
 
-import { seedFeedLibrary } from '../data/feedService.js';
+import { seedFeedLibrary, feedDelete } from '../data/feedService.js';
 import feedLibraryJSON from '../data/feedLibrary.json';
 import feedLibraryExtJSON from '../data/feedLibraryExt.json';
 import feedLibraryExt2JSON from '../data/feedLibraryExt2.json';
@@ -17,7 +17,6 @@ import feedLibraryExt4JSON from '../data/feedLibraryExt4.json';  // FAZ 16.5: ka
 import feedLibraryExt5JSON from '../data/feedLibraryExt5.json';  // FAZ 16.5: protein + yağ
 import feedLibraryExt6JSON from '../data/feedLibraryExt6.json';  // FAZ 16.5: yan ürünler
 import feedLibraryExt7JSON from '../data/feedLibraryExt7.json';  // FAZ 16.5: mineral + katkı + TR
-import feedLibraryExt8JSON from '../data/feedLibraryExt8.json';  // INRA 2018 / CVB / Feedipedia ek yemler
 import { optimizeViaWorker } from '../solver/glpkWorker.js';
 import { renderDashboardPanel } from './components/dashboardPanel.js';
 import { renderAnimalForm } from './components/animalForm.js';
@@ -833,7 +832,6 @@ async function init() {
       ...feedLibraryExt5JSON.feeds,
       ...feedLibraryExt6JSON.feeds,
       ...feedLibraryExt7JSON.feeds,
-      ...feedLibraryExt8JSON.feeds,
     ];
     // version yem SAYISINDAN türetilir → her yem eklemesinde otomatik değişir →
     // mevcut kullanıcılarda reseed tetiklenir (yoksa sabit version'da yeni yemler yüklenmez).
@@ -848,12 +846,23 @@ async function init() {
         feedLibraryExt5JSON.source,
         feedLibraryExt6JSON.source,
         feedLibraryExt7JSON.source,
-        feedLibraryExt8JSON.source,
       ].join(' + '),
-      updatedAt: feedLibraryExt8JSON.updatedAt ?? feedLibraryExt7JSON.updatedAt,
+      updatedAt: feedLibraryExt7JSON.updatedAt,
       feeds: allFeeds,
     };
     await seedFeedLibrary(merged);
+
+    // Programdan kaldırılan yemleri (INRA / CVB / Feedipedia - feedLibraryExt8) IndexedDB'den temizle
+    const REMOVED_FEED_IDS = [
+      'inra_lucerne_hay_early',
+      'inra_maize_silage_30dm',
+      'cvb_soybean_meal_44',
+      'inra_wheat_grain',
+      'feedipedia_cassava_leaf',
+    ];
+    for (const id of REMOVED_FEED_IDS) {
+      await feedDelete(id).catch(() => {});
+    }
   } catch (err) {
     console.warn('Feed seed hatası:', err);
   }

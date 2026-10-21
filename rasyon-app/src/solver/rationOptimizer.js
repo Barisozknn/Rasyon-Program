@@ -206,9 +206,10 @@ export async function optimizeRation(input) {
     ...(userHasCpOverride ? { cp_pct: composition.cp_pct } : {}),
     // C2: INRA 2018 UEL doluluk kapasitesi — system='INRA2018' ve reqs.inra mevcut ise LP'ye ilet
     // calcUELCapacity(animal) → hayvanın günlük rumen doluluk sınırı (UEL/gün)
-    ...(usedSystem === 'INRA2018' && reqs.inra?.uelCapacity?.total > 0
-      ? { uel_capacity: reqs.inra.uelCapacity.total }
-      : {}),
+    ...(usedSystem === 'INRA2018' && (
+      (typeof reqs.inra?.uelCapacity === 'number' && reqs.inra.uelCapacity > 0) ||
+      (reqs.inra?.uelCapacity?.total > 0)
+    ) ? { uel_capacity: typeof reqs.inra.uelCapacity === 'number' ? reqs.inra.uelCapacity : reqs.inra.uelCapacity.total } : {}),
   };
 
   // FAZ 19.1c: CNCPS hesap modu — iteratif motor (Sequential LP / sabit-nokta) per-feed

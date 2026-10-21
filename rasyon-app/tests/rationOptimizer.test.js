@@ -1236,6 +1236,7 @@ describe('optimizeRation — INRA 2018 entegrasyonu (FAZ 16.1)', () => {
       expect(r.inra.supply).toHaveProperty(k);
     }
     expect(r.inra.balance).toHaveProperty('limitingFactor');
+    expect(r.requirements.compositionTargets.uel_capacity).toBeGreaterThan(0);
   });
 
   it('settings.system NASEM2021 (default) ise result.inra dönmez', async () => {

@@ -22,7 +22,6 @@ import lib4 from '../src/data/feedLibraryExt4.json';
 import lib5 from '../src/data/feedLibraryExt5.json';
 import lib6 from '../src/data/feedLibraryExt6.json';
 import lib7 from '../src/data/feedLibraryExt7.json';
-import lib8 from '../src/data/feedLibraryExt8.json';
 
 const FILES = [
   { name: 'feedLibrary.json', json: lib0 },
@@ -33,7 +32,6 @@ const FILES = [
   { name: 'feedLibraryExt5.json', json: lib5 },
   { name: 'feedLibraryExt6.json', json: lib6 },
   { name: 'feedLibraryExt7.json', json: lib7 },
-  { name: 'feedLibraryExt8.json', json: lib8 },
 ];
 
 const VALID_CATEGORIES = ['roughage', 'grain', 'protein', 'byproduct', 'fat', 'mineral'];
@@ -46,7 +44,7 @@ for (const f of FILES) {
 }
 
 describe('Yem DB bütünlük — ID benzersizliği (TÜM dosyalar)', () => {
-  it('hiçbir ID çakışmıyor (9 dosya arası)', () => {
+  it('hiçbir ID çakışmıyor (8 dosya arası)', () => {
     const seen = new Map();
     const dups = [];
     for (const f of ALL) {

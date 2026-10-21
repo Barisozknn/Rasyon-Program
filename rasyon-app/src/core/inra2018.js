@@ -259,12 +259,12 @@ export function calcUFLRequirements(animal) {
   // İdame: UFL_maint = 0.041 × BW^0.75 + 0.0002 × BW (INRA 2018)
   const maintenance = UFL_MAINT_COEF * Math.pow(bw, 0.75) + UFL_MAINT_BW * bw;
 
-  // Laktasyon: süt enerji içeriği / verimlilik
-  // Süt enerji (Mcal/kg) = NRC formülü ile aynı; UFL'ye çevir
+  // Laktasyon: süt net enerji içeriği (Mcal NEL) / 1.700
+  // Süt enerjisi nelMilk zaten Net Enerji (NEL) birimindedir. 1 UFL = 1.700 Mcal NEL'dir.
+  // Bu nedenle tekrar laktasyon verimliliğine (0.60) bölünmez (standart süt ≈ 0.44 UFL/kg süt).
   const nelMilk = 0.0929 * milkFat + 0.0547 * milkProtein + (milkLactose ? 0.0395 * milkLactose : 0.192);
   const milkEnergy_mcal = milkYield * nelMilk;
-  // UFL laktasyon = süt enerjisi (Mcal) / 1.700 / verimlilik
-  const lactation = (milkEnergy_mcal / 1.700) / UFL_LACTATION_EFFICIENCY;
+  const lactation = round2(milkEnergy_mcal * NEL_TO_UFL);
 
   // Gebelik: son 3 ayda artar (INRA 2018 Tablo 2.3)
   let pregnancy = 0;

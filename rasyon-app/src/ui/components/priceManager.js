@@ -20,12 +20,7 @@ const catLabel = (cat) => { const k = `categories.${cat}`; const v = t(k); retur
 // Pazar koşullarına göre güncellenmeli; kullanıcı her zaman değiştirebilir.
 // ID'ler feedLibrary.json / feedLibraryExt.json / feedLibraryExt2.json ile eşleştirildi.
 const TR_REF_PRICES = {
-  cvb_soybean_meal_44: 24600,
-  feedipedia_cassava_leaf: 17600,
-  inra_lucerne_hay_early: 11200,
-  inra_maize_silage_30dm: 4610,
   inra_perennial_ryegrass_hay: 4900,
-  inra_wheat_grain: 14700,
   min_3nop: 66300,
   min_activated_charcoal: 64600,
   min_ammonium_chloride: 3500,
@@ -109,6 +104,7 @@ const TR_REF_PRICES = {
   min_riboflavin_b2: 1224900,
   min_rock_phosphate: 31700,
   min_rumen_protected_choline: 63400,
+  min_rumen_protected_histidine: 65150,
   min_rumen_protected_lysine: 64100,
   min_rumen_protected_methionine: 66200,
   min_salt_nacl: 3500,

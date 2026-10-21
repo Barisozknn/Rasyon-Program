@@ -16,6 +16,8 @@ import {
   dbStats,
 } from './db.js';
 
+export { feedDelete };
+
 // ─── Yem kategorileri ────────────────────────────────────────────────────────
 
 export const FEED_CATEGORIES = [

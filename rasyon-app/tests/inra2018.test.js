@@ -73,9 +73,9 @@ describe('INRA 2018 Core (FAZ 16.1)', () => {
       const req = calcUFLRequirements(cow);
       // İdame: 0.041 * 600^0.75 + 0.0002 * 600 = 4.97 + 0.12 = 5.09
       expect(req.maintenance).toBeCloseTo(5.09, 1);
-      // Laktasyon: 35 kg süt. Enerji = ~0.70 Mcal/kg -> ~24.5 Mcal
-      // UFL = (24.5 / 1.7) / 0.60 = ~24 UFL
-      expect(req.lactation).toBeGreaterThan(20);
+      // Laktasyon: 35 kg süt. Enerji = ~0.70 Mcal/kg -> ~24.55 Mcal
+      // UFL = 24.55 / 1.700 = ~14.44 UFL (standart süt ≈ 0.41-0.44 UFL/kg)
+      expect(req.lactation).toBeCloseTo(14.44, 1);
       expect(req.total).toBeCloseTo(req.maintenance + req.lactation, 1);
     });
 
