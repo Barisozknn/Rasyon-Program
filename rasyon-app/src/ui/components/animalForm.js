@@ -807,8 +807,8 @@ function updateCalc(form, state, container) {
     const formulaNumber = (value, digits = 0) => Number.isFinite(value) ? value.toFixed(digits) : '—';
     const isNasemMP = hasMpBreakdown && mp.raw && Number.isFinite(mp.raw.targetEfficiency);
     const mpMaintenanceFormula = isNasemMP
-      ? `((${formulaNumber(mp.raw.fecalTP)} + ${formulaNumber(mp.raw.scurfTP, 1)}) / ${formulaNumber(mp.raw.targetEfficiency, 2)} + ${formulaNumber(mp.urine)} / 1)`
-      : `(3.8 × ${formulaNumber(animal.bw)}^0.75)`;
+      ? `(${formulaNumber(mp.raw.fecalTP)} + ${formulaNumber(mp.raw.scurfTP, 1)}) / ${formulaNumber(mp.raw.targetEfficiency, 2)} + ${formulaNumber(mp.urine)}`
+      : `3.8 × ${formulaNumber(animal.bw)}^0.75`;
     const mpMilkFormula = isNasemMP
       ? `(${formulaNumber(mp.raw.milkTP)} / ${formulaNumber(mp.raw.targetEfficiency, 2)})`
       : `(${formulaNumber(animal.milkYield)} × ${formulaNumber(animal.milkProtein, 1)} × 10 / 0.67)`;
@@ -871,7 +871,11 @@ function updateCalc(form, state, container) {
               <tr class="text-muted" style="font-size:0.9em"><td style="padding-left:1.5rem">└ ${lblMpFecal} (${formulaNumber(mp.raw.fecalTP)} / ${formulaNumber(mp.raw.targetEfficiency, 2)})</td><td class="num">${n0(mp.fecal)} g</td></tr>
               <tr class="text-muted" style="font-size:0.9em"><td style="padding-left:1.5rem">└ ${lblMpUrine} (${formulaNumber(mp.urine)} / 1)</td><td class="num">${n0(mp.urine)} g</td></tr>
               <tr class="text-muted" style="font-size:0.9em"><td style="padding-left:1.5rem">└ ${lblMpScurf} (${formulaNumber(mp.raw.scurfTP, 1)} / ${formulaNumber(mp.raw.targetEfficiency, 2)})</td><td class="num">${n0(mp.scurf)} g</td></tr>
-            ` : ''}
+            ` : (mp.fecal > 0 ? `
+              <tr class="text-muted" style="font-size:0.9em"><td style="padding-left:1.5rem">└ ${lblMpFecal} (Bazal endojen dışkı)</td><td class="num">${n0(mp.fecal)} g</td></tr>
+              <tr class="text-muted" style="font-size:0.9em"><td style="padding-left:1.5rem">└ ${lblMpUrine} (2.75×BW^0.5 / 0.67)</td><td class="num">${n0(mp.urinary)} g</td></tr>
+              <tr class="text-muted" style="font-size:0.9em"><td style="padding-left:1.5rem">└ ${lblMpScurf} (0.2×BW^0.6 / 0.67)</td><td class="num">${n0(mp.scurf)} g</td></tr>
+            ` : '')}
             <tr><td>${t('acalc.mp_milk')} <span class="text-muted">${mpMilkFormula}</span></td><td class="num">${n0(mp.lactation)} g</td></tr>
             <tr><td>${t('acalc.mp_preg')} <span class="text-muted">${mpPregnancyFormula}</span></td><td class="num">${n0(mp.pregnancy)} g</td></tr>
             ${mp.growth ? `<tr><td>${t('acalc.mp_growth')}</td><td class="num">${n0(mp.growth)} g</td></tr>` : ''}

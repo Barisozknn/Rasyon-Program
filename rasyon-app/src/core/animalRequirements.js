@@ -28,7 +28,7 @@ import { calcUFLRequirements, calcPDIRequirements, calcUELCapacity } from './inr
 // (iteratif CNCPS) FAZ 19 hedefidir. Etiketler bu gerçeği yansıtır.
 export const REQUIREMENT_SYSTEMS = {
   NASEM2021: { label: 'NRC 2001 çekirdek + NASEM 2021 güncellemeleri (idame/BCS/AA/mineral)', maintenance: '0.10×BW^0.75', mpMaintenance: 'faktöriyel idrar+dışkı+tüy', bcsMobilization: '84 Mcal/BCS' },
-  NRC2001:   { label: 'NRC 2001 (7. baskı, klasik)', maintenance: '0.08×BW^0.75', mpMaintenance: '3.8×BW^0.75', bcsMobilization: '62.56 Mcal/BCS' },
+  NRC2001:   { label: 'NRC 2001 (7. baskı, klasik)', maintenance: '0.08×BW^0.75', mpMaintenance: '3.8×BW^0.75 (faktöriyel idrar+tüy+dışkı)', bcsMobilization: '62.56 Mcal/BCS' },
   INRA2018:  { label: 'INRA 2018 — UFL/PDIE/PDIN/UEL LP kısıtları + NASEM 2021 taban', maintenance: '0.041×BW^0.75 UFL', protein: 'PDIE/PDIN', fill: 'UEL' },  // FAZ 16.1 güncelleme
 };
 export const DEFAULT_REQUIREMENT_SYSTEM = 'NASEM2021';
@@ -366,7 +366,7 @@ export function calcAllRequirements(animal, options = {}) {
   const rationNDF = options.compTargets?.ndf_pct?.min || 32;
   let mp = effectiveSystem === 'NASEM2021'
     ? calcMPRequirementsNASEM(animal, dmi_kg, rationNDF)
-    : calcMPRequirements(animal);
+    : calcMPRequirements(animal, dmi_kg);
 
   // FAZ 13.10: Primipar (1. laktasyon) büyüme bileşeni — NRC 2001 Bölüm 11
   // Laktasyondaki 1. parite inek henüz olgun ağırlığına ulaşmadığından

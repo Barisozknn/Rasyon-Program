@@ -245,12 +245,32 @@ export function mpGrowth(adg_kg, re) {
 
 /**
  * Metabolize Edilebilir Protein İdame Gereksinimi
- * NRC 2001 Eq. 3-1
+ * NRC 2001 Eq. 3-1 & Faktöriyel İdame (Bölüm 2 & Tablo 14-1)
+ *
+ * NRC 2001'de laktasyondaki süt inekleri için normatif idame formülü:
+ *   MP_maint = 3.8 × BW^0.75 (g/gün)
+ * Bu değer hayvanın bazal endojen idrar, tüy/deri ve endojen dışkı kayıplarının
+ * toplamını standart tüketim düzeyinde entegre olarak kapsar (Wilkerson et al. 1993, NRC 2001).
+ *
+ * Opsiyonel dinamik mod (dynamicFecal: true):
+ *   İdrar MP: 2.75 * BW^0.50 / 0.67
+ *   Tüy MP: 0.20 * BW^0.60 / 0.67
+ *   Endojen Fekal MP: DMI * (11.875 / 0.67) g MP/kg KMT (1.9 g N/kg KMT * 6.25 / 0.67)
+ *
  * @param {number} bw - Canlı ağırlık (kg)
+ * @param {number} [dmi=0] - Kuru madde tüketimi (kg/gün, opsiyonel dinamik mod için)
+ * @param {object} [options={}] - { dynamicFecal: boolean }
  * @returns {number} MP_idame (g/gün)
  */
-export function mpMaintenance(bw) {
-  return 3.8 * Math.pow(bw, 0.75);
+export function mpMaintenance(bw, dmi = 0, options = {}) {
+  const baseMaint = 3.8 * Math.pow(bw, 0.75);
+  if (options?.dynamicFecal && Number.isFinite(dmi) && dmi > 0) {
+    const urinaryMP = (2.75 * Math.pow(bw, 0.50)) / 0.67;
+    const scurfMP = (0.20 * Math.pow(bw, 0.60)) / 0.67;
+    const fecalMP = dmi * (11.875 / 0.67);
+    return urinaryMP + scurfMP + fecalMP;
+  }
+  return baseMaint;
 }
 
 /**
@@ -331,9 +351,11 @@ export function calcMPSupply(mcp, rup_g, rupIntD = 80) {
 /**
  * Toplam MP Gereksinimleri
  * @param {object} animal - Hayvan profili
+ * @param {number} [dmi=0] - Kuru madde tüketimi (kg/gün, opsiyonel)
+ * @param {object} [options={}] - Opsiyonel ayarlar ({ dynamicFecal: boolean })
  * @returns {object} MP gereksinim bileşenleri (g/gün)
  */
-export function calcMPRequirements(animal) {
+export function calcMPRequirements(animal, dmi = 0, options = {}) {
   const { bw, milkYield, milkProtein, pregnant, gestDays, pregnancyMonth } = animal;
 
   // Gebelik günü: UI'da ay olarak girilir, gestDays yoksa aydan türet
@@ -341,16 +363,41 @@ export function calcMPRequirements(animal) {
     ? gestDays
     : (Number.isFinite(pregnancyMonth) ? pregnancyMonth * 30 : 0);
 
-  const maintenance = mpMaintenance(bw);
+  const effectiveDmi = (Number.isFinite(dmi) && dmi > 0)
+    ? dmi
+    : (Number.isFinite(animal.dmi) && animal.dmi > 0 ? animal.dmi : 0);
+
+  const isDynamic = Boolean(options?.dynamicFecal || animal.nrcDynamicFecal);
+  const maintenance = mpMaintenance(bw, effectiveDmi, { dynamicFecal: isDynamic });
+
+  // NRC 2001 Faktöriyel Dağılım Bileşenleri (Tablo 14-1 & Bölüm 5)
+  const urinaryMP = (2.75 * Math.pow(bw, 0.50)) / 0.67;
+  const scurfMP = (0.20 * Math.pow(bw, 0.60)) / 0.67;
+  const fecalMP = isDynamic && effectiveDmi > 0
+    ? effectiveDmi * (11.875 / 0.67)
+    : Math.max(0, maintenance - urinaryMP - scurfMP);
+
   const lactation = mpLactation(milkYield, milkProtein);
   const pregnancy = pregnant ? mpPregnancy(effectiveGestDays) : 0;
-  const total = maintenance + lactation + pregnancy;
+  const roundedMaint = Math.round(maintenance);
+  const roundedLact = Math.round(lactation);
+  const roundedPreg = Math.round(pregnancy);
+  const roundedUrinary = Math.round(urinaryMP);
+  const roundedScurf = Math.round(scurfMP);
+  const roundedFecal = isDynamic && effectiveDmi > 0
+    ? Math.round(fecalMP)
+    : Math.max(0, roundedMaint - roundedUrinary - roundedScurf);
+  const total = roundedMaint + roundedLact + roundedPreg;
 
   return {
-    maintenance: Math.round(maintenance),
-    lactation: Math.round(lactation),
-    pregnancy: Math.round(pregnancy),
-    total: Math.round(total),
+    maintenance: roundedMaint,
+    lactation: roundedLact,
+    pregnancy: roundedPreg,
+    total,
+    urinary: roundedUrinary,
+    scurf: roundedScurf,
+    fecal: roundedFecal,
+    source: 'NRC2001',
   };
 }
 

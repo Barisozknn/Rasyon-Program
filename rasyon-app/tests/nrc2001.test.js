@@ -163,6 +163,27 @@ describe('MP Gereksinimleri', () => {
     const low = calcMPRequirements({ ...base, milkYield: 20 });
     expect(high.total).toBeGreaterThan(low.total);
   });
+
+  it('NRC 2001 faktöriyel MP bileşenleri (idrar, tüy, fekal) idame toplamını verir', () => {
+    const mp = calcMPRequirements({
+      bw: 650, milkYield: 25, milkProtein: 3.1, pregnant: false, gestDays: 0,
+    });
+    expect(mp.urinary).toBeCloseTo(105, 0);
+    expect(mp.scurf).toBeCloseTo(15, 0);
+    expect(mp.fecal).toBeCloseTo(369, 0);
+    expect(mp.maintenance).toBe(mp.urinary + mp.scurf + mp.fecal);
+    expect(mp.maintenance).toBeCloseTo(489, 0);
+    expect(mp.lactation).toBeCloseTo(1157, 0);
+    expect(mp.total).toBe(mp.maintenance + mp.lactation);
+  });
+
+  it('Dinamik fekal modu açıkken KMT arttıkça MP idame artar', () => {
+    const base = { bw: 600, milkYield: 30, milkProtein: 3.2, pregnant: false, gestDays: 0 };
+    const standard = calcMPRequirements(base, 20);
+    const dynamicHigh = calcMPRequirements(base, 25, { dynamicFecal: true });
+    expect(dynamicHigh.fecal).toBeGreaterThan(standard.fecal);
+    expect(dynamicHigh.maintenance).toBeGreaterThan(standard.maintenance);
+  });
 });
 
 describe('MCP Sentezi', () => {
