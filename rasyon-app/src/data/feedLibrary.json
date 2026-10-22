@@ -1,7 +1,7 @@
 {
-  "version": "1.4-FA",
+  "version": "1.5-INRA",
   "source": "NRC 2001 Table 15-1/15-2a + INRA 2018 + Turkey-specific",
-  "updatedAt": "2026-05-25",
+  "updatedAt": "2026-10-21",
   "feeds": [
     {
       "id": "tr_corn_silage_early",
@@ -76,7 +76,11 @@
         "c18_3": 6
       },
       "lignin": 3,
-      "bcarotene": 15
+      "bcarotene": 15,
+      "inraUFL": 0.82,
+      "inraPDIE": 52,
+      "inraPDIN": 48,
+      "inraUEL": 1.08
     },
     {
       "id": "tr_corn_silage_mid",
@@ -151,7 +155,11 @@
         "c18_3": 6
       },
       "lignin": 3.5,
-      "bcarotene": 15
+      "bcarotene": 15,
+      "inraUFL": 0.85,
+      "inraPDIE": 56,
+      "inraPDIN": 51,
+      "inraUEL": 1.02
     },
     {
       "id": "tr_corn_silage_late",
@@ -226,7 +234,11 @@
         "c18_3": 5
       },
       "lignin": 4.5,
-      "bcarotene": 15
+      "bcarotene": 15,
+      "inraUFL": 0.87,
+      "inraPDIE": 58,
+      "inraPDIN": 53,
+      "inraUEL": 0.98
     },
     {
       "id": "nrc_alfalfa_hay_1cut",
@@ -301,7 +313,11 @@
         "c18_3": 53
       },
       "lignin": 6.5,
-      "bcarotene": 35
+      "bcarotene": 35,
+      "inraUFL": 0.73,
+      "inraPDIE": 85,
+      "inraPDIN": 105,
+      "inraUEL": 1.15
     },
     {
       "id": "nrc_alfalfa_hay_2cut",
@@ -379,7 +395,11 @@
         "c18_3": 54
       },
       "lignin": 7.5,
-      "bcarotene": 35
+      "bcarotene": 35,
+      "inraUFL": 0.68,
+      "inraPDIE": 78,
+      "inraPDIN": 98,
+      "inraUEL": 1.2
     },
     {
       "id": "nrc_alfalfa_hay_3cut",
@@ -454,7 +474,11 @@
         "c18_3": 54
       },
       "lignin": 8.5,
-      "bcarotene": 35
+      "bcarotene": 35,
+      "inraUFL": 0.65,
+      "inraPDIE": 72,
+      "inraPDIN": 92,
+      "inraUEL": 1.25
     },
     {
       "id": "tr_wheat_straw",
@@ -529,7 +553,11 @@
         "c18_3": 19
       },
       "lignin": 12,
-      "bcarotene": 2
+      "bcarotene": 2,
+      "inraUFL": 0.42,
+      "inraPDIE": 35,
+      "inraPDIN": 22,
+      "inraUEL": 1.45
     },
     {
       "id": "tr_barley_straw",
@@ -604,7 +632,11 @@
         "c18_3": 18
       },
       "lignin": 11.5,
-      "bcarotene": 2
+      "bcarotene": 2,
+      "inraUFL": 0.46,
+      "inraPDIE": 38,
+      "inraPDIN": 26,
+      "inraUEL": 1.4
     },
     {
       "id": "nrc_grass_hay",
@@ -679,7 +711,11 @@
         "c18_3": 59
       },
       "lignin": 5.5,
-      "bcarotene": 15
+      "bcarotene": 15,
+      "inraUFL": 0.68,
+      "inraPDIE": 60,
+      "inraPDIN": 65,
+      "inraUEL": 1.25
     },
     {
       "id": "tr_triticale_silage",
@@ -754,7 +790,11 @@
         "c18_3": 34
       },
       "lignin": 5,
-      "bcarotene": 25
+      "bcarotene": 25,
+      "inraUFL": 0.75,
+      "inraPDIE": 62,
+      "inraPDIN": 58,
+      "inraUEL": 1.15
     },
     {
       "id": "nrc_corn_silage_std",
@@ -832,7 +872,11 @@
         "c18_3": 6
       },
       "lignin": 3.5,
-      "bcarotene": 15
+      "bcarotene": 15,
+      "inraUFL": 0.84,
+      "inraPDIE": 55,
+      "inraPDIN": 51,
+      "inraUEL": 1.05
     },
     {
       "id": "nrc_corn_grain_coarse",
@@ -908,7 +952,11 @@
         "protKdB2": 3,
         "protKdB3": 0.5,
         "c18_3": 3
-      }
+      },
+      "inraUFL": 1.07,
+      "inraPDIE": 88,
+      "inraPDIN": 70,
+      "inraUEL": 0.38
     },
     {
       "id": "nrc_corn_grain_fine",
@@ -982,7 +1030,11 @@
         "protKdB2": 3,
         "protKdB3": 0.5,
         "c18_3": 3
-      }
+      },
+      "inraUFL": 1.07,
+      "inraPDIE": 88,
+      "inraPDIN": 70,
+      "inraUEL": 0.38
     },
     {
       "id": "tr_barley_grain",
@@ -1055,7 +1107,11 @@
         "protKdB2": 5,
         "protKdB3": 0.5,
         "c18_3": 5
-      }
+      },
+      "inraUFL": 1,
+      "inraPDIE": 86,
+      "inraPDIN": 79,
+      "inraUEL": 0.5
     },
     {
       "id": "nrc_wheat_grain",
@@ -1128,7 +1184,11 @@
         "protKdB2": 6,
         "protKdB3": 0.5,
         "c18_3": 4
-      }
+      },
+      "inraUFL": 1.08,
+      "inraPDIE": 92,
+      "inraPDIN": 85,
+      "inraUEL": 0.45
     },
     {
       "id": "tr_wheat_bran",
@@ -1193,7 +1253,11 @@
         "protKdB2": 6,
         "protKdB3": 0.5,
         "c18_3": 5
-      }
+      },
+      "inraUFL": 0.73,
+      "inraPDIE": 107,
+      "inraPDIN": 109,
+      "inraUEL": 0.6
     },
     {
       "id": "nrc_soybean_meal_48",
@@ -1269,7 +1333,11 @@
         "protKdB2": 5,
         "protKdB3": 0.5,
         "c18_3": 8
-      }
+      },
+      "inraUFL": 1.08,
+      "inraPDIE": 290,
+      "inraPDIN": 298,
+      "inraUEL": 0.45
     },
     {
       "id": "nrc_soybean_meal_44",
@@ -1342,7 +1410,11 @@
         "protKdB2": 5,
         "protKdB3": 0.5,
         "c18_3": 8
-      }
+      },
+      "inraUFL": 1.02,
+      "inraPDIE": 265,
+      "inraPDIN": 275,
+      "inraUEL": 0.5
     },
     {
       "id": "tr_cottonseed_meal",
@@ -1415,7 +1487,11 @@
         "protKdB2": 3,
         "protKdB3": 0.4,
         "c18_3": 1
-      }
+      },
+      "inraUFL": 0.85,
+      "inraPDIE": 195,
+      "inraPDIN": 215,
+      "inraUEL": 0.55
     },
     {
       "id": "tr_whole_cottonseed",
@@ -1483,7 +1559,11 @@
         "c18_1": 18,
         "c18_2": 53,
         "c18_3": 1
-      }
+      },
+      "inraUFL": 1.15,
+      "inraPDIE": 145,
+      "inraPDIN": 135,
+      "inraUEL": 0.65
     },
     {
       "id": "tr_sunflower_meal",
@@ -1556,7 +1636,11 @@
         "protKdB2": 4,
         "protKdB3": 0.5,
         "c18_3": 1
-      }
+      },
+      "inraUFL": 0.72,
+      "inraPDIE": 145,
+      "inraPDIN": 190,
+      "inraUEL": 0.65
     },
     {
       "id": "nrc_canola_meal",
@@ -1629,7 +1713,11 @@
         "protKdB2": 4,
         "protKdB3": 0.5,
         "c18_3": 10
-      }
+      },
+      "inraUFL": 0.9,
+      "inraPDIE": 180,
+      "inraPDIN": 220,
+      "inraUEL": 0.55
     },
     {
       "id": "nrc_blood_meal",
@@ -1838,7 +1926,11 @@
         "protKdB2": 3,
         "protKdB3": 0.5,
         "c18_3": 2
-      }
+      },
+      "inraUFL": 1.05,
+      "inraPDIE": 190,
+      "inraPDIN": 175,
+      "inraUEL": 0.6
     },
     {
       "id": "nrc_brewers_grains_wet",
@@ -1911,7 +2003,11 @@
         "protKdB2": 4,
         "protKdB3": 0.8,
         "c18_3": 5
-      }
+      },
+      "inraUFL": 0.82,
+      "inraPDIE": 145,
+      "inraPDIN": 155,
+      "inraUEL": 0.85
     },
     {
       "id": "nrc_beet_pulp_dried",
@@ -1971,7 +2067,11 @@
         "c18_1": 18,
         "c18_2": 48,
         "c18_3": 4
-      }
+      },
+      "inraUFL": 0.91,
+      "inraPDIE": 70,
+      "inraPDIN": 63,
+      "inraUEL": 0.95
     },
     {
       "id": "nrc_citrus_pulp_dried",
@@ -2031,7 +2131,11 @@
         "c18_1": 18,
         "c18_2": 45,
         "c18_3": 3
-      }
+      },
+      "inraUFL": 0.92,
+      "inraPDIE": 65,
+      "inraPDIN": 45,
+      "inraUEL": 0.85
     },
     {
       "id": "tr_molasses_beet",
@@ -2084,7 +2188,11 @@
       "lys": 2.2,
       "met": 0.8,
       "pricePerTon": 0,
-      "comment": "Lezzetlilik artırıcı; DCAD'ı bozar (yüksek K)"
+      "comment": "Lezzetlilik artırıcı; DCAD'ı bozar (yüksek K)",
+      "inraUFL": 0.86,
+      "inraPDIE": 33,
+      "inraPDIN": 37,
+      "inraUEL": 0.1
     },
     {
       "id": "nrc_calcium_soap_fat",
@@ -2122,7 +2230,11 @@
         "c18_1": 35,
         "c18_2": 9,
         "c18_3": 1
-      }
+      },
+      "inraUFL": 2.2,
+      "inraPDIE": 0,
+      "inraPDIN": 0,
+      "inraUEL": 0
     },
     {
       "id": "nrc_whole_soybean",
@@ -2190,7 +2302,11 @@
         "c18_1": 23,
         "c18_2": 53,
         "c18_3": 8
-      }
+      },
+      "inraUFL": 1.25,
+      "inraPDIE": 185,
+      "inraPDIN": 235,
+      "inraUEL": 0.5
     },
     {
       "id": "min_limestone",
@@ -2520,7 +2636,11 @@
       "s": 0,
       "cl": 0,
       "pricePerTon": 0,
-      "comment": "NPN kaynağı; max 1% KM; RDP tamamen; amonyak zehirlenmesi riski"
+      "comment": "NPN kaynağı; max 1% KM; RDP tamamen; amonyak zehirlenmesi riski",
+      "inraUFL": 0,
+      "inraPDIE": 0,
+      "inraPDIN": 288,
+      "inraUEL": 0
     },
     {
       "id": "tr_alfalfa_silage",
@@ -2587,7 +2707,11 @@
       "protKdB2": 6,
       "protKdB3": 1,
       "comment": "Fermente yonca; yüksek tampon kapasite; NDF pH etkisi",
-      "bcarotene": 40
+      "bcarotene": 40,
+      "inraUFL": 0.74,
+      "inraPDIE": 75,
+      "inraPDIN": 95,
+      "inraUEL": 1.12
     },
     {
       "id": "tr_grass_silage",
@@ -2654,7 +2778,11 @@
       "protKdB2": 4,
       "protKdB3": 0.8,
       "comment": "Nem kontrolü kritik; butirik asit riski",
-      "bcarotene": 250
+      "bcarotene": 250,
+      "inraUFL": 0.8,
+      "inraPDIE": 70,
+      "inraPDIN": 76,
+      "inraUEL": 1.1
     },
     {
       "id": "tr_oat_hay",
@@ -2721,7 +2849,11 @@
       "protKdB2": 4,
       "protKdB3": 0.8,
       "comment": "Türkiye'de yaygın; iyi fiziksel etkin NDF kaynağı",
-      "bcarotene": 15
+      "bcarotene": 15,
+      "inraUFL": 0.64,
+      "inraPDIE": 52,
+      "inraPDIN": 54,
+      "inraUEL": 1.28
     },
     {
       "id": "tr_oat_silage",
@@ -2855,7 +2987,11 @@
       "protKdB2": 6,
       "protKdB3": 1,
       "comment": "Türkiye'de yaygın baklagil yem bitkisi; iyi protein kaynağı",
-      "bcarotene": 15
+      "bcarotene": 15,
+      "inraUFL": 0.7,
+      "inraPDIE": 80,
+      "inraPDIN": 92,
+      "inraUEL": 1.22
     },
     {
       "id": "tr_sunflower_silage",
@@ -3316,7 +3452,11 @@
       "protKdB2": 4,
       "protKdB3": 0.8,
       "comment": "Yüksek nişasta; dane misirin rutubet korunmuş alternatifi",
-      "bcarotene": 25
+      "bcarotene": 25,
+      "inraUFL": 1.05,
+      "inraPDIE": 80,
+      "inraPDIN": 62,
+      "inraUEL": 0.65
     },
     {
       "id": "nrc_oat_grain",
@@ -3382,7 +3522,11 @@
       "protKdB1": 20,
       "protKdB2": 5,
       "protKdB3": 0.5,
-      "comment": "Beta-glukan içeriği rumen tamponlamasına katkı"
+      "comment": "Beta-glukan içeriği rumen tamponlamasına katkı",
+      "inraUFL": 0.88,
+      "inraPDIE": 75,
+      "inraPDIN": 72,
+      "inraUEL": 0.6
     },
     {
       "id": "nrc_grain_sorghum",
@@ -3582,7 +3726,11 @@
       "protKdB1": 12,
       "protKdB2": 3,
       "protKdB3": 0.5,
-      "comment": "Jelatinizasyon ile nişasta KM sindirimi %95+; etkin flaking önemli"
+      "comment": "Jelatinizasyon ile nişasta KM sindirimi %95+; etkin flaking önemli",
+      "inraUFL": 1.12,
+      "inraPDIE": 92,
+      "inraPDIN": 72,
+      "inraUEL": 0.35
     },
     {
       "id": "nrc_soybean_hulls",
@@ -3823,7 +3971,11 @@
       "protKdB1": 5,
       "protKdB2": 2,
       "protKdB3": 0.4,
-      "comment": "Mükemmel Met kaynağı; Lys çok düşük; zeinin yüksek RUP'una dikkat"
+      "comment": "Mükemmel Met kaynağı; Lys çok düşük; zeinin yüksek RUP'una dikkat",
+      "inraUFL": 1.15,
+      "inraPDIE": 340,
+      "inraPDIN": 375,
+      "inraUEL": 0.4
     },
     {
       "id": "nrc_corn_gluten_feed",
@@ -4111,7 +4263,11 @@
       "protKdB1": 15,
       "protKdB2": 4,
       "protKdB3": 0.8,
-      "comment": "Şeker fabrikası yakınında ekonomik; nakliyede kuru ağırlık bazı önemli"
+      "comment": "Şeker fabrikası yakınında ekonomik; nakliyede kuru ağırlık bazı önemli",
+      "inraUFL": 0.9,
+      "inraPDIE": 68,
+      "inraPDIN": 60,
+      "inraUEL": 1
     },
     {
       "id": "tr_tomato_pomace",
@@ -4487,7 +4643,11 @@
       "lys": 0,
       "met": 0,
       "pricePerTon": 0,
-      "comment": "Yüksek erime noktası; rumen bypass; laktasyonun başında enerji dengesi için"
+      "comment": "Yüksek erime noktası; rumen bypass; laktasyonun başında enerji dengesi için",
+      "inraUFL": 2.3,
+      "inraPDIE": 0,
+      "inraPDIN": 0,
+      "inraUEL": 0
     },
     {
       "id": "min_calcium_sulfate",

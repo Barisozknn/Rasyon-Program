@@ -10,6 +10,7 @@ import { getSettings } from '../../data/settings.js';
 import { escHtml, showToast } from '../utils.js';
 import { t, feedDisplayName } from '../i18n.js';
 import { recommendations } from '../../data/recommendations.js';
+import { isUserPro } from '../../core/licenseManager.js';
 
 // FAZ 22.1 — Gevşetme önceliği UI: kullanıcı-dostu gruplar → softConstraints token'ları.
 // Grup sırası concat edildiğinde RELAX_PRIORITY'yi BİREBİR üretir (kullanıcı dokunmazsa
@@ -126,13 +127,37 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
   const isCloseUp = stage === 'close_up';
   const notes = buildDynamicNotes(stageDefaults, state.animal, stage);
 
-  // FAZ 12 Madde 6: NEL & MP placeholder için hesaplanan değerler
+  // Bilim sistemi: Kullanıcının Ayarlar'dan seçtiği Gereksinim Sistemi (INRA2018, NASEM2021, NRC2001)
+  const activeSystem = getSettings()?.science?.system || 'NASEM2021';
+  const isINRA = activeSystem === 'INRA2018';
+
+  // Sistem değiştiğinde (ör. kullanıcı Ayarlar'da sistemi değiştirdiğinde) eski sisteme ait
+  // composition override'ları temizle ki kısıt çelişkisi / sızıntı olmasın.
+  if (state._activeSystem && state._activeSystem !== activeSystem) {
+    state.composition = undefined;
+    state._compositionSig = undefined;
+  }
+  state._activeSystem = activeSystem;
+  state.system = activeSystem;
+
+  // FAZ 12 Madde 6: NEL & MP veya INRA (UFL/PDI/UEL) placeholder için hesaplanan değerler
   let reqsForPlaceholder = null;
   try {
-    if (state.animal && state.animal.bw) reqsForPlaceholder = calcAllRequirements(state.animal, { preset });
+    if (state.animal && state.animal.bw) {
+      reqsForPlaceholder = calcAllRequirements(state.animal, { preset, system: activeSystem });
+    }
   } catch (_) {}
   const nelHint = reqsForPlaceholder ? reqsForPlaceholder.nel.total.toFixed(1) : '';
   const mpHint  = reqsForPlaceholder ? reqsForPlaceholder.mp.total.toFixed(0)  : '';
+
+  // INRA 2018 placeholder değerleri (UFL / PDI / UEL) — hayvan profilinden hesaplanan gereksinimler
+  let inraUflHint = '', inraPdiHint = '', inraUelHint = '';
+  if (isINRA && reqsForPlaceholder?.inra?.lp) {
+    const inraLp = reqsForPlaceholder.inra.lp;
+    if (inraLp.ufl_day      != null) inraUflHint = inraLp.ufl_day.toFixed(2);
+    if (inraLp.pdie_g       != null) inraPdiHint = inraLp.pdie_g.toFixed(0);
+    if (inraLp.uel_capacity != null) inraUelHint = inraLp.uel_capacity.toFixed(2);
+  }
 
   // denetim #2: İleri kısıt placeholder'ları — iz mineral (mg/gün) + vitamin (IU/gün) gereksinimi
   const tmReq = reqsForPlaceholder?.traceMinerals || {};
@@ -228,6 +253,12 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
             ${isCloseUp ? `<br>${t('ration.anionic_warning')}` : ''}
           </div>
 
+          <!-- Aktif Bilim Sistemi Bilgisi (Ayarlar'dan yönetilir) -->
+          <div style="margin:0.4rem 0 0.6rem; display:flex; align-items:center; gap:0.4rem; font-size:0.85rem; color:var(--text-muted,#6b7280)">
+            <i class="ti ti-flask" style="color:var(--primary,#2563eb)"></i>
+            <span>${t('settings.science_system')}: <strong style="color:var(--text,#1e293b)">${isINRA ? 'INRA 2018' : (activeSystem === 'NRC2001' ? 'NRC 2001' : 'NASEM 2021')}</strong></span>
+          </div>
+
           <!-- FAZ 12 Madde 8: Preset seçici -->
           <div class="form-group" style="margin:0.5rem 0">
             <label>${t('ration.preset_label')}</label>
@@ -239,6 +270,22 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
             <span class="hint">${presetDesc(preset)}</span>
           </div>
 
+          ${isINRA ? `
+          <!-- INRA 2018 modu: UFL / PDI / UEL kısıt satırları -->
+          <div class="section-title" style="color:var(--primary)">${t('ration.inra_energy_protein')}</div>
+          <div class="info-box" style="margin-top:0.3rem; margin-bottom:0.5rem; font-size:0.82rem; border-left:3px solid var(--primary)">
+            ${t('ration.inra_override_note')}
+          </div>
+          <div class="constraint-grid">
+            ${constraintRow('ufl_day', t('ration.ufl_label'), compOverride.ufl_day || {}, { minPh: inraUflHint, maxPh: '—' })}
+            ${constraintRow('pdi_g',   t('ration.pdi_label'), compOverride.pdi_g   || {}, { minPh: inraPdiHint, maxPh: '—' })}
+            ${constraintRow('uel_cap', t('ration.uel_label'), compOverride.uel_cap || {}, { minPh: '—', maxPh: inraUelHint })}
+          </div>
+          <div class="info-box" style="margin-top:0.4rem; font-size:0.82rem">
+            ${t('ration.ufl_info')}
+          </div>
+          ` : `
+          <!-- NASEM / NRC modu: mevcut NEL / MP satırları -->
           <div class="section-title">${t('ration.energy_protein')}</div>
           <div class="constraint-grid">
             ${constraintRow('nel_mcal', t('ration.nel'), compOverride.nel_mcal || {}, { minPh: nelHint, maxPh: '—' })}
@@ -247,6 +294,7 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
           <div class="info-box" style="margin-top:0.4rem; font-size:0.82rem">
             ${t('ration.nelmp_info')}
           </div>
+          `}
 
           <hr class="divider" />
           <div class="section-title">${t('ration.carb_fiber')}</div>
@@ -1034,6 +1082,9 @@ async function handleOptimizeClick(container, state, onOptimize) {
   const relaxPriority = Array.isArray(state.relaxPriority) && state.relaxPriority.length
     ? expandRelaxPriority(currentRelaxOrder(state)) : undefined;
 
+  // Bilim sistemi Ayarlar'daki gereksinim sisteminden gelir (INRA2018, NASEM2021, NRC2001)
+  const scienceSystem = getSettings()?.science?.system || 'NASEM2021';
+
   await onOptimize({
     animal: state.animal,
     feeds,
@@ -1048,6 +1099,7 @@ async function handleOptimizeClick(container, state, onOptimize) {
     dmiSlack,     // denetim #7: KMT tolerans bandı (±oran)
     hardConstraints,  // #2: zorunlu kısıtlar
     relaxPriority,    // FAZ 22.1: gevşetme öncelik sırası (undefined → RELAX_PRIORITY default)
+    system: scienceSystem,  // Ayarlar'dan gelen bilim sistemi
   });
 }
 

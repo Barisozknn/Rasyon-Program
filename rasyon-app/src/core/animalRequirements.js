@@ -29,7 +29,7 @@ import { calcUFLRequirements, calcPDIRequirements, calcUELCapacity } from './inr
 export const REQUIREMENT_SYSTEMS = {
   NASEM2021: { label: 'NRC 2001 çekirdek + NASEM 2021 güncellemeleri (idame/BCS/AA/mineral)', maintenance: '0.10×BW^0.75', mpMaintenance: 'faktöriyel idrar+dışkı+tüy', bcsMobilization: '84 Mcal/BCS' },
   NRC2001:   { label: 'NRC 2001 (7. baskı, klasik)', maintenance: '0.08×BW^0.75', mpMaintenance: '3.8×BW^0.75', bcsMobilization: '62.56 Mcal/BCS' },
-  INRA2018:  { label: 'INRA 2018 (rapor katmanı — formülasyon NASEM ile)', maintenance: '0.041×BW^0.75 UFL', protein: 'PDIE/PDIN', fill: 'UEL' },  // FAZ 16.1
+  INRA2018:  { label: 'INRA 2018 — UFL/PDIE/PDIN/UEL LP kısıtları + NASEM 2021 taban', maintenance: '0.041×BW^0.75 UFL', protein: 'PDIE/PDIN', fill: 'UEL' },  // FAZ 16.1 güncelleme
 };
 export const DEFAULT_REQUIREMENT_SYSTEM = 'NASEM2021';
 
@@ -414,13 +414,26 @@ export function calcAllRequirements(animal, options = {}) {
   const compTargets = compositionForStage(animal.lactationStage, animalWithMetabolics, { preset });
   const dynamicNotes = buildDynamicNotes(compTargets, animal, animal.lactationStage);
 
-  // FAZ 16.1: INRA 2018 ek gereksinimleri (LP dışı, rapor/karşılaştırma)
+  // FAZ 16.1 güncelleme: INRA 2018 gereksinimleri — hem rapor hem LP kısıt değerleri
+  // LP kısıtları: ufl_day (min), ufl_day_max (üst sınır), pdie_g, pdin_g, uel_capacity
+  // rationOptimizer bu değerleri requirements nesnesine ekleyip buildRationLP'ye geçirir.
   let inra = null;
   if (system === 'INRA2018') {
+    const uflReqs = calcUFLRequirements(animal);
+    const pdiReqs = calcPDIRequirements(animal);
+    const uelCap  = calcUELCapacity(animal);
     inra = {
-      ufl: calcUFLRequirements(animal),
-      pdi: calcPDIRequirements(animal),
-      uelCapacity: calcUELCapacity(animal),
+      ufl: uflReqs,
+      pdi: pdiReqs,
+      uelCapacity: uelCap,
+      // LP kısıt değerleri — rationOptimizer requirements'a ekler
+      lp: {
+        ufl_day:     uflReqs.total,
+        ufl_day_max: undefined, // Opsiyonel üst sınır (yalnızca kullanıcı üst sınır tanımlarsa; aksi halde amino asit dengesiyle çelişkiyi önler)
+        pdie_g:      pdiReqs.total,
+        pdin_g:      pdiReqs.total,  // Eşit başlangıç (dengeli rasyon hedefi; min(PDIE,PDIN)≥gereksinim)
+        uel_capacity: uelCap,        // Hayvanın gerçek INRA doluluk kapasitesi (rapor ve LP kısıtıyla %100 senkronize)
+      },
     };
   }
 

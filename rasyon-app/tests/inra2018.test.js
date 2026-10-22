@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   calcUFL, calcPDIE, calcPDIN, calcUEL,
   calcUFLRequirements, calcPDIRequirements, calcUELCapacity,
+  calcUFLGrowth, calcPDIGrowth, calcUFLBcsMobilization,
   aggregateINRA, interpretINRABalance,
   NEL_TO_UFL
 } from '../src/core/inra2018.js';
@@ -57,6 +58,23 @@ describe('INRA 2018 Core (FAZ 16.1)', () => {
       expect(uelR).toBeCloseTo(1.25, 2); // 0.50 + 50*0.015 = 1.25
       expect(uelG).toBeCloseTo(0.25, 2); // grain min range 0.25 (0.15 + 12*0.008 = 0.246 -> clamped to 0.25)
     });
+
+    it('calcPDIE / calcPDIN / calcUEL: Yem spesifik inraPDIE, inraPDIN ve inraUEL varsa öncelikli kullanılır', () => {
+      const feed = {
+        inraUFL: 0.85,
+        inraPDIE: 56,
+        inraPDIN: 51,
+        inraUEL: 1.02,
+        category: 'roughage',
+        cp: 8.5,
+        ndf: 45,
+        nel: 1.6,
+      };
+      expect(calcUFL(feed)).toBe(0.85);
+      expect(calcPDIE(feed)).toBe(56);
+      expect(calcPDIN(feed)).toBe(51);
+      expect(calcUEL(feed)).toBe(1.02);
+    });
   });
 
   describe('Hayvan Gereksinimleri (Animal Requirements)', () => {
@@ -90,11 +108,11 @@ describe('INRA 2018 Core (FAZ 16.1)', () => {
 
     it('calcUELCapacity: Verime ve ağırlığa göre kapasite', () => {
       const cap = calcUELCapacity(cow);
-      // Temel: 0.025 * 600 = 15.0
-      // DIM > 60 -> dimFactor yok
-      // Süt > 30 -> + (35-30)*0.08 = 0.4
-      // Toplam = 15.4
-      expect(cap).toBeCloseTo(15.4, 1);
+      // Temel BW: 0.020 * 600 = 12.0 UEL
+      // Süt katkısı: 35 * 0.18 = 6.3 UEL
+      // DIM >= 60 -> dimFactor 1.0
+      // Toplam = 18.3 UEL
+      expect(cap).toBeCloseTo(18.3, 1);
     });
   });
 
@@ -145,6 +163,19 @@ describe('INRA 2018 Core (FAZ 16.1)', () => {
         expect(typeof m.text).toBe('string');
         expect(m.text).not.toMatch(/[⚠✅📊ℹ️]/u);  // emoji'siz
       }
+    });
+
+    it('Plan 1f & 1g: Büyüme (growth) ve BCS mobilizasyonu fonksiyonları doğru çalışır', () => {
+      // Primipar (parity=1) büyüme
+      expect(calcUFLGrowth({ parity: 1, targetADG: 0.5 })).toBe(2.25); // 4.5 * 0.5
+      expect(calcUFLGrowth({ parity: 2, targetADG: 0.5 })).toBe(0);    // multipar -> 0
+      expect(calcPDIGrowth({ parity: 1, targetADG: 0.5 })).toBe(90);   // 180 * 0.5
+      expect(calcPDIGrowth({ parity: 3, targetADG: 0.5 })).toBe(0);
+
+      // BCS Mobilizasyonu (erken laktasyon, bcs > 3.25)
+      expect(calcUFLBcsMobilization({ bcs: 3.5, lactationStage: 'early' })).toBe(3.0); // (3.5 - 3.25)*12 = 3.0
+      expect(calcUFLBcsMobilization({ bcs: 3.25, lactationStage: 'early' })).toBe(0);
+      expect(calcUFLBcsMobilization({ bcs: 3.5, lactationStage: 'late' })).toBe(0); // geç laktasyon -> 0
     });
   });
 

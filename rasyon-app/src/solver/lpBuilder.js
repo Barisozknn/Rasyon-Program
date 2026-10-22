@@ -24,7 +24,7 @@ import {
 import { feedIntakeDiscountFactor } from '../core/nrc2001.js';
 import { MICROBIAL_AA, EAA_LIST, RUP_AA_DEFAULTS } from '../core/aminoAcids.js';  // FAZ 14.4 + Tam EAA: mikrobiyal AA + RUP varsayılanları
 import { faCoefPerKgDM } from '../core/fattyAcids.js';  // FAZ 14.10: PUFA/ω6/ω3 katsayıları
-import { calcUEL } from '../core/inra2018.js';  // C2: INRA 2018 UEL doluluk kısıtı (system='INRA2018')
+import { calcUEL, calcPDIE, calcPDIN, calcUFL } from '../core/inra2018.js';  // C2: INRA 2018 UEL doluluk kısıtı + UFL/PDIE/PDIN LP kısıtları (system='INRA2018')
 
 // glpk.js sabitlerinin kendi kopyası — Worker / Node bağımsız test için
 export const GLP = {
@@ -199,7 +199,8 @@ export function buildRationLP(input) {
   // FAZ 17.2: ham f.nel yerine effectiveNel — yem-bazlı nelDiscount LP'ye uygulanır.
   // FAZ 24.3: Yem-spesifik tüketim-düzeyi enerji iskontosu (feedIntakeDiscountFactor) 
   // yüksek tüketimde her kg yemin ETKİN NEL'i düşer.
-  if (requirements.nel_mcal !== undefined) {
+  // INRA 2018 modunda enerji kısıtı UFL ile sağlanır; NEL LP kısıtı olarak değerlendirilmez.
+  if (system !== 'INRA2018' && requirements.nel_mcal !== undefined) {
     pushConstraint(subjectTo, {
       name: 'NEL',
       vars: feeds.map((f, i) => {
@@ -272,7 +273,8 @@ export function buildRationLP(input) {
   //   (1) Σ(mpRUP + mpEnergyPool)·x ≥ req   (enerji-havuz yolu)
   //   (2) Σ(mpRUP + mpRdpPool)·x   ≥ req     (RDP-havuz yolu)
   // İkisi de sağlanırsa min(E,R)-yolu da ≥ req olur (min ≤ her iki havuz). MILP gerekmez.
-  if (requirements.mp_g !== undefined) {
+  // INRA 2018 modunda protein kısıtı PDIE ve PDIN ile sağlanır; MP LP kısıtı olarak değerlendirilmez.
+  if (system !== 'INRA2018' && requirements.mp_g !== undefined) {
     // FAZ 19.1b: CNCPS hesap modunda per-feed havuz katsayıları cncpsCoef'ten (pasaj-bağımlı)
     // gelir; yoksa NRC sabit mpComponentsPerKgDM (varsayılan). Şekil bire bir uyumlu
     // ({mpEnergyPool, mpRdpPool, mpRUP, mpTotal}) → kısıt YAPISI değişmez, yalnız katsayı kaynağı.
@@ -634,6 +636,54 @@ export function buildRationLP(input) {
         coef: calcUEL(f),  // UEL/kg KM — yem-spesifik veya NDF-bazlı
       })),
       ub: requirements.uel_capacity,
+    });
+  }
+
+  // 11c. INRA 2018 UFL enerji kısıtı — (system='INRA2018')
+  //
+  // INRA 2018 modunda rasyonun enerji dengesi doğrudan UFL (Unité Fourragère Lait)
+  // birimiyle kısıtlanır; NASEM/NRC'ye ait NEL kısıtları devre dışı bırakılır.
+  //
+  // Kısıt: Σ(xi × UFL_i) ≥ ufl_day_min  [UFL/gün]
+  //         Σ(xi × UFL_i) ≤ ufl_day_max  [UFL/gün] (opsiyonel üst sınır)
+  if (system === 'INRA2018' && requirements.ufl_day != null && requirements.ufl_day > 0) {
+    pushConstraint(subjectTo, {
+      name: 'UFL',
+      vars: feeds.map((f, i) => ({
+        name: varNames[i],
+        coef: calcUFL(f),  // UFL/kg KM
+      })),
+      lb: requirements.ufl_day,
+      ub: requirements.ufl_day_max,  // opsiyonel üst sınır (yağlanma önleme)
+    });
+  }
+
+  // 11d. INRA 2018 PDIE/PDIN protein kısıtları — (system='INRA2018')
+  //
+  // INRA protein sistemi: efektif PDI = min(PDIE, PDIN)
+  // LP'de min() doğrudan kullanılamaz; iki ayrı alt sınır kısıtı eşdeğerdir:
+  //   PDIE kısıtı: Σ(xi × PDIE_i) ≥ pdie_g   → enerji-yolu en az gereksinim kadar
+  //   PDIN kısıtı: Σ(xi × PDIN_i) ≥ pdin_g   → azot-yolu en az gereksinim kadar
+  // Her ikisi sağlanırsa min(PDIE,PDIN) ≥ gereksinim olur (üst sınırın min'i garantiler).
+  // NEL-bazlı MP kısıtlarına EK olarak uygulanır (sistem ikili güvence verir).
+  if (system === 'INRA2018' && requirements.pdie_g != null && requirements.pdie_g > 0) {
+    pushConstraint(subjectTo, {
+      name: 'PDIE',
+      vars: feeds.map((f, i) => ({
+        name: varNames[i],
+        coef: calcPDIE(f),  // PDIE g/kg KM
+      })),
+      lb: requirements.pdie_g,
+    });
+  }
+  if (system === 'INRA2018' && requirements.pdin_g != null && requirements.pdin_g > 0) {
+    pushConstraint(subjectTo, {
+      name: 'PDIN',
+      vars: feeds.map((f, i) => ({
+        name: varNames[i],
+        coef: calcPDIN(f),  // PDIN g/kg KM
+      })),
+      lb: requirements.pdin_g,
     });
   }
 

@@ -4,14 +4,14 @@
 
 ### Gelişmiş Rasyon Optimizasyon ve Çiftlik Yönetim Sistemi
 
-**Süt sığırları için NRC 2001, NASEM 2021 ve CNCPS v6.5 tabanlı,  
+**Süt sığırları için NRC 2001, NASEM 2021, CNCPS v6.5 ve INRA 2018 tabanlı,  
 Supabase Edge Functions ve GLPK doğrusal programlama motoru ile çalışan,  
 bulut tabanlı modern rasyon ve sürü yönetim sistemi.**
 
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![Supabase](https://img.shields.io/badge/Supabase-Backend%20%26%20RLS-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
-[![Tests](https://img.shields.io/badge/Vitest-1182%20Passed-green?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Tests](https://img.shields.io/badge/Vitest-1222%20Passed-green?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
 [![PWA](https://img.shields.io/badge/PWA-Ready-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)](https://web.dev/progressive-web-apps)
 [![Vercel](https://img.shields.io/badge/Vercel-Deployed-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://rasyometri.com)
 [![Domain](https://img.shields.io/badge/Domain-rasyometri.com-0284c7?style=for-the-badge&logo=googlechrome&logoColor=white)](https://rasyometri.com)
@@ -48,7 +48,8 @@ bulut tabanlı modern rasyon ve sürü yönetim sistemi.**
 ## ✨ Temel Özellikler
 
 ### 🧬 Bilimsel Besleme & Optimizasyon Motoru
-- **3 Büyük Besleme Standardı:** NRC 2001, NASEM 2021 ve CNCPS v6.5 gereksinim ve sindirim dinamikleri modelleri.
+- **4 Büyük Besleme Standardı:** NRC 2001, NASEM 2021, CNCPS v6.5 ve INRA 2018 (Fransa) gereksinim, sindirim dinamikleri ve rumen doluluk (UEL) modelleri.
+- **INRA 2018 Avrupa Standardı:** Doğrudan UFL (enerji), PDIE/PDIN (bağırsakta sindirilebilir gerçek protein) ve UEL (rumen doluluk kapasitesi) kısıtlarıyla LP rasyon optimizasyonu ve detaylı Avrupa besleme raporu.
 - **GLPK.js Web Worker:** Ana tarayıcı iş parçacığını (UI) dondurmadan arka planda çalışan yüksek performanslı doğrusal programlama (Linear Programming) çözücüsü.
 - **Kapsamlı Besin Maddesi Analizi:**
   - Kuru Madde Tüketimi (DMI) tahmin algoritmaları,
@@ -156,7 +157,7 @@ RasyoMetri
 | **Yazı Tipleri** | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
 | **Raporlama Çıktıları** | [jsPDF](https://github.com/parallax/jsPDF), [jspdf-autotable](https://github.com/simonbengtsson/jsPDF-AutoTable), [xlsx-js-style](https://github.com/SheetJSDev/xlsx-js-style) |
 | **Metin & Güvenlik** | [marked](https://github.com/markedjs/marked), [DOMPurify](https://github.com/cure53/DOMPurify) |
-| **Test Çerçevesi** | [Vitest](https://vitest.dev/) (62 test dosyası, 1182 test senaryosu) |
+| **Test Çerçevesi** | [Vitest](https://vitest.dev/) (64 test dosyası, 1222 test senaryosu) |
 
 ---
 
@@ -222,8 +223,8 @@ RasyoMetri, internet tarayıcısı üzerinden masaüstü ve mobil cihazlara yere
 
 ## 🧪 Test Kapsamı ve Kalite Güvencesi
 
-RasyoMetri, hayvan besleme biliminde kritik olan hesaplama doğruluğunu garanti altına almak amacıyla **62 test dosyasında toplam 1182 adet birim ve entegrasyon testi** ile sürekli denetlenir:
-- NRC 2001, NASEM 2021 ve CNCPS enerji/protein matematik modelleri
+RasyoMetri, hayvan besleme biliminde kritik olan hesaplama doğruluğunu garanti altına almak amacıyla **64 test dosyasında toplam 1222 adet birim ve entegrasyon testi** ile sürekli denetlenir:
+- NRC 2001, NASEM 2021, CNCPS v6.5 ve INRA 2018 (UFL/PDIE/PDIN/UEL) matematik modelleri ve LP optimizasyon entegrasyonu
 - Rasyon çözücü optimizasyon kısıtları, duyarlılık analizi ve soft constraints
 - IndexedDB CRUD işlemleri, veri göçleri (UUID migration) ve yedekleme mekanizmaları
 - Supabase adaptörü, RLS kural uyumu ve çift yönlü senkronizasyon motoru

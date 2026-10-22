@@ -23,6 +23,7 @@
 import { GLP } from './lpBuilder.js';
 import { solveLP } from './glpkSolver.js';
 import { optimizeRation } from './rationOptimizer.js';
+import { aggregateINRA, interpretINRABalance } from '../core/inra2018.js';
 
 function num(v, f = 0) { const n = Number(v); return Number.isFinite(n) ? n : f; }
 function r(v, d = 2) { const f = 10 ** d; return Math.round(num(v) * f) / f; }
@@ -137,6 +138,7 @@ export async function optimizeHerd({ groups, feeds, sharedStock = {}, feedLimits
   const vars = solution.vars || {};
 
   // 5. Grup rasyonlarını çözümden çıkar.
+  const isINRA = system === 'INRA2018';
   const groupResults = preps.map(({ group, prep, size }, gIdx) => {
     const gm = groupMeta[gIdx];
     const items = [];
@@ -154,13 +156,38 @@ export async function optimizeHerd({ groups, feeds, sharedStock = {}, feedLimits
         dmKg, asFedKg: r(asFedKg, 3), costPerDay: r(itemCost, 2),
       });
     }
+
+    const inraReqs = prep.reqs?.inra;
+    let groupInra = null;
+    if (isINRA && inraReqs) {
+      const supply = aggregateINRA(items, feeds, prep.dmi_kg);
+      const balance = interpretINRABalance(supply, {
+        ufl: inraReqs.ufl.total,
+        pdi_g: inraReqs.pdi.total,
+        uel_capacity: inraReqs.uelCapacity,
+      });
+      groupInra = { supply, requirements: inraReqs, balance };
+    }
+
     return {
       id: group.id, name: group.name, size,
       dmi_kg: prep.dmi_kg,
       items,
       costPerAnimal: r(costPerAnimal, 2),
       costGroup: r(costPerAnimal * size, 2),
-      requirements: { nel: prep.nel?.total, mp: prep.mp?.total },
+      requirements: {
+        nel: prep.nel?.total,
+        mp: prep.mp?.total,
+        ...(inraReqs ? {
+          inra: {
+            ufl: inraReqs.ufl.total,
+            pdie_g: inraReqs.pdi.total,
+            pdin_g: inraReqs.pdi.total,
+            uel_capacity: inraReqs.uelCapacity,
+          }
+        } : {})
+      },
+      ...(groupInra ? { inra: groupInra } : {}),
     };
   });
 
@@ -199,6 +226,26 @@ export async function optimizeHerd({ groups, feeds, sharedStock = {}, feedLimits
     }
   }
 
+  // 9. INRA 2018 Sürü Düzeyi Toplamları (Aşama 7)
+  let inraSummary = null;
+  if (isINRA) {
+    let totalUflDay = 0;
+    let totalPdieKgDay = 0;
+    let totalPdinKgDay = 0;
+    for (const g of groupResults) {
+      if (g.inra?.supply) {
+        totalUflDay += g.inra.supply.ufl * g.size;
+        totalPdieKgDay += (g.inra.supply.pdie_g / 1000) * g.size;
+        totalPdinKgDay += (g.inra.supply.pdin_g / 1000) * g.size;
+      }
+    }
+    inraSummary = {
+      totalUFLPerDay: r(totalUflDay, 1),
+      totalPDIEKgPerDay: r(totalPdieKgDay, 2),
+      totalPDINKgPerDay: r(totalPdinKgDay, 2),
+    };
+  }
+
   return {
     feasible,
     status: solution.statusName,
@@ -210,6 +257,7 @@ export async function optimizeHerd({ groups, feeds, sharedStock = {}, feedLimits
     stockUsage,
     budgetUsage,        // FAZ 23.1 (null = bütçe verilmedi)
     microViolations,    // FAZ 23.2 ([] = ihlal yok / micros dahil değil)
+    ...(inraSummary ? { inraSummary } : {}),
     objectiveValue: solution.z,
     feedIndexById,   // (rapor/test yardımcısı)
   };

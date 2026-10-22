@@ -1245,4 +1245,63 @@ describe('optimizeRation — INRA 2018 entegrasyonu (FAZ 16.1)', () => {
     });
     expect(r.inra).toBeUndefined(); // Sadece INRA2018 sisteminde hesaplanır
   });
+
+  it('system=INRA2018 durumunda UFL, PDIE, PDIN ve UEL kısıtları LP ile çözülür ve gereksinimleri karşılar', async () => {
+    const r = await optimizeRation({
+      animal: HOLSTEIN_HIGH_PRODUCER,
+      feeds: FEEDS,
+      feedLimits: DEFAULT_LIMITS,
+      system: 'INRA2018',
+    });
+    expect(r.feasible).toBe(true);
+    expect(r.inra).toBeDefined();
+
+    // LP hedeflerinin requirements'a aktarıldığını doğrula
+    expect(r.requirements.compositionTargets.ufl_day).toBeGreaterThan(0);
+    expect(r.requirements.compositionTargets.pdie_g).toBeGreaterThan(0);
+    expect(r.requirements.compositionTargets.pdin_g).toBeGreaterThan(0);
+    expect(r.requirements.compositionTargets.uel_capacity).toBeGreaterThan(0);
+
+    // Çözülen rasyonun INRA hedeflerini sağladığını doğrula
+    expect(r.inra.supply.ufl).toBeGreaterThanOrEqual(r.inra.requirements.ufl.total * 0.98);
+    const effPdi = Math.min(r.inra.supply.pdie_g, r.inra.supply.pdin_g);
+    expect(effPdi).toBeGreaterThanOrEqual(r.inra.requirements.pdi.total * 0.98);
+    expect(r.inra.supply.uel).toBeLessThanOrEqual(r.requirements.compositionTargets.uel_capacity);
+  });
+
+  it('primipar inekte (parity=1, targetADG > 0) büyüme gereksinimi INRA UFL ve PDI toplamına eklenir', async () => {
+    const primiparCow = { ...HOLSTEIN_HIGH_PRODUCER, parity: 1, targetADG: 0.6 };
+    const r = await optimizeRation({
+      animal: primiparCow,
+      feeds: FEEDS,
+      feedLimits: DEFAULT_LIMITS,
+      system: 'INRA2018',
+    });
+    expect(r.inra.requirements.ufl.growth).toBeGreaterThan(0);
+    expect(r.inra.requirements.pdi.growth).toBeGreaterThan(0);
+    expect(r.inra.requirements.ufl.growth).toBeCloseTo(0.6 * 4.5, 1);
+    expect(r.inra.requirements.pdi.growth).toBeCloseTo(0.6 * 180, 0);
+  });
+
+  it('erken laktasyonda yüksek BCS (BCS > 3.25) mobilizasyon enerjisi UFL gereksinimini düşürür', async () => {
+    const highBcsCow = { ...HOLSTEIN_HIGH_PRODUCER, bcs: 3.6, lactationStage: 'early' };
+    const normalBcsCow = { ...HOLSTEIN_HIGH_PRODUCER, bcs: 3.0, lactationStage: 'early' };
+
+    const rHigh = await optimizeRation({
+      animal: highBcsCow,
+      feeds: FEEDS,
+      feedLimits: DEFAULT_LIMITS,
+      system: 'INRA2018',
+    });
+    const rNormal = await optimizeRation({
+      animal: normalBcsCow,
+      feeds: FEEDS,
+      feedLimits: DEFAULT_LIMITS,
+      system: 'INRA2018',
+    });
+
+    expect(rHigh.inra.requirements.ufl.bcsMobilization).toBeGreaterThan(0);
+    expect(rNormal.inra.requirements.ufl.bcsMobilization).toBe(0);
+    expect(rHigh.inra.requirements.ufl.total).toBeLessThan(rNormal.inra.requirements.ufl.total);
+  });
 });

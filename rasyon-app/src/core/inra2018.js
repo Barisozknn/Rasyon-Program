@@ -43,6 +43,23 @@ export const UFL_MAINT_BW = 0.0002;
 export const UFL_LACTATION_EFFICIENCY = 0.60;
 
 /**
+ * INRA 2018 Tablo 2.3 — Gebelik UFL gereksinimi (son 3 ay)
+ * Üstel artış (doğrusal basitleştirme yerine tabloya dayalı)
+ */
+export const UFL_PREGNANCY_TABLE = { 7: 0.80, 8: 1.40, 9: 2.40 };
+
+/**
+ * INRA 2018 Tablo 3.3 — Gebelik PDI gereksinimi (son 3 ay, g/gün)
+ */
+export const PDI_PREGNANCY_TABLE = { 7: 120, 8: 185, 9: 250 };
+
+/**
+ * INRA 2018 aktivite enerji katsayısı (Mcal/kg BW/km)
+ * NRC 0.00045 yerine INRA 2018 değeri: 0.00050
+ */
+export const ACTIVITY_COEF_INRA = 0.00050;
+
+/**
  * PDI idame katsayısı (g PDI/kg BW^0.75/gün)
  * Kaynak: INRA 2018 Tablo 3.1
  */
@@ -141,16 +158,21 @@ export function calcPDIE(feed) {
   const intD = num(feed.rupIntD, rupIntDDefault(feed.category)); // %
 
   // FOM tahmini: TDN varsa kullan, yoksa NEL'den tahmin et
+  // Düzeltme: Yağ içeriği TDN'ye enerji katkısı yapar (2.25× CHO) ama rumen
+  // fermentasyonuna katılmaz → FOM tahmininde yağ fazlası TDN'den çıkarılır.
   let fom_pct; // % KM olarak FOM (fermente organik madde)
   if (tdn === 0 && nel === 0) {
     fom_pct = 0; // Enerji sağlamayan içerikler (ör. Üre)
   } else if (tdn > 0) {
-    // TDN ≈ FOM + yağ katkısı; FOM ≈ TDN × 0.93 (yağ düzeltmesi)
-    fom_pct = tdn * 0.93;
+    // Yağ-duyarlı FOM tahmini: yağ TDN'ye 2.25× katkı yapar ama rumen'de fermente olmaz
+    // Gerçek CHO-TDN kısmı: TDN - yağ×2.25 (EE etsiz TDN ≈ FOM)
+    const fatEnergyTDN = Math.min(fat * 2.25 * 0.97, tdn * 0.35); // yağ katkısı, max TDN'nin %35'i
+    fom_pct = Math.max(0, (tdn - fatEnergyTDN) * 0.97); // 0.97: indigestibl lif düzeltmesi
   } else {
     // NEL'den TDN yaklaşık: TDN ≈ NEL / 0.0245 + 12 (ters NRC formülü basitleştirme)
     const tdn_est = Math.min(90, nel / 0.0245 + 12);
-    fom_pct = tdn_est * 0.93;
+    const fatEnergyTDN = Math.min(fat * 2.25 * 0.97, tdn_est * 0.35);
+    fom_pct = Math.max(0, (tdn_est - fatEnergyTDN) * 0.97);
   }
 
   // Mikrobiyal protein (enerji sınırlı): FOM × 145 g MCP / kg FOM × intestinal sindirim (0.64)
@@ -261,29 +283,38 @@ export function calcUFLRequirements(animal) {
 
   // Laktasyon: süt net enerji içeriği (Mcal NEL) / 1.700
   // Süt enerjisi nelMilk zaten Net Enerji (NEL) birimindedir. 1 UFL = 1.700 Mcal NEL'dir.
-  // Bu nedenle tekrar laktasyon verimliliğine (0.60) bölünmez (standart süt ≈ 0.44 UFL/kg süt).
   const nelMilk = 0.0929 * milkFat + 0.0547 * milkProtein + (milkLactose ? 0.0395 * milkLactose : 0.192);
   const milkEnergy_mcal = milkYield * nelMilk;
   const lactation = round2(milkEnergy_mcal * NEL_TO_UFL);
 
-  // Gebelik: son 3 ayda artar (INRA 2018 Tablo 2.3)
+  // Gebelik: son 3 ayda artar — INRA 2018 Tablo 2.3 (üstel artış, lookup tablosu)
+  // Düzeltme: eski doğrusal formül (ay-6)×1.2 INRA tablolarından sapmaktaydı.
   let pregnancy = 0;
   if (pregnant && pregnancyMonth >= 7) {
-    // 7. ay: ~1.5 UFL, 8. ay: ~2.5 UFL, 9. ay: ~3.5 UFL (yaklaşık)
-    pregnancy = (pregnancyMonth - 6) * 1.2;
+    const mo = Math.min(9, Math.max(7, pregnancyMonth));
+    pregnancy = UFL_PREGNANCY_TABLE[mo] ?? round2((mo - 6) * 1.2);
   }
 
-  // Aktivite: mera/yürüyüş ek enerji
-  const activity = 0.00045 * bw * dailyWalkKm / 1.700; // NRC Mcal → UFL
+  // Aktivite: mera/yürüyüş ek enerji — INRA 2018 katsayısı (0.00050, NRC 0.00045'ten farklı)
+  const activity = round2(ACTIVITY_COEF_INRA * bw * dailyWalkKm * NEL_TO_UFL);
 
-  const total = maintenance + lactation + pregnancy + activity;
+  // BCS mobilizasyonu: BCS > 3.25 ise erken/orta laktasyonda mobilizasyon UFL gereksinimini düşürür
+  // INRA 2018: vücut depo enerjisi UFL talebini dengeler (negatif enerji dengesi azalır)
+  const bcsMobilization = calcUFLBcsMobilization(animal);
+
+  // Primipar büyüme bileşeni (parity=1, targetADG > 0)
+  const growth = calcUFLGrowth(animal);
+
+  const total = maintenance + lactation + pregnancy + activity + growth - bcsMobilization;
 
   return {
     maintenance: round2(maintenance),
     lactation: round2(lactation),
     pregnancy: round2(pregnancy),
     activity: round2(activity),
-    total: round2(total),
+    growth: round2(growth),
+    bcsMobilization: round2(bcsMobilization),
+    total: round2(Math.max(0, total)),
     source: 'INRA2018',
   };
 }
@@ -313,19 +344,24 @@ export function calcPDIRequirements(animal) {
   const milkProtein_g = milkYield * milkProtein * 10;
   const lactation = milkProtein_g / PDI_LACTATION_EFFICIENCY;
 
-  // Gebelik: son 3 ayda artan protein gereksinimi
+  // Gebelik: son 3 ayda artan protein gereksinimi — INRA 2018 Tablo 3.3 (lookup)
+  // Düzeltme: eski doğrusal formül (ay-6)×100 tablolardan sapmaktaydı (aşırı yüksek)
   let pregnancy = 0;
   if (pregnant && pregnancyMonth >= 7) {
-    // INRA 2018: gebelik PDI ≈ 100-300 g/gün (7-9. ay)
-    pregnancy = (pregnancyMonth - 6) * 100;
+    const mo = Math.min(9, Math.max(7, pregnancyMonth));
+    pregnancy = PDI_PREGNANCY_TABLE[mo] ?? Math.round((mo - 6) * 100);
   }
 
-  const total = maintenance + lactation + pregnancy;
+  // Primipar büyüme bileşeni (parity=1, targetADG > 0)
+  const growth = calcPDIGrowth(animal);
+
+  const total = maintenance + lactation + pregnancy + growth;
 
   return {
     maintenance: Math.round(maintenance),
     lactation: Math.round(lactation),
     pregnancy: Math.round(pregnancy),
+    growth: Math.round(growth),
     total: Math.round(total),
     source: 'INRA2018',
   };
@@ -346,24 +382,29 @@ export function calcUELCapacity(animal) {
   const parity = num(animal.parity, 2);
   const milkYield = num(animal.milkYield, 0);
 
-  // Temel kapasite: BW bazlı (INRA 2018 Eq. 6.1 yaklaşımı)
-  // UEL_kapasite ≈ 0.025 × BW + 0.2 × süt verimi düzeltmesi
-  let capacity = 0.025 * bw;
+  // INRA 2018 laktasyon doluluk kapasitesi (Capacité d'Ingestion - CI):
+  // 1) Temel vücut ağırlığı kapasitesi: 0.020 * bw (600 kg inek için 12.0 UEL)
+  // 2) Süt verimi katkısı: her kg süt için +0.18 UEL (35 kg süt için +6.3 UEL -> toplam 18.3 UEL)
+  let capacity = 0.020 * bw + 0.18 * milkYield;
 
   // DIM düzeltmesi: erken laktasyonda (DIM < 60) kapasite daha düşük
   if (dim < 60) {
-    const dimFactor = 0.70 + 0.30 * (dim / 60); // DIM 0→%70, DIM 60→%100
+    const dimFactor = 0.75 + 0.25 * (dim / 60); // DIM 0→%75, DIM 60→%100
     capacity *= dimFactor;
   }
 
   // Parite düzeltmesi: primipar daha düşük kapasite
+  // Düzeltme: 0.90 → 0.88 (INRA 2018 Bölüm 6 düve kapasite katsayısı)
   if (parity === 1) {
-    capacity *= 0.90; // düve %10 daha düşük
+    capacity *= 0.88;
   }
 
-  // Süt verimi düzeltmesi: yüksek verimli inek daha fazla tüketir
-  if (milkYield > 30) {
-    capacity += (milkYield - 30) * 0.08;
+  // BCS düzeltmesi: aşırı yağlı veya aşırı zayıf inekte iştah baskılanır
+  const bcs = num(animal.bcs, 3.0);
+  if (bcs < 2.5) {
+    capacity *= 0.95; // zayıf inek → iştah baskısı, düşük fiziksel kapasite
+  } else if (bcs > 3.75) {
+    capacity *= 0.95; // aşırı kilolu inek → karın içi yağ baskısı
   }
 
   return round1(capacity);
@@ -386,15 +427,33 @@ export function aggregateINRA(items, feeds, dmi_kg) {
   }
   const byId = new Map(feeds.map(f => [f.id, f]));
   let totalUFL = 0, totalPDIE = 0, totalPDIN = 0, totalUEL = 0;
+  const feedBreakdown = [];
 
   for (const item of items) {
     const feed = byId.get(item.id);
     if (!feed || item.dmKg <= 0) continue;
 
-    totalUFL  += item.dmKg * calcUFL(feed);
-    totalPDIE += item.dmKg * calcPDIE(feed);
-    totalPDIN += item.dmKg * calcPDIN(feed);
-    totalUEL  += item.dmKg * calcUEL(feed);
+    const uflVal  = calcUFL(feed);
+    const pdieVal = calcPDIE(feed);
+    const pdinVal = calcPDIN(feed);
+    const uelVal  = calcUEL(feed);
+
+    totalUFL  += item.dmKg * uflVal;
+    totalPDIE += item.dmKg * pdieVal;
+    totalPDIN += item.dmKg * pdinVal;
+    totalUEL  += item.dmKg * uelVal;
+
+    feedBreakdown.push({
+      id: item.id,
+      name: item.name || feed.name,
+      nameEn: item.nameEn || feed.nameEn,
+      dmKg: round2(item.dmKg),
+      ufl: round2(uflVal),
+      pdie: round1(pdieVal),
+      pdin: round1(pdinVal),
+      uel: round2(uelVal),
+      isVerified: Number.isFinite(feed.inraUFL) && feed.inraUFL > 0,
+    });
   }
 
   return {
@@ -402,6 +461,8 @@ export function aggregateINRA(items, feeds, dmi_kg) {
     pdie_g: round1(totalPDIE),
     pdin_g: round1(totalPDIN),
     uel:    round2(totalUEL),
+    feedBreakdown,
+    hasDerivedFeeds: feedBreakdown.some(f => !f.isVerified),
     perKgDM: {
       ufl:  round4(totalUFL / dmi_kg),
       pdie: round1(totalPDIE / dmi_kg),
@@ -527,4 +588,46 @@ function rupIntDDefault(category) {
     case 'byproduct': return 75;
     default:          return 80;
   }
+}
+
+// ─── BÜYÜME BİLEŞENLERİ (Primipar) ─────────────────────────────────────────
+
+/**
+ * Primipar (1. laktasyon) büyüme UFL gereksinimi
+ * INRA 2018: büyüme için ek enerji ≈ 4.5 UFL/kg ADG
+ * @param {object} animal
+ * @returns {number} UFL/gün
+ */
+export function calcUFLGrowth(animal) {
+  if (num(animal.parity) !== 1) return 0;
+  const adg = num(animal.targetADG, 0);
+  if (adg <= 0) return 0;
+  return round2(4.5 * adg);
+}
+
+/**
+ * Primipar (1. laktasyon) büyüme PDI gereksinimi
+ * INRA 2018: büyüme için ek protein ≈ 180 g PDI/kg ADG
+ * @param {object} animal
+ * @returns {number} g PDI/gün
+ */
+export function calcPDIGrowth(animal) {
+  if (num(animal.parity) !== 1) return 0;
+  const adg = num(animal.targetADG, 0);
+  if (adg <= 0) return 0;
+  return Math.round(180 * adg);
+}
+
+/**
+ * BCS mobilizasyonu UFL katkısı (erken/orta laktasyon, BCS > 3.25)
+ * INRA 2018: vücut rezervlerinin kullanımı UFL talebini düşürür (≈ 12 UFL / BCS puanı)
+ * @param {object} animal
+ * @returns {number} UFL/gün (negatif enerji dengesi düzeltmesi)
+ */
+export function calcUFLBcsMobilization(animal) {
+  const bcs = num(animal.bcs, 3.0);
+  const stage = animal.lactationStage || 'mid';
+  if (!['early', 'mid'].includes(stage)) return 0;
+  if (bcs <= 3.25) return 0;
+  return round2(Math.min((bcs - 3.25) * 12, 3.0));
 }

@@ -1222,3 +1222,69 @@ describe('FAZ 10H — Yem-spesifik RUP IntD', () => {
     expect(mpPerKgDM(mineral)).toBe(0);
   });
 });
+
+// ─── INRA 2018 LP Kısıtları (UFL / PDIE / PDIN / UEL) ───────────────────────
+describe('INRA 2018 LP Kısıtları (system=INRA2018)', () => {
+  it('system=INRA2018 ve ufl_day tanımlıysa UFL kısıtı eklenir (min + max)', () => {
+    const lp = buildRationLP({
+      feeds: SAMPLE_FEEDS,
+      dmi_kg: 22,
+      system: 'INRA2018',
+      requirements: { ufl_day: 15.5, ufl_day_max: 16.8 },
+    });
+    const ufl = lp.subjectTo.find(c => c.name === 'UFL');
+    expect(ufl).toBeDefined();
+    expect(ufl.bnds.type).toBe(GLP.DB);
+    expect(ufl.bnds.lb).toBe(15.5);
+    expect(ufl.bnds.ub).toBe(16.8);
+    expect(ufl.vars.length).toBe(SAMPLE_FEEDS.length);
+    // Her yem katsayısı pozitif olmalı (UFL > 0)
+    for (const v of ufl.vars) {
+      expect(v.coef).toBeGreaterThan(0);
+    }
+  });
+
+  it('system=INRA2018 ve pdie_g/pdin_g tanımlıysa ikili protein kısıtı eklenir', () => {
+    const lp = buildRationLP({
+      feeds: SAMPLE_FEEDS,
+      dmi_kg: 22,
+      system: 'INRA2018',
+      requirements: { pdie_g: 1600, pdin_g: 1550 },
+    });
+    const pdie = lp.subjectTo.find(c => c.name === 'PDIE');
+    const pdin = lp.subjectTo.find(c => c.name === 'PDIN');
+    expect(pdie).toBeDefined();
+    expect(pdie.bnds.type).toBe(GLP.LO);
+    expect(pdie.bnds.lb).toBe(1600);
+
+    expect(pdin).toBeDefined();
+    expect(pdin.bnds.type).toBe(GLP.LO);
+    expect(pdin.bnds.lb).toBe(1550);
+  });
+
+  it('system=INRA2018 ve uel_capacity tanımlıysa UEL doluluk kısıtı eklenir (üst sınır)', () => {
+    const lp = buildRationLP({
+      feeds: SAMPLE_FEEDS,
+      dmi_kg: 22,
+      system: 'INRA2018',
+      requirements: { uel_capacity: 18.0 },
+    });
+    const uel = lp.subjectTo.find(c => c.name === 'UEL_capacity');
+    expect(uel).toBeDefined();
+    expect(uel.bnds.type).toBe(GLP.UP);
+    expect(uel.bnds.ub).toBe(18.0);
+  });
+
+  it('system=NASEM2021 ise UFL, PDIE, PDIN kısıtları eklenmez', () => {
+    const lp = buildRationLP({
+      feeds: SAMPLE_FEEDS,
+      dmi_kg: 22,
+      system: 'NASEM2021',
+      requirements: { ufl_day: 15.5, pdie_g: 1600, pdin_g: 1550 },
+    });
+    expect(lp.subjectTo.find(c => c.name === 'UFL')).toBeUndefined();
+    expect(lp.subjectTo.find(c => c.name === 'PDIE')).toBeUndefined();
+    expect(lp.subjectTo.find(c => c.name === 'PDIN')).toBeUndefined();
+  });
+});
+

@@ -197,3 +197,36 @@ describe('Yem DB bütünlük — kategori kapsamı & toplam', () => {
     expect(ALL.length).toBeGreaterThanOrEqual(200);
   });
 });
+
+describe('Yem DB bütünlük — INRA 2018 standart değerleri', () => {
+  it('INRA 2018 değerleri tanımlı olduğunda geçerli sayı ve fizyolojik aralıktadır', () => {
+    for (const f of ALL) {
+      if (f.inraUFL !== undefined) {
+        expect(typeof f.inraUFL, `${f.id} inraUFL number`).toBe('number');
+        expect(f.inraUFL, `${f.id} inraUFL aralık (0-3.0)`).toBeGreaterThanOrEqual(0);
+        expect(f.inraUFL, `${f.id} inraUFL aralık (0-3.0)`).toBeLessThanOrEqual(3.0);
+      }
+      if (f.inraPDIE !== undefined) {
+        expect(typeof f.inraPDIE, `${f.id} inraPDIE number`).toBe('number');
+        expect(f.inraPDIE, `${f.id} inraPDIE aralık (0-500)`).toBeGreaterThanOrEqual(0);
+        expect(f.inraPDIE, `${f.id} inraPDIE aralık (0-500)`).toBeLessThanOrEqual(500);
+      }
+      if (f.inraPDIN !== undefined) {
+        expect(typeof f.inraPDIN, `${f.id} inraPDIN number`).toBe('number');
+        expect(f.inraPDIN, `${f.id} inraPDIN aralık (0-500)`).toBeGreaterThanOrEqual(0);
+        expect(f.inraPDIN, `${f.id} inraPDIN aralık (0-500)`).toBeLessThanOrEqual(500);
+      }
+      if (f.inraUEL !== undefined) {
+        expect(typeof f.inraUEL, `${f.id} inraUEL number`).toBe('number');
+        expect(f.inraUEL, `${f.id} inraUEL aralık (0-2.5)`).toBeGreaterThanOrEqual(0);
+        expect(f.inraUEL, `${f.id} inraUEL aralık (0-2.5)`).toBeLessThanOrEqual(2.5);
+      }
+    }
+  });
+
+  it('feedLibrary.json ana kütüphanesinde en az 35 yaygın yemde INRA standart değerleri mevcuttur', () => {
+    const coreWithInra = lib0.feeds.filter(f => f.inraUFL !== undefined && f.inraPDIE !== undefined);
+    expect(coreWithInra.length).toBeGreaterThanOrEqual(35);
+  });
+});
+

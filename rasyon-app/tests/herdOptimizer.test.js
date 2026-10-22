@@ -131,4 +131,66 @@ describe('FAZ 20.2 — optimizeHerd', () => {
     expect(res.feasible).toBe(true);
     expect(res.microViolations).toEqual([]);
   });
+
+  // ─── AŞAMA 7 — INRA 2018 Sürü Optimizasyonu ──────────────────────────────
+  describe('Aşama 7 — INRA 2018 Sürü Desteği', () => {
+    it('INRA 2018: system="INRA2018" ile sürüyü fizibil çözer ve grup-bazlı INRA analizlerini üretir', async () => {
+      const res = await optimizeHerd({ groups: GROUPS, feeds: FEEDS, feedLimits: LIMITS, system: 'INRA2018' });
+      expect(res.feasible).toBe(true);
+      expect(res.groups).toHaveLength(2);
+
+      // Her grupta INRA gereksinim ve denge nesnesi bulunmalı
+      res.groups.forEach(g => {
+        expect(g.requirements.inra).toBeDefined();
+        expect(g.requirements.inra.ufl).toBeGreaterThan(10);
+        expect(g.requirements.inra.pdie_g).toBeGreaterThan(1000);
+        expect(g.requirements.inra.uel_capacity).toBeGreaterThan(10);
+
+        expect(g.inra).toBeDefined();
+        expect(g.inra.supply.ufl).toBeGreaterThan(0);
+        expect(g.inra.supply.pdie_g).toBeGreaterThan(0);
+        expect(g.inra.supply.pdin_g).toBeGreaterThan(0);
+        expect(g.inra.supply.uel).toBeGreaterThan(0);
+        expect(g.inra.balance.uflBalance_pct).toBeGreaterThan(90);
+        expect(g.inra.balance.pdiBalance_pct).toBeGreaterThan(90);
+      });
+
+      // Sürü geneli INRA özeti
+      expect(res.inraSummary).toBeDefined();
+      expect(res.inraSummary.totalUFLPerDay).toBeGreaterThan(0);
+      expect(res.inraSummary.totalPDIEKgPerDay).toBeGreaterThan(0);
+      expect(res.inraSummary.totalPDINKgPerDay).toBeGreaterThan(0);
+    });
+
+    it('INRA 2018: ortak yem stoğu kısıtına tam uyar', async () => {
+      const free = await optimizeHerd({ groups: GROUPS, feeds: FEEDS, feedLimits: LIMITS, system: 'INRA2018' });
+      expect(free.feasible).toBe(true);
+
+      const freeGrain = herdFeedAsFed(free, 'corn_grain');
+      expect(freeGrain).toBeGreaterThan(0);
+
+      const limit = freeGrain * 0.75; // %25 bağlayıcı sınır (stok kısıtı)
+      const cap = await optimizeHerd({
+        groups: GROUPS,
+        feeds: FEEDS,
+        feedLimits: LIMITS,
+        sharedStock: { corn_grain: limit },
+        system: 'INRA2018',
+      });
+
+      expect(cap.feasible).toBe(true);
+      const su = cap.stockUsage.find(s => s.feedId === 'corn_grain');
+      expect(su).toBeDefined();
+      expect(su.usedAsFedKg).toBeLessThanOrEqual(limit + 1);
+    });
+
+    it('Geriye dönük uyumluluk: system="NRC2001" olduğunda inraSummary eklenmez', async () => {
+      const res = await optimizeHerd({ groups: GROUPS, feeds: FEEDS, feedLimits: LIMITS, system: 'NRC2001' });
+      expect(res.feasible).toBe(true);
+      expect(res.inraSummary).toBeUndefined();
+      res.groups.forEach(g => {
+        expect(g.inra).toBeUndefined();
+      });
+    });
+  });
 });

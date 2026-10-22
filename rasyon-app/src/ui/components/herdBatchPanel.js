@@ -255,6 +255,9 @@ function renderHerdResults(el, res) {
   const bu = res.budgetUsage;
   const budgetCard = bu ? `
       <div class="summary-card"><div class="val" style="color:${bu.utilizationPct >= 99.5 ? 'var(--warning)' : 'var(--text)'}">${bu.utilizationPct}%</div><div class="lbl">${t('herd.hw_budget_usage')} (${Math.round(bu.limitTl).toLocaleString()} ₺)</div></div>` : '';
+  const inraCards = res.inraSummary ? `
+      <div class="summary-card"><div class="val">${Math.round(res.inraSummary.totalUFLPerDay).toLocaleString()} UFL</div><div class="lbl">${t('herd.hw_inra_ufl')}</div></div>
+      <div class="summary-card"><div class="val">${res.inraSummary.totalPDIEKgPerDay.toFixed(1)} kg</div><div class="lbl">${t('herd.hw_inra_pdi')}</div></div>` : '';
   // FAZ 23.2: karşılanamayan mikro-besin uyarısı (premiks gerekir)
   const microWarn = (res.microViolations && res.microViolations.length) ? `
     <div class="warn-box mt-2 text-small"><i class="ti ti-alert-triangle"></i> ${t('herd.hw_micro_violations')}:
@@ -265,6 +268,7 @@ function renderHerdResults(el, res) {
       <div class="summary-card"><div class="val">${Math.round(res.totalCost).toLocaleString()} ₺</div><div class="lbl">${t('herd.hw_total_cost')}</div></div>
       <div class="summary-card"><div class="val">${res.groups.length}</div><div class="lbl">${t('herd.hw_groups')}</div></div>
       ${budgetCard}
+      ${inraCards}
     </div>
     ${microWarn}
     <div class="section-title mt-2">${t('herd.hw_group_table')}</div>

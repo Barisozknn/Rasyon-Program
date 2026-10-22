@@ -166,13 +166,16 @@ export async function optimizeRation(input) {
   const macroReq = (computed, ov) => (ov && (ov.min != null || ov.max != null))
     ? { min: ov.min ?? computed, max: ov.max } : computed;
 
+  const isINRA = usedSystem === 'INRA2018';
   const requirements = {
-    nel_mcal: comp.nel_mcal?.min ?? nel.total,
+    // INRA 2018 modunda enerji ve protein kısıtları UFL ve PDI (PDIE/PDIN) ile yönetilir.
+    // NEL ve MP LP kısıtı olarak değerlendirilmez (undefined bırakılarak LP kısıtlarından çıkarılır).
+    nel_mcal: isINRA ? undefined : (comp.nel_mcal?.min ?? nel.total),
     // FAZ 14.13: NEL max default = gereksinim × 1.10 (aşırı enerji/yağlanma önleme).
-    // Kullanıcı composition.nel_mcal.max ile override edebilir.
-    nel_mcal_max: comp.nel_mcal?.max ?? round((comp.nel_mcal?.min ?? nel.total) * 1.10, 1),
-    mp_g: comp.mp_g?.min ?? mp.total,
-    mp_g_max: comp.mp_g?.max,
+    // Kullanıcı composition.nel_mcal.max ile override edebilir (INRA modunda enerji UFL ile yönetilir).
+    nel_mcal_max: isINRA ? undefined : (comp.nel_mcal?.max ?? round((comp.nel_mcal?.min ?? nel.total) * 1.10, 1)),
+    mp_g: isINRA ? undefined : (comp.mp_g?.min ?? mp.total),
+    mp_g_max: isINRA ? undefined : comp.mp_g?.max,
     rup_pct: comp.rup_pct,
     rdp_pct: comp.rdp_pct,   // FAZ 14.5: RDP min/max (default min %9 laktasyon)
     ndf_pct: comp.ndf_pct,
@@ -204,12 +207,21 @@ export async function optimizeRation(input) {
     ...(tmrTargetValid ? { tmr_target_moisture: tmrTarget } : {}),  // PROBLEMLER #3: hedef TMR nemi (su hesabı)
     ...((tmrTargetValid && tmrMinRation > 0) ? { tmr_min_ration_moisture: { min: tmrMinRation, target: tmrTarget } } : {}),  // PROBLEMLER #3: rasyondan min nem (LP)
     ...(userHasCpOverride ? { cp_pct: composition.cp_pct } : {}),
-    // C2: INRA 2018 UEL doluluk kapasitesi — system='INRA2018' ve reqs.inra mevcut ise LP'ye ilet
-    // calcUELCapacity(animal) → hayvanın günlük rumen doluluk sınırı (UEL/gün)
-    ...(usedSystem === 'INRA2018' && (
-      (typeof reqs.inra?.uelCapacity === 'number' && reqs.inra.uelCapacity > 0) ||
-      (reqs.inra?.uelCapacity?.total > 0)
-    ) ? { uel_capacity: typeof reqs.inra.uelCapacity === 'number' ? reqs.inra.uelCapacity : reqs.inra.uelCapacity.total } : {}),
+    // INRA 2018 LP kısıtları — system='INRA2018' ise UFL/PDIE/PDIN/UEL kısıtları LP'ye iletilir.
+    // calcAllRequirements → reqs.inra.lp nesnesinden hesaplanan değerler alınır (FAZ 16.1).
+    // Kullanıcı Rasyon Kurucu'da UFL/PDI/UEL override girerse composition üzerinden LP'ye geçer;
+    // boş bırakılırsa hesaplanan gereksinim ?? operatörü ile devreye girer.
+    //   comp.ufl_day.min → ufl_day (UFL alt sınırı — minimum enerji gereksinimi)
+    //   comp.ufl_day.max → ufl_day_max (UFL üst sınırı — yağlanma önleme; opsiyonel)
+    //   comp.pdi_g.min   → pdie_g + pdin_g (PDI = min(PDIE,PDIN): tek giriş her iki alt sınırı da karşılar)
+    //   comp.uel_cap.max → uel_capacity (rumen doluluk kapasitesi üst sınırı)
+    ...(usedSystem === 'INRA2018' && reqs.inra?.lp ? {
+      ufl_day:      comp.ufl_day?.min    ?? reqs.inra.lp.ufl_day,
+      ufl_day_max:  comp.ufl_day?.max    ?? reqs.inra.lp.ufl_day_max,
+      pdie_g:       comp.pdi_g?.min      ?? reqs.inra.lp.pdie_g,
+      pdin_g:       comp.pdi_g?.min      ?? reqs.inra.lp.pdin_g,
+      uel_capacity: comp.uel_cap?.max    ?? reqs.inra.lp.uel_capacity,
+    } : {}),
   };
 
   // FAZ 19.1c: CNCPS hesap modu — iteratif motor (Sequential LP / sabit-nokta) per-feed
@@ -501,6 +513,32 @@ function composeResult({ feeds, solution, dmi, dmi_kg, nel, mp, minerals, traceM
 
   const aminoAcids = computeAminoAcids(items, feeds, mp, composition, animal, system, intakeMultiple, cncpsCoef);
 
+  const achievedDmi = round(items.reduce((s, it) => s + it.dmKg, 0), 3);
+
+  // INRA 2018 rasyon profili — FAZ 16.1 (system='INRA2018' seçiliyken)
+  let inraResult = undefined;
+  if (isPro && system === 'INRA2018' && achievedDmi > 0 && inraReqs) {
+    const inraSupply = aggregateINRA(items, feeds, achievedDmi);
+    composition.ufl = inraSupply.ufl;
+    composition.pdie_g = inraSupply.pdie_g;
+    composition.pdin_g = inraSupply.pdin_g;
+    composition.uel = inraSupply.uel;
+    const inraRequirements = {
+      ufl: inraReqs.ufl.total,
+      pdi_g: inraReqs.pdi.total,
+      uel_capacity: inraReqs.uelCapacity,
+    };
+    inraResult = {
+      supply: inraSupply,
+      requirements: {
+        ufl: inraReqs.ufl,
+        pdi: inraReqs.pdi,
+        uelCapacity: inraReqs.uelCapacity,
+      },
+      balance: interpretINRABalance(inraSupply, inraRequirements),
+    };
+  }
+
   // Uyumluluk raporu (her kısıt için)
   // NOT: composition.lys_g/met_g/his_g burada aaPerKgDM tabanlı değeri taşır (aggregateComposition'dan).
   // Bu değer LP kısıtıyla (lpBuilder aaPerKgDM katsayısı) birebir tutarlıdır → ihlal/tamam kararı doğru.
@@ -547,7 +585,6 @@ function composeResult({ feeds, solution, dmi, dmi_kg, nel, mp, minerals, traceM
 
   // Enterik metan (CH₄) emisyonu — FAZ 16.2 (Moraes 2014 birincil, Niu 2018 alternatif)
   // Gerçek (achieved) KMT birincil sürücü; kompozisyon NDF/CP/yağ/kaba yem düzeltir.
-  const achievedDmi = round(items.reduce((s, it) => s + it.dmKg, 0), 3);
   const milkYield = num(animal.milkYield, 0);
   const ch4Moraes = methaneMoraes2014(achievedDmi, composition.ndf_pct, composition.cp_pct);
   const ch4Niu = methaneNiu2018(achievedDmi, composition.fat_pct, composition.forage_pct);
@@ -587,26 +624,6 @@ function composeResult({ feeds, solution, dmi, dmi_kg, nel, mp, minerals, traceM
     const myco = aggregateMycotoxins(cncpsIngredients, achievedDmi);
     mycotoxinRisk = { ...myco, interpretation: interpretMycotoxinRisk(myco) };
     silageQuality = aggregateSilageQuality(cncpsIngredients);
-  }
-
-  // INRA 2018 rasyon profili — FAZ 16.1 (system='INRA2018' seçiliyken)
-  let inraResult = undefined;
-  if (isPro && system === 'INRA2018' && achievedDmi > 0 && inraReqs) {
-    const inraSupply = aggregateINRA(items, feeds, achievedDmi);
-    const inraRequirements = {
-      ufl: inraReqs.ufl.total,
-      pdi_g: inraReqs.pdi.total,
-      uel_capacity: inraReqs.uelCapacity,
-    };
-    inraResult = {
-      supply: inraSupply,
-      requirements: {
-        ufl: inraReqs.ufl,
-        pdi: inraReqs.pdi,
-        uelCapacity: inraReqs.uelCapacity,
-      },
-      balance: interpretINRABalance(inraSupply, inraRequirements),
-    };
   }
 
   return {
@@ -920,6 +937,14 @@ function buildDiagnostics(comp, req, dmi_kg) {
   };
   if (req.nel_mcal !== undefined) check('NEL (Mcal/gün)', comp.nel_mcal, req.nel_mcal, req.nel_mcal_max);
   if (req.mp_g !== undefined) check('MP (g/gün)', comp.mp_g, req.mp_g, req.mp_g_max);  // FAZ 10A
+  // INRA 2018 kısıt uyumu teşhisi (UFL / PDI / UEL)
+  if (req.ufl_day !== undefined) check('UFL (enerji)', comp.ufl, req.ufl_day, req.ufl_day_max);
+  if (req.pdie_g !== undefined || req.pdin_g !== undefined) {
+    const effPdi = Math.min(comp.pdie_g || 0, comp.pdin_g || 0);
+    const reqPdi = Math.max(req.pdie_g || 0, req.pdin_g || 0);
+    check('PDI (protein g/gün)', effPdi, reqPdi, undefined);
+  }
+  if (req.uel_capacity !== undefined) check('UEL (doluluk)', comp.uel, undefined, req.uel_capacity);
   // FAZ 14.4: Amino asit (Lys/Met) — g/gün; aaPerKgDM ile LP-tutarlı
   if (req.aminoAcids?.lys_g) check('Lys (g/gün)', comp.lys_g, req.aminoAcids.lys_g.min, req.aminoAcids.lys_g.max);
   if (req.aminoAcids?.met_g) check('Met (g/gün)', comp.met_g, req.aminoAcids.met_g.min, req.aminoAcids.met_g.max);

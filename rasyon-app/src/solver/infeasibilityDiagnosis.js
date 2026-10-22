@@ -50,6 +50,11 @@ const CONSTRAINT_LABELS = {
   S: 'Kükürt (S)',
   Lys: 'Lizin (Lys)',
   Met: 'Metiyonin (Met)',
+  UFL: 'INRA UFL (enerji)',
+  PDIE: 'INRA PDIE (enerji-bağımlı protein)',
+  PDIN: 'INRA PDIN (azot-bağımlı protein)',
+  UEL: 'INRA UEL (rumen doluluk sınırı)',
+  UEL_capacity: 'INRA UEL (rumen doluluk sınırı)',
 };
 
 /**
