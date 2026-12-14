@@ -53,9 +53,16 @@ describe('Kalsiyum Gereksinimleri', () => {
     expect(result.lactation).toBe(41.2);
   });
 
-  it('FAZ 13.7: kuru dönem (isDry) emilimi 0.32', () => {
-    const dry = calcCalcium(600, 0, 1.22, true, 270, 3, { isDry: true });
+  it('FAZ 13.7: kuru dönem (isDry) emilimi 0.32 ve 270. gün gebelik Ca ~9.37 g/gün (House & Bell 1993)', () => {
+    const dry = calcCalcium(650, 0, 1.22, true, 270, 3, { system: 'NASEM2021', isDry: true, dmi: 11.4 });
     expect(dry.absorption).toBe(0.32);
+    expect(dry.pregnancy).toBeGreaterThan(9.0);
+    expect(dry.pregnancy).toBeLessThan(9.8);
+    expect(dry.dietary).toBeGreaterThan(55);
+    expect(dry.dietary).toBeLessThan(68);
+
+    const dryNrc = calcCalcium(650, 0, 1.22, true, 270, 3, { system: 'NRC2001', isDry: true, dmi: 11.4 });
+    expect(dryNrc.dietary).toBeGreaterThan(55);
   });
 
   it('FAZ 13.7: emilim NRC 2001 ve NASEM 2021 absorbed-basis aynı', () => {
@@ -82,6 +89,16 @@ describe('Fosfor Gereksinimleri', () => {
     const nasem = calcPhosphorus(24, 40, 0.90, 'NASEM2021');
     expect(nrc.maintenance).toBe(nasem.maintenance);
     expect(nrc.maintenance).toBe(24.0);
+  });
+
+  it('Gebelik P (270. gün ~5.16 g emilebilir) ve emilim katsayısı (0.66 kuru / 0.68 laktasyon) diyet P üretir', () => {
+    const dryP = calcPhosphorus(11.4, 0, 0.90, 'NASEM2021', 650, { pregnant: true, gestDays: 270, isDry: true });
+    expect(dryP.pregnancy).toBeGreaterThan(4.9);
+    expect(dryP.pregnancy).toBeLessThan(5.4);
+    expect(dryP.absorption).toBe(0.66);
+    expect(dryP.dietary).toBeGreaterThan(24);
+    expect(dryP.dietary).toBeLessThan(28);
+    expect(dryP.total).toBe(dryP.dietary);
   });
 });
 
@@ -173,8 +190,12 @@ describe('FAZ 10E — Isı stresinde dinamik mineraller', () => {
     expect(hot.total).toBeGreaterThan(normal.total * 1.15);
   });
 
-  it('Isı stresi yoksa heatAdjusted=false', () => {
+  it('Isı stresi yoksa heatAdjusted=false; kuru dönemde baz K %0.55 KM', () => {
     expect(calcPotassium(23, 35).heatAdjusted).toBe(false);
+    expect(calcPotassium(23, 35).minPctDM).toBe(1.0);
+    const dryK = calcPotassium(11.4, 0, 1.43, null, { isDry: true });
+    expect(dryK.minPctDM).toBe(0.55);
+    expect(dryK.total).toBeCloseTo(62.7, 1);
     expect(calcSodium(600, 35).heatAdjusted).toBe(false);
     expect(calcMagnesium(600, 35).heatAdjusted).toBe(false);
   });

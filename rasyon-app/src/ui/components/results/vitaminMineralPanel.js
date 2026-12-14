@@ -15,9 +15,11 @@ export function renderVitaminTraceMineralPanel(composition, requirements, dmi) {
   const IU = t('vm.unit_iu'), MG = t('vm.unit_mg'), G = t('vm.unit_g');
 
   // Durum hesaplama (supply vs requirement)
-  const statusVit = (supplied, required, max) => {
+  // excessCheckVal: Vit A için yalnız sentetik/direkt Vit A üst sınırla kıyaslanır;
+  // doğal kaba yem β-karoteni geri-beslemeli dönüştüğü için hipervitaminoz A yapmaz.
+  const statusVit = (supplied, required, max, excessCheckVal = supplied) => {
     if (!supplied || supplied === 0) return { cls: 'above', label: t('vm.st_none'), val: '0' };
-    if (max && supplied > max) return { cls: 'above', label: t('vm.st_excess'), val: supplied.toLocaleString() };
+    if (max && excessCheckVal > max) return { cls: 'above', label: t('vm.st_excess'), val: supplied.toLocaleString() };
     if (supplied >= required) return { cls: 'ok', label: t('vm.st_ok'), val: supplied.toLocaleString() };
     const pct = Math.round(supplied / required * 100);
     return { cls: 'below', label: t('vm.st_pct', { pct }), val: supplied.toLocaleString() };
@@ -39,7 +41,7 @@ export function renderVitaminTraceMineralPanel(composition, requirements, dmi) {
 
   // Vitamin satırları (FAZ 10C: NASEM 2021 katsayıları + β-karoten dönüşümü)
   const vitRows = [
-    { name: 'Vitamin A', supplied: vitA_effective, req: vit.vitA?.recommendedIU, max: vit.vitA?.maxIU,
+    { name: 'Vitamin A', supplied: vitA_effective, excessVal: comp.vitA_IU ?? 0, req: vit.vitA?.recommendedIU, max: vit.vitA?.maxIU,
       unit: IU, func: `${t('vm.func_vitA')}${bcarotene_mg > 0 ? ` ${t('vm.func_vitA_bc', { x: Math.round(vitAFromBcarotene) })}` : ''}` },
     { name: 'Vitamin D', supplied: comp.vitD_IU, req: vit.vitD?.recommendedIU,
       unit: IU, func: t('vm.func_vitD') },
@@ -103,7 +105,7 @@ export function renderVitaminTraceMineralPanel(composition, requirements, dmi) {
       </thead>
       <tbody>
         ${vitRows.map(r => {
-          const st = statusVit(r.supplied, r.req, r.max);
+          const st = statusVit(r.supplied, r.req, r.max, r.excessVal ?? r.supplied);
           return `<tr class="status-row-${st.cls}">
             <td><b>${r.name}</b></td>
             <td class="num">${st.val} ${r.unit}</td>

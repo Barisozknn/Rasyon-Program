@@ -17,7 +17,7 @@ import { isUserPro } from '../../core/licenseManager.js';
 // state.relaxPriority undefined → optimizeRation default RELAX_PRIORITY'yi kullanır).
 const RELAX_GROUP_TOKENS = {
   dcad: ['DCAD'], vit: ['vit_'], trace: ['trace_'],
-  macro: ['Mg', 'K', 'Na', 'Cl', 'S'], cap: ['Ca_P_min', 'Ca_P_max'],
+  ca_p: ['Ca', 'P'], cap: ['Ca_P_min', 'Ca_P_max'], macro: ['Mg', 'K', 'Na', 'Cl', 'S'],
   pendf: ['peNDF_min', 'peNDF_max'], forage: ['Forage'],
   fat: ['Fat_max', 'Fat_min'], pufa: ['PUFA_max', 'PUFA_min', 'n6n3_ratio'],
   starch: ['Starch_max', 'Starch_min'], sugar: ['Sugar_max', 'Sugar_min'],
@@ -25,13 +25,14 @@ const RELAX_GROUP_TOKENS = {
   rdp: ['RDP'], aa: ['Lys', 'Met', 'His', 'Arg', 'Thr', 'Ile', 'Leu', 'Val', 'Phe', 'Trp'],
   group: ['group_'], tmr: ['TMR_ration_moisture_min', 'TMR_DM_min', 'TMR_DM_max'],
 };
-const RELAX_DEFAULT_ORDER = ['dcad', 'vit', 'trace', 'cap', 'macro', 'pendf', 'forage', 'fat', 'pufa', 'starch', 'sugar', 'nfc', 'ndf', 'adf', 'rdp', 'aa', 'group', 'tmr'];
+const RELAX_DEFAULT_ORDER = ['dcad', 'vit', 'trace', 'ca_p', 'cap', 'macro', 'pendf', 'forage', 'fat', 'pufa', 'starch', 'sugar', 'nfc', 'ndf', 'adf', 'rdp', 'aa', 'group', 'tmr'];
 
 function relaxLabel(key) {
   switch (key) {
     case 'dcad': return 'DCAD'; case 'pendf': return 'peNDF'; case 'pufa': return 'PUFA / ω6:ω3';
     case 'nfc': return 'NFC'; case 'ndf': return 'NDF'; case 'adf': return 'ADF'; case 'rdp': return 'RDP';
     case 'vit': return t('ration.relax_g_vit'); case 'trace': return t('ration.relax_g_trace');
+    case 'ca_p': return t('ration.relax_g_ca_p') || 'Ca & P';
     case 'macro': return t('ration.relax_g_macro') || 'Makro Mineraller'; case 'cap': return t('ration.relax_g_cap') || 'Ca/P Oranı';
     case 'forage': return t('ration.relax_g_forage'); case 'fat': return t('ration.relax_g_fat');
     case 'starch': return t('ration.relax_g_starch'); case 'sugar': return t('ration.relax_g_sugar');
@@ -122,6 +123,7 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
     ['NFC_max', t('ration.nfc_max')],
     ['Starch_max', t('ration.starch')],
     ['DCAD', 'DCAD'],
+    ['Ca,P', 'Ca & P'],
   ];
 
   const isCloseUp = stage === 'close_up';
@@ -172,7 +174,7 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
   const mpTot = reqsForPlaceholder?.mp?.total || 0;
   const num1 = v => Number.isFinite(v) ? v.toFixed(0) : null;
   const MACRO_UI = [
-    ['ca', 'Ca', num1(minReq.ca?.dietary)], ['p', 'P', num1(minReq.p?.total)],
+    ['ca', 'Ca', num1(minReq.ca?.dietary)], ['p', 'P', num1(minReq.p?.dietary ?? minReq.p?.total)],
     ['mg', 'Mg', num1(minReq.mg?.total)],   ['k', 'K', num1(minReq.k?.total)],
     ['na', 'Na', num1(minReq.na?.total)],   ['s', 'S', num1(minReq.s?.minG)],
     ['cl', 'Cl', num1(minReq.cl?.minG)],
@@ -318,10 +320,13 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
             <summary class="section-title" style="cursor:pointer">${t('ration.hard_constraints')}</summary>
             <div class="info-box" style="margin:0.4rem 0; font-size:0.82rem">${t('ration.hard_info')}</div>
             <div style="display:flex; flex-wrap:wrap; gap:0.4rem 1.2rem">
-              ${HARD_OPTIONS.map(([name, lbl]) => `
+              ${HARD_OPTIONS.map(([name, lbl]) => {
+                const checked = name.split(',').every(tk => hardSet.has(tk));
+                return `
                 <label style="display:flex; align-items:center; gap:0.35rem; font-size:0.85rem; cursor:pointer">
-                  <input type="checkbox" class="hard-cons" data-name="${name}" ${hardSet.has(name) ? 'checked' : ''} /> ${escHtml(lbl)}
-                </label>`).join('')}
+                  <input type="checkbox" class="hard-cons" data-name="${name}" ${checked ? 'checked' : ''} /> ${escHtml(lbl)}
+                </label>`;
+              }).join('')}
             </div>
           </details>
 
@@ -382,7 +387,12 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
               ${MACRO_UI.map(([k, lbl, ph]) => constraintRow('macro_' + k, lbl, compOverride['macro_' + k] || {}, {
                 minPh: ph ?? t('ration.min_ph'), maxPh: t('ration.max_ph'), minComputed: ph != null,
               })).join('')}
-              ${constraintRow('ca_p_ratio', 'Ca/P Oranı', compOverride.ca_p_ratio || {}, { minPh: '1.5', maxPh: '2.5' })}
+              ${constraintRow('ca_p_ratio', t('ration.relax_g_cap') || 'Ca/P Oranı', compOverride.ca_p_ratio || {}, {
+                minPh: String(stageDefaults.ca_p_ratio?.min ?? 1.5),
+                maxPh: String(stageDefaults.ca_p_ratio?.max ?? 2.5),
+                minComputed: stageDefaults.ca_p_ratio?.min != null,
+                maxComputed: stageDefaults.ca_p_ratio?.max != null,
+              })}
             </div>
 
             ${subHead(t('ration.adv_protein2'))}
@@ -570,10 +580,10 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
   container.querySelectorAll('.comp-min, .comp-max, .comp-single, .group-min, .group-max, #cost-max-input, #objective-select, #dmi-method-select, #dmi-tolerance-input')
     .forEach(el => el.addEventListener('change', persistConstraints));
 
-  // #2: Zorunlu (hard) kısıt kutuları → state.hardConstraints (kalıcı)
+  // #2: Zorunlu (hard) kısıt kutuları → state.hardConstraints (kalıcı; "Ca,P" gibi çoklu token'lar açılır)
   container.querySelectorAll('.hard-cons').forEach(chk => {
     chk.addEventListener('change', () => {
-      state.hardConstraints = [...container.querySelectorAll('.hard-cons:checked')].map(c => c.dataset.name);
+      state.hardConstraints = [...container.querySelectorAll('.hard-cons:checked')].flatMap(c => c.dataset.name.split(','));
       const rList = container.querySelector('#relax-priority-list');
       if (rList) rList.innerHTML = renderRelaxPriorityRows(currentRelaxOrder(state), state);
     });
@@ -1074,8 +1084,8 @@ async function handleOptimizeClick(container, state, onOptimize) {
   state.dmiTolerancePct = tolPct;
   const dmiSlack = tolPct / 100;
 
-  // #2: Zorunlu (hard) kısıtlar — infeasibility'de gevşetilmez
-  const hardConstraints = [...container.querySelectorAll('.hard-cons:checked')].map(c => c.dataset.name);
+  // #2: Zorunlu (hard) kısıtlar — infeasibility'de gevşetilmez ("Ca,P" gibi virgüllü anahtarlar açılır)
+  const hardConstraints = [...container.querySelectorAll('.hard-cons:checked')].flatMap(c => c.dataset.name.split(','));
   state.hardConstraints = hardConstraints;
 
   // FAZ 22.1: kullanıcı gevşetme önceliğini değiştirdiyse token listesine açıp geçir (aksi default).

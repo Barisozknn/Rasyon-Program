@@ -108,6 +108,7 @@ export function compositionForStage(stage = 'early', animal = null, options = {}
         peNDF_pct: { min: 30 },
         forage_pct:{ min: 60,   max: 90 },
         dcad_meq:  { min: 15,   max: 25 },
+        ca_p_ratio:{ min: 1.5,  max: 2.5 },
         rdp_pct:   { min: 8 },   // FAZ 14.5: kuru dönem daha düşük RDP gereksinimi
         starch_pct:{ max: 20 },  // FAZ 14.6: kuru dönem düşük nişasta (asidoz/rumen geçişi)
         sugar_pct: { max: 6 },
@@ -122,7 +123,8 @@ export function compositionForStage(stage = 'early', animal = null, options = {}
         nfc_pct:   { max: 38 },
         peNDF_pct: { min: 27 },
         forage_pct:{ min: 50,   max: 80 },
-        dcad_meq:  { min: -15,  max: -5 },  // NASEM 2021: anyonik rasyon -15..-5 mEq/100g KM
+        dcad_meq:  { min: -15,  max: -10 }, // Goff & Horst / NASEM 2021: anyonik rasyon -15..-10 mEq/100g KM (idrar pH 6.0-6.5)
+        ca_p_ratio:{ min: 1.5,  max: 3.5 }, // Anyonik CaCl2/CaSO4 kullanımına esnek ama ters oranı (P>Ca) önler
         rdp_pct:   { min: 8 },   // FAZ 14.5: geçiş dönemi
         starch_pct:{ max: 26 },  // FAZ 14.6: close-up — laktasyona adaptasyon için orta nişasta
         sugar_pct: { max: 7 },
@@ -405,7 +407,7 @@ export function calcAllRequirements(animal, options = {}) {
     ...interpretWaterAdequacy(waterL, { tempC, milkYield: animal.milkYield || 0, dmi_kg }),
   };
 
-  // DCAD hedefi (laktasyon: 25–50 pozitif, close_up: −15 ile −5 anyonik, far_off: 15–30)
+  // DCAD hedefi (laktasyon: 25–40 pozitif, close_up: −15 ile −10 anyonik, far_off: 15–25)
   const dcadTarget = compositionForStage(animal.lactationStage, animal).dcad_meq;
 
   // Kompozisyon hedefleri — MP-bazlı dinamik (FAZ 10A) + preset (FAZ 12 Madde 8)

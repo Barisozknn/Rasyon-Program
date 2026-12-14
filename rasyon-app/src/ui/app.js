@@ -8,7 +8,7 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import '@tabler/icons-webfont/dist/tabler-icons.min.css';
 
-import { seedFeedLibrary, feedDelete } from '../data/feedService.js';
+import { seedFeedLibrary, feedDelete, getFeedById, updateFeed } from '../data/feedService.js';
 import feedLibraryJSON from '../data/feedLibrary.json';
 import feedLibraryExtJSON from '../data/feedLibraryExt.json';
 import feedLibraryExt2JSON from '../data/feedLibraryExt2.json';
@@ -851,6 +851,20 @@ async function init() {
       feeds: allFeeds,
     };
     await seedFeedLibrary(merged);
+
+    // Mevcut kullanıcıların IndexedDB kopyasında hatalı Vit A / β-karoten girilmiş 3 yem kaydını
+    // kullanıcı fiyatlarına dokunmadan güvenle güncelle
+    const VIT_A_FEED_PATCHES = [
+      { id: 'tr_grass_silage',    field: 'bcarotene', oldVal: 250,     newVal: 45 },
+      { id: 'min_premix_dry_cow', field: 'vitA',      oldVal: 6000000, newVal: 1200000 },
+      { id: 'min_premix_heifer',  field: 'vitA',      oldVal: 5000000, newVal: 800000 },
+    ];
+    for (const p of VIT_A_FEED_PATCHES) {
+      const existing = await getFeedById(p.id).catch(() => null);
+      if (existing && existing[p.field] === p.oldVal) {
+        await updateFeed(p.id, { [p.field]: p.newVal }).catch(() => {});
+      }
+    }
 
     // Programdan kaldırılan yemleri (INRA / CVB / Feedipedia - feedLibraryExt8) IndexedDB'den temizle
     const REMOVED_FEED_IDS = [

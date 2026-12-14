@@ -12,7 +12,7 @@
  *   (Na% ÷ 23 g/mol) = mol Na / 100g KM  →  × 1000 = mmol/100g = mEq/100g
  *   (Na, K, Cl monovalent → mEq = mmol; S için /16 zaten eşdeğer-ağırlık kullanır).
  * Sonuç DOĞRUDAN mEq/100g KM cinsindedir (mEq/kg DEĞİL). Tipik hedefler:
- *   laktasyon +25..+40, far_off +15..+30, close_up (anyonik) −15..−5.
+ *   laktasyon +25..+40, far_off +15..+30, close_up (anyonik) −15..−10.
  * @param {object} minerals - {na_pct, k_pct, cl_pct, s_pct} (% KM)
  * @returns {number} DCAD (mEq/100g KM)
  */
@@ -164,9 +164,9 @@ export function interpretMeasuredUrinePH(measuredPH, cowPeriod = 'transition', b
  */
 export function interpretDCAD(dcad, cowPeriod = 'lactation') {
   const targets = {
-    lactation:    { min: 25, max: 40,  label: 'Laktasyon' },
-    transition:   { min: -15, max: -5, label: 'Yakın-Kuru (Asidojenik)' }, // NASEM 2021: -15 ile -5 mEq/100g KM
-    dry_faroff:   { min: 15, max: 25,  label: 'Kuru Dönem' },
+    lactation:    { min: 25, max: 40,   label: 'Laktasyon' },
+    transition:   { min: -15, max: -10, label: 'Yakın-Kuru (Asidojenik)' }, // Goff & Horst / NASEM 2021: -15 ile -10 mEq/100g KM (idrar pH 6.0-6.5 uyumlu)
+    dry_faroff:   { min: 15, max: 25,   label: 'Kuru Dönem' },
   };
 
   const target = targets[cowPeriod] || targets.lactation;
@@ -212,20 +212,37 @@ export function interpretDCAD(dcad, cowPeriod = 'lactation') {
 export function milkFeverRisk(dcad, caPctDM, parity) {
   let score = 0;
 
-  // DCAD riski
+  // 1) DCAD riski
   if (dcad > 0) score += 3;
   else if (dcad > -5) score += 2;
-  else if (dcad > -10) score += 1; // Sınırda
-  else if (dcad <= -10 && dcad >= -15) score += 0; // Optimal
-  else score += 1; // Çok asidik
+  else if (dcad > -10) score += 1; // Sınırda (-10..-5)
+  else if (dcad >= -15) score += 0; // Optimal (-15..-10)
+  else score += 1; // Çok asidik (<-15)
 
-  // Ca içeriği riski (yüksek Ca geçiş rasyonunda risk)
-  if (caPctDM > 0.6) score += 2;
-  else if (caPctDM > 0.4) score += 1;
+  // 2) Ca içeriği riski — DCAD stratejisine duyarlı (Goff & Horst 1997; Oetzel 2000; NASEM 2021)
+  // Anyonik rasyonda (dcad ≤ -5) asidoz kaynaklı idrarla Ca kaybını (hiperkalsiüri) telafi etmek
+  // için %0.50–1.40 KM Ca optimaldir; pozitif DCAD'de ise düşük Ca (≤%0.45 KM) hedeflenir.
+  let caScore = 0;
+  if (dcad <= -5) {
+    if (caPctDM < 0.50) caScore = 1;       // negatif Ca dengesi riski
+    else if (caPctDM > 1.40) caScore = 1;  // aşırı Ca asidogenezi tamponlayabilir
+  } else if (dcad <= 0) {
+    if (caPctDM > 0.80) caScore = 2;
+    else if (caPctDM > 0.50) caScore = 1;
+  } else {
+    if (caPctDM > 0.65) caScore = 2;
+    else if (caPctDM > 0.45) caScore = 1;
+  }
+  score += caScore;
 
-  // Parite riski (yaşlı inekler daha riskli)
-  if (parity >= 3) score += 2;
-  else if (parity === 2) score += 1;
+  // 3) Parite riski — optimal asidojenik profilaksi yaş riskini baskılar (Lean et al. 2006; Santos et al. 2019)
+  const optimalProphylaxis = dcad <= -10 && dcad >= -15 && caScore === 0;
+  if (optimalProphylaxis) {
+    if (parity >= 3) score += 1; // 0 + 0 + 1 = 1 → Not A (low) ulaşılabilir
+  } else {
+    if (parity >= 3) score += 2;
+    else if (parity === 2) score += 1;
+  }
 
   let riskLevel;
   if (score <= 1) riskLevel = 'low';
@@ -234,9 +251,31 @@ export function milkFeverRisk(dcad, caPctDM, parity) {
   else riskLevel = 'very_high';
 
   const recommendations = [];
-  if (dcad > -10) recommendations.push('DCAD\'i -10 ile -15 arasına düşürün (anyonik tuzlar kullanın)');
-  if (caPctDM > 0.6) recommendations.push('Geçiş rasyonunda Ca\'yı %0.4-0.6 KM\'ye indirin');
-  if (parity >= 3) recommendations.push('3. laktasyon+ ineklere özellikle dikkat edin');
+  if (dcad > -10) {
+    recommendations.push("DCAD'i -10 ile -15 mEq/100g KM arasına düşürün (anyonik tuzlar kullanın)");
+  } else if (dcad < -15) {
+    recommendations.push('DCAD çok düşük (<-15 mEq/100g KM); KMT baskılanmasını önlemek için anyonik tuz dozunu azaltın');
+  }
+
+  if (dcad <= -5) {
+    if (caPctDM < 0.50) {
+      recommendations.push("Anyonik rasyonda idrarla Ca atılımını karşılamak için Ca'yı %0.6-1.2 KM aralığına çıkarın");
+    } else if (caPctDM > 1.40) {
+      recommendations.push("Anyonik rasyonda aşırı Ca asidogenezi baskılayabilir; Ca'yı %0.6-1.2 KM aralığında tutun");
+    }
+  } else if (dcad <= 0) {
+    if (caPctDM > 0.50) {
+      recommendations.push("Yetersiz asidifikasyonda yüksek Ca risklidir; DCAD'ı -10..-15'e indirin veya Ca'yı ≤%0.50 KM tutun");
+    }
+  } else if (caPctDM > 0.45) {
+    recommendations.push("Pozitif DCAD'li geçiş rasyonunda Ca'yı ≤%0.45 KM tutun veya anyonik rasyona (DCAD -15..-10) geçin");
+  }
+
+  if (parity >= 3) {
+    recommendations.push(optimalProphylaxis
+      ? '3. laktasyon+ ineklerde doğum sonrası destekleyici oral Ca bolusu değerlendirilebilir'
+      : '3. laktasyon+ ineklere özellikle dikkat edin');
+  }
 
   return { score, riskLevel, recommendations };
 }

@@ -286,7 +286,7 @@ function renderMineralBar(result, targetCanvas = null) {
   ];
   const required = [
     mins.ca?.dietary ?? mins.ca?.total ?? null,
-    mins.p?.total ?? null,
+    mins.p?.dietary ?? mins.p?.total ?? null,
     mins.mg?.total ?? null,
     mins.k?.total ?? null,
     mins.na?.total ?? null,

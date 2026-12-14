@@ -16,13 +16,13 @@
 // Mg idame: NRC 2001 = 0.0048 g/kg BW; NASEM 2021 = 0.003 g/kg BW (belirgin fark).
 export const MINERAL_COEF_NRC2001 = {
   ca: { absPrimi: 0.45, absMulti: 0.38, absDry: 0.32 },
-  p:  { maintPerKgDMI: 1.0 },
+  p:  { maintPerKgDMI: 1.0, absLact: 0.68, absDry: 0.66 },
   mg: { maintPerKgBW: 0.0048 },
 };
 
 export const MINERAL_COEF_NASEM2021 = {
   ca: { absPrimi: 0.45, absMulti: 0.38, absDry: 0.32 },
-  p:  { maintPerKgDMI: 1.0 },
+  p:  { maintPerKgDMI: 1.0, absLact: 0.68, absDry: 0.66 },
   mg: { maintPerKgBW: 0.003 },
 };
 
@@ -52,22 +52,45 @@ export function mineralCoef(system = 'NASEM2021') {
  *   @param {boolean} [options.isDry=false]         - kuru dönem (far_off/close_up)
  * @returns {object} { maintenance, lactation, pregnancy, total, dietary } (g/gün absorbed + dietary)
  */
+/**
+ * Gebelik (fetüs) günlük emilebilir Ca birikimi — NRC 2001 Denklem 6-2 (House & Bell 1993)
+ * Yalnızca gebeliğin >190. gününden itibaren anlamlıdır (g/gün absorbed Ca).
+ */
+function calcFetalCalciumAbsorbed(gestDays) {
+  if (!Number.isFinite(gestDays) || gestDays <= 190) return 0;
+  const t = gestDays;
+  const acc = 0.02456 * Math.exp((0.05581 - 0.00007 * t) * t)
+            - 0.02456 * Math.exp((0.05581 - 0.00007 * (t - 1)) * (t - 1));
+  return Math.max(acc, 0);
+}
+
+/**
+ * Gebelik (fetüs) günlük emilebilir P birikimi — NRC 2001 Denklem 6-5 (House & Bell 1993)
+ * Yalnızca gebeliğin >190. gününden itibaren anlamlıdır (g/gün absorbed P).
+ */
+function calcFetalPhosphorusAbsorbed(gestDays) {
+  if (!Number.isFinite(gestDays) || gestDays <= 190) return 0;
+  const t = gestDays;
+  const acc = 0.02743 * Math.exp((0.05527 - 0.000075 * t) * t)
+            - 0.02743 * Math.exp((0.05527 - 0.000075 * (t - 1)) * (t - 1));
+  return Math.max(acc, 0);
+}
+
 export function calcCalcium(bw, milkYield, milkCa = 1.22, pregnant = false, gestDays = 0, parity = 2, options = {}) {
   const { system = 'NASEM2021', isDry = false, dmi = 0 } = options;
   const coef = mineralCoef(system).ca;
 
-  let maintenance, lactation, preg;
+  let maintenance, lactation;
+  const preg = pregnant ? calcFetalCalciumAbsorbed(gestDays) : 0;
 
   if (system === 'NASEM2021' || system === 'INRA2018') {
     // NASEM 2021: Net Ca = 0.9 * KMT + 1.03 * Süt
     maintenance = 0.9 * dmi;
     lactation = 1.03 * milkYield;
-    preg = pregnant && gestDays > 190 ? Math.max((0.02154 * gestDays - 2.9) * 45 / 1000, 0) : 0;
   } else {
-    // NRC 2001: Absorbed basis
-    maintenance = 0.031 * Math.pow(bw, 0.75);
+    // NRC 2001: Absorbed basis (kuru dönem idame Denklem 6-1: 0.0154 g/kg CA; laktasyon: 0.031 × BW^0.75)
+    maintenance = isDry ? (0.0154 * bw) : (0.031 * Math.pow(bw, 0.75));
     lactation = milkYield * milkCa;
-    preg = pregnant && gestDays > 190 ? Math.max((0.02154 * gestDays - 2.9) * 45 / 1000, 0) : 0;
   }
 
   const totalAbsorbed = maintenance + lactation + preg;
@@ -101,7 +124,8 @@ export function calcCalcium(bw, milkYield, milkCa = 1.22, pregnant = false, gest
  * @param {string} [system='NASEM2021'] - bilim sistemi
  * @returns {object} { maintenance, lactation, total } (g/gün)
  */
-export function calcPhosphorus(dmi, milkYield, milkP = 0.90, system = 'NASEM2021', bw = 0) {
+export function calcPhosphorus(dmi, milkYield, milkP = 0.90, system = 'NASEM2021', bw = 0, options = {}) {
+  const { pregnant = false, gestDays = 0, isDry = false } = options || {};
   const coef = mineralCoef(system).p;
   
   let maintenance, lactation;
@@ -114,12 +138,19 @@ export function calcPhosphorus(dmi, milkYield, milkP = 0.90, system = 'NASEM2021
     maintenance = coef.maintPerKgDMI * dmi;
     lactation = milkYield * milkP;
   }
+  const pregnancy = pregnant ? calcFetalPhosphorusAbsorbed(gestDays) : 0;
+  const totalAbsorbed = maintenance + lactation + pregnancy;
+  const absorption = isDry ? coef.absDry : coef.absLact;
+  const dietary = totalAbsorbed / absorption;
   
-  const total = maintenance + lactation;
   return {
     maintenance: Math.round(maintenance * 10) / 10,
     lactation: Math.round(lactation * 10) / 10,
-    total: Math.round(total * 10) / 10,
+    pregnancy: Math.round(pregnancy * 100) / 100,
+    totalAbsorbed: Math.round(totalAbsorbed * 10) / 10,
+    dietary: Math.round(dietary * 10) / 10,
+    total: Math.round(dietary * 10) / 10,
+    absorption,
   };
 }
 
@@ -168,12 +199,16 @@ export function calcMagnesium(bw, milkYield, milkMg = 0.12, thi = null, system =
  * @param {number} [thi]      - THI değeri (opsiyonel, ısı stresi düzeltmesi)
  * @returns {object} { minPctDM, lactation, total, heatAdjusted } (g/gün)
  */
-export function calcPotassium(dmi, milkYield, milkK = 1.43, thi = null) {
-  // Isı stresi düzeltmesi
-  let minPctDM = 1.0;
+export function calcPotassium(dmi, milkYield, milkK = 1.43, thi = null, options = {}) {
+  const { isDry = false } = options || {};
+  // NRC 2001 / NASEM 2021: Kuru dönemde baz K ihtiyacı ~%0.52-0.62 KM (laktasyonda %1.0 KM).
+  // Kuru dönemde yüksek K zorlamak katyon yükünü şişirerek negatif DCAD'ı sabote eder.
+  let minPctDM = isDry ? 0.55 : 1.0;
   let heatAdjusted = false;
   if (Number.isFinite(thi) && thi > 72) {
-    minPctDM = thi > 78 ? 1.5 : 1.2;
+    minPctDM = isDry
+      ? (thi > 78 ? 0.80 : 0.65)
+      : (thi > 78 ? 1.5 : 1.2);
     heatAdjusted = true;
   }
   const lactation = milkYield * milkK;   // bilgi amaçlı (süt ile çıkış)
@@ -382,9 +417,9 @@ export function calcMineralRequirements(animal, dmi, system = 'NASEM2021') {
   // FAZ 10E: thi parametresi K/Na/Mg fonksiyonlarına aktarılır (ısı stresi düzeltmesi)
   return {
     ca: calcCalcium(bw, milkYield, 1.22, pregnant, effectiveGestDays, animal.parity || 2, { system, isDry, dmi }),
-    p: calcPhosphorus(dmi, milkYield, 0.90, system, bw),      // FAZ 13.7: DMI-bazlı idame + NASEM BW
+    p: calcPhosphorus(dmi, milkYield, 0.90, system, bw, { pregnant, gestDays: effectiveGestDays, isDry }),
     mg: calcMagnesium(bw, milkYield, 0.12, thi, system),  // ısı düzeltmesi + system
-    k: calcPotassium(dmi, milkYield, 1.43, thi),          // ısı düzeltmesi
+    k: calcPotassium(dmi, milkYield, 1.43, thi, { isDry }), // kuru dönem + ısı düzeltmesi
     na: calcSodium(bw, milkYield, thi),                   // ısı düzeltmesi
     s: calcSulfur(dmi),
     cl: calcChlorine(dmi),

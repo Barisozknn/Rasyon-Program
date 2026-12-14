@@ -9,6 +9,7 @@ import {
   b12Requirement, b6Requirement, riboflavinRequirement, folicAcidRequirement,
   calcVitaminRequirements,
 } from '../src/core/vitamins.js';
+import { renderVitaminTraceMineralPanel } from '../src/ui/components/results/vitaminMineralPanel.js';
 
 describe('vitaminA (NASEM 2021)', () => {
   it('Laktasyon: 110 IU/kg BW önerilir', () => {
@@ -25,6 +26,12 @@ describe('vitaminA (NASEM 2021)', () => {
     const normal = vitaminA(650, 'lactation', 30);
     const high = vitaminA(650, 'lactation', 45);
     expect(high.recommendedIU).toBe(normal.recommendedIU + 10000);
+  });
+
+  it('Güvenli sentetik üst sınır (maxIU) yüksek süt veriminde bile recommendedIU üstündedir', () => {
+    const high65 = vitaminA(650, 'lactation', 65);
+    expect(high65.maxIU).toBeGreaterThanOrEqual(high65.recommendedIU * 2.5);
+    expect(high65.maxIU).toBeGreaterThanOrEqual(650 * 400);
   });
 });
 
@@ -198,5 +205,42 @@ describe('FAZ 13.14 — B grubu vitaminler (rumen sentezi vurgusu)', () => {
     // Geçiş döneminde B12 + folik öneri pozitif
     expect(r.b12.recommendedMg).toBeGreaterThan(0);
     expect(r.folicAcid.recommendedMg).toBeGreaterThan(0);
+  });
+});
+
+describe('renderVitaminTraceMineralPanel — Vit A fazla/yeterli ayrımı', () => {
+  const baseReqs = {
+    vitamins: calcVitaminRequirements({ bw: 650, milkYield: 35, dim: 60 }, 'lactation'),
+    traceMinerals: {
+      fe: { minMgDay: 1000, maxMgDay: 10000 },
+      zn: { minMgDay: 1300, maxMgDay: 10000 },
+      cu: { minMgDay: 220, maxMgDay: 800 },
+      mn: { minMgDay: 400, maxMgDay: 20000 },
+      se: { minMgDay: 6, maxMgDay: 40 },
+      co: { minMgDay: 2, maxMgDay: 500 },
+      i: { minMgDay: 8, maxMgDay: 1000 },
+    },
+  };
+  const baseComp = {
+    vitD_IU: 26000, vitE_IU: 520,
+    fe_mg: 1500, zn_mg: 1400, cu_mg: 250, mn_mg: 600, se_mg: 7, co_mg: 3, i_mg: 10,
+  };
+
+  const vitARow = (html) => html.match(/<td><b>Vitamin A<\/b><\/td>[\s\S]*?<\/tr>/)?.[0] || '';
+
+  it('Taze kaba yemden gelen yüksek doğal β-karoten (400.000 IU eşdeğeri) Fazla uyarısı vermez', () => {
+    const html = renderVitaminTraceMineralPanel({ ...baseComp, vitA_IU: 0, bcarotene_mg: 2000 }, baseReqs, { target_kg: 22 });
+    expect(vitARow(html)).toContain('status-ok');
+    expect(vitARow(html)).not.toContain('status-above');
+  });
+
+  it('Normal premiks + kaba yem (120.000 IU direkt + 80.000 IU β-karoten) Yeterli görünür', () => {
+    const html = renderVitaminTraceMineralPanel({ ...baseComp, vitA_IU: 120000, bcarotene_mg: 400 }, baseReqs, { target_kg: 22 });
+    expect(vitARow(html)).toContain('status-ok');
+  });
+
+  it('Gerçek sentetik A vitamini aşırı dozu (300.000 IU > 260.000 maxIU) Fazla uyarısı verir', () => {
+    const html = renderVitaminTraceMineralPanel({ ...baseComp, vitA_IU: 300000, bcarotene_mg: 0 }, baseReqs, { target_kg: 22 });
+    expect(vitARow(html)).toContain('status-above');
   });
 });

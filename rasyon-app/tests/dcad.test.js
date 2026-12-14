@@ -77,14 +77,34 @@ describe('interpretMeasuredUrinePH — saha ölçümü değerlendirmesi', () => 
 });
 
 describe('milkFeverRisk', () => {
-  it('Optimal DCAD + düşük Ca + genç → düşük risk', () => {
-    const r = milkFeverRisk(-10, 0.4, 2);
-    expect(['low', 'moderate']).toContain(r.riskLevel);
+  it('Optimal anyonik DCAD (-12) + uygun anyonik Ca (%0.95, CaCl2 dahil) + 2. parite → Not A (low)', () => {
+    const r = milkFeverRisk(-12, 0.95, 2);
+    expect(r.score).toBe(0);
+    expect(r.riskLevel).toBe('low');
+    expect(r.recommendations).toEqual([]);
   });
 
-  it('Pozitif DCAD + yüksek Ca + yaşlı → yüksek risk', () => {
+  it('Optimal anyonik DCAD (-12) + uygun Ca (%0.85) + 3. parite → profilaksi yaş riskini baskılar, Not A (low) ulaşılabilir', () => {
+    const r = milkFeverRisk(-12, 0.85, 3);
+    expect(r.score).toBe(1);
+    expect(r.riskLevel).toBe('low');
+  });
+
+  it('Anyonik DCAD (-12) fakat çok düşük Ca (%0.35) → hiperkalsiüri negatif Ca dengesi uyarısı verir', () => {
+    const r = milkFeverRisk(-12, 0.35, 2);
+    expect(r.score).toBeGreaterThanOrEqual(2);
+    expect(r.recommendations.some(msg => msg.includes('0.6-1.2'))).toBe(true);
+  });
+
+  it('Pozitif DCAD + yüksek Ca + yaşlı → yüksek / çok yüksek risk', () => {
     const r = milkFeverRisk(20, 0.8, 4);
     expect(['high', 'very_high']).toContain(r.riskLevel);
+  });
+
+  it('interpretDCAD transition hedefi -15..-10 mEq/100g KM ile hizalıdır', () => {
+    expect(interpretDCAD(-12, 'transition').status).toBe('optimal');
+    expect(interpretDCAD(-10, 'transition').status).toBe('optimal');
+    expect(interpretDCAD(-5, 'transition').status).toBe('above_target');
   });
 });
 

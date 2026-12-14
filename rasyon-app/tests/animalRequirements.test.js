@@ -133,9 +133,12 @@ describe('compositionForStage — re-export uyumluluğu', () => {
     expect(c.cp_pct).toBeUndefined();  // FAZ 13.5
   });
 
-  it('close_up DCAD negatif', () => {
+  it('close_up DCAD negatif (-15..-10) ve Ca/P oranı tanımlı', () => {
     const c = compositionForStage('close_up');
-    expect(c.dcad_meq.min).toBeLessThan(0);
+    expect(c.dcad_meq).toEqual({ min: -15, max: -10 });
+    expect(c.ca_p_ratio).toEqual({ min: 1.5, max: 3.5 });
+    const far = compositionForStage('far_off');
+    expect(far.ca_p_ratio).toEqual({ min: 1.5, max: 2.5 });
   });
 });
 

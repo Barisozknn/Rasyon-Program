@@ -27,7 +27,7 @@ import { milkFeverRisk, calcDCAD } from '../core/dcad.js';  // FAZ 13.8: sütt h
 import { methaneMoraes2014, methaneNiu2018, methaneIntensity, methaneCO2eq, interpretMethane, CH4_ENERGY_MCAL_PER_KG } from '../core/methane.js';  // FAZ 16.2: enterik metan emisyonu
 import { buildRationLP, mpPerKgDM, mpComponentsPerKgDM, aaPerKgDM, effectiveNel, TRACE_MINERAL_KEYS, VITAMIN_KEYS, BCAROTENE_TO_VITA_IU_PER_MG, GLP } from './lpBuilder.js';
 import { solveLP } from './glpkSolver.js';
-import { relaxLP, extractViolations, describeViolations } from './softConstraints.js';  // FAZ 14.8
+import { relaxLP, extractViolations, describeViolations, isRelaxableConstraint } from './softConstraints.js';  // FAZ 14.8
 import { findIIS, describeIIS } from './infeasibilityDiagnosis.js';  // FAZ 14.9
 import { computeSensitivity } from './sensitivity.js';  // FAZ 20.1: gölge fiyat + azaltılmış maliyet
 import { aggregateINRA, interpretINRABalance } from '../core/inra2018.js';  // FAZ 16.1: INRA 2018 rapor
@@ -40,6 +40,12 @@ export { DEFAULT_COMPOSITION, compositionForStage } from '../core/animalRequirem
 // bu orandan FAZLA düşürürse (>%3) düzeltilmiş KMT ile bir kez yeniden çözülür; küçük
 // düşüşlerde (ör. tipik orta-NDF rasyon) ilk çözüm korunur (gereksiz re-solve yok).
 const FILL_RESOLVE_THRESHOLD = 0.03;
+
+// Mineral yemlerin fiyat 0 veya çok düşükken KMT dolgu maddesi olarak aşırı (0.5–1.5 kg)
+// kullanılmasını önleyen fizyolojik güvenlik tavanları (kullanıcı açık max girmediyse uygulanır).
+const MINERAL_FEED_DEFAULT_MAX_PCT = 3.5;  // tekil mineral/katkı ≤ %3.5 KMT
+const SALT_UREA_DEFAULT_MAX_PCT = 1.2;     // tuz (NaCl) ve üre toksisite/dolgu tavanı ≤ %1.2 KMT
+const MINERAL_GROUP_DEFAULT_MAX_PCT = 6.0; // toplam mineral kategorisi ≤ %6.0 KMT
 
 
 // ─── Ana fonksiyon ───────────────────────────────────────────────────────────
@@ -190,7 +196,7 @@ export async function optimizeRation(input) {
     forage_pct: comp.forage_pct,
     dcad_meq: comp.dcad_meq,
     ca_g: macroReq(minerals.ca.dietary, composition.ca),
-    p_g: macroReq(minerals.p.total, composition.p),
+    p_g: macroReq(minerals.p.dietary ?? minerals.p.total, composition.p),
     ca_p_ratio: comp.ca_p_ratio,
     mg_g: macroReq(minerals.mg.total, composition.mg),
     k_g: macroReq(minerals.k.total, composition.k),
@@ -224,6 +230,33 @@ export async function optimizeRation(input) {
     } : {}),
   };
 
+  // Mineral/katkı yemleri için varsayılan fizyolojik üst sınır koruması (kullanıcı açık max girmediyse)
+  const effectiveFeedLimits = { ...feedLimits };
+  const hasMineralFeeds = feeds.some(f => f && f.category === 'mineral');
+  if (hasMineralFeeds) {
+    for (const f of feeds) {
+      if (!f || f.category !== 'mineral') continue;
+      const cur = effectiveFeedLimits[f.id] || {};
+      const hasExplicitMax = (cur.max !== undefined && cur.max !== null && cur.max !== '')
+        || (cur.maxPct !== undefined && cur.maxPct !== null && cur.maxPct !== '')
+        || cur.type === 'semicontinuous' || cur.type === 'integer';
+      if (!hasExplicitMax) {
+        const isSaltOrUrea = f.id === 'min_salt_nacl' || f.id === 'tr_rock_salt' || f.id === 'min_urea';
+        effectiveFeedLimits[f.id] = {
+          ...cur,
+          maxPct: isSaltOrUrea ? SALT_UREA_DEFAULT_MAX_PCT : MINERAL_FEED_DEFAULT_MAX_PCT,
+        };
+      }
+    }
+  }
+  const effectiveGroupLimits = { ...groupLimits };
+  if (hasMineralFeeds && (!effectiveGroupLimits.mineral || effectiveGroupLimits.mineral.max == null)) {
+    effectiveGroupLimits.mineral = {
+      ...(effectiveGroupLimits.mineral || {}),
+      max: round((MINERAL_GROUP_DEFAULT_MAX_PCT / 100) * dmi_kg, 3),
+    };
+  }
+
   // FAZ 19.1c: CNCPS hesap modu — iteratif motor (Sequential LP / sabit-nokta) per-feed
   // pasaj-bağımlı MP havuz katsayılarını (cncpsCoef) belirler: warm-start (NRC) → çözümden
   // pasaj girdileri → calcPassageRates → cncpsFeedSupply → damping → yeniden çöz → yakınsama.
@@ -231,7 +264,7 @@ export async function optimizeRation(input) {
   let cncpsCoef = null, cncpsInfo = null;
   if (effectiveCalcMode === 'cncps') {
     const loop = await runCncpsLoop({
-      feeds, dmi_kg, bw: num(animal.bw), requirements, feedLimits, groupLimits,
+      feeds, dmi_kg, bw: num(animal.bw), requirements, feedLimits: effectiveFeedLimits, groupLimits: effectiveGroupLimits,
       objective, objectives, system: usedSystem, intakeMultiple, dmiSlack,
     });
     cncpsCoef = loop.coef;   // null → warm-start infeasible: NRC katsayılarına düşülür
@@ -245,7 +278,7 @@ export async function optimizeRation(input) {
   // 6. LP problemini oluştur ve çöz (FAZ 14.4: system → AA mikrobiyal içerik kaynağı;
   //    FAZ 14.7: groupLimits → kategori-bazlı kümülatif kg limitleri;
   //    FAZ 19.1c: cncpsCoef varsa MP havuzları CNCPS-türevli pasaj-bağımlı katsayılar)
-  const lp = buildRationLP({ feeds, dmi_kg, requirements, feedLimits, groupLimits, objective, objectives, system: usedSystem, intakeMultiple, ...(cncpsCoef ? { cncpsCoef } : {}), ...(dmiSlack !== undefined ? { dmiSlack } : {}) });
+  const lp = buildRationLP({ feeds, dmi_kg, requirements, feedLimits: effectiveFeedLimits, groupLimits: effectiveGroupLimits, objective, objectives, system: usedSystem, intakeMultiple, ...(cncpsCoef ? { cncpsCoef } : {}), ...(dmiSlack !== undefined ? { dmiSlack } : {}) });
 
   // FAZ 20.2: Sürü-geneli birleşik LP — çözmeden hazırlanan LP + gereksinimleri döndür.
   // (herdOptimizer her grup için bunu çağırır, değişkenleri grup-bazlı yeniden adlandırıp
@@ -303,7 +336,20 @@ export async function optimizeRation(input) {
   const relaxApplied = relaxation?.applied === true;
   if (!solution.optimal && !relaxApplied) {
     try {
-      const iisResult = await findIIS(lp, solveWithRetry, { GLP });
+      // Gevşetilmiş (slack'li) LP bile çözülemediyse çelişki yalnızca HARD (gevşetilemeyen)
+      // kısıtlar arasındadır. Soft kısıtları (ör. premikssiz vit_vitE) dahil etmek deletion
+      // filtering'de gerçek HARD çelişkinin silinip maskelenmesine yol açar.
+      const hardOnlyLP = {
+        ...lp,
+        subjectTo: lp.subjectTo.filter(c => !isRelaxableConstraint(c.name, {
+          priorityList: relaxPriority,
+          hardConstraints,
+        })),
+      };
+      let iisResult = await findIIS(hardOnlyLP, solveWithRetry, { GLP });
+      if (iisResult.iis.length === 0 && iisResult.reducible !== false) {
+        iisResult = await findIIS(lp, solveWithRetry, { GLP });
+      }
       if (iisResult.iis.length > 0 || iisResult.reducible === false) {
         infeasibilityDiagnosis = { ...iisResult, description: describeIIS(iisResult) };
       }

@@ -28,12 +28,16 @@ export function vitaminA(bw, period = 'lactation', milkYield = 0) {
     ? Math.round(1000 * (my - 35))
     : 0;
 
+  const recommendedIU = baseIU + highYieldBonus;
+
   return {
     baseIU,
     highYieldBonus,
-    minIU: Math.round(bw * 90),              // pratik alt sınır
-    maxIU: Math.round(bw * 150),             // toksisite sınırının altında güvenli üst sınır
-    recommendedIU: baseIU + highYieldBonus,  // toplam günlük öneri
+    minIU: Math.round(bw * 90),                                           // pratik alt sınır
+    // Sentetik (preformed) A vitamini için güvenli üst tavan (~400 IU/kg CA, min 2.5× öneri;
+    // NRC/NASEM MTL 66.000 IU/kg KM'nin altındadır ve doğal yem β-karoteni bu tavana katılmaz)
+    maxIU: Math.max(Math.round(bw * 400), Math.round(recommendedIU * 2.5)),
+    recommendedIU,                                                        // toplam günlük öneri
     unit: 'IU/gün',
     source: 'NASEM 2021 Bölüm 8',
     note: highYieldBonus > 0

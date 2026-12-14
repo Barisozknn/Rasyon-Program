@@ -833,7 +833,7 @@ function updateCalc(form, state, container) {
         <div class="summary-card"><div class="val">${n1(nel.total)}</div><div class="lbl">${t('acalc.sum_nel')}</div></div>
         <div class="summary-card"><div class="val">${n0(mp.total)}</div><div class="lbl">${t('acalc.sum_mp')}</div></div>
         <div class="summary-card"><div class="val">${n0(min.ca.dietary)}</div><div class="lbl">${t('acalc.sum_ca')}</div></div>
-        <div class="summary-card"><div class="val">${n0(min.p.total)}</div><div class="lbl">${t('acalc.sum_p')}</div></div>
+        <div class="summary-card"><div class="val">${n0(min.p.dietary ?? min.p.total)}</div><div class="lbl">${t('acalc.sum_p')}</div></div>
       </div>
 
       <!-- ⚡ ENERJİ DETAYI -->
@@ -897,7 +897,7 @@ function updateCalc(form, state, container) {
           <thead><tr><th>${t('acalc.col_mineral')}</th><th class="num">${t('acalc.col_min')}</th><th class="num">${t('acalc.col_max')}</th><th>${t('acalc.col_note')}</th></tr></thead>
           <tbody>
             <tr><td>Ca (g${t('common.per_day')})</td><td class="num">${n1(min.ca.dietary)}</td><td class="num">—</td><td class="text-small text-muted">${min.ca.note || ''}</td></tr>
-            <tr><td>P (g${t('common.per_day')})</td><td class="num">${n1(min.p.total)}</td><td class="num">—</td><td></td></tr>
+            <tr><td>P (g${t('common.per_day')})</td><td class="num">${n1(min.p.dietary ?? min.p.total)}</td><td class="num">—</td><td></td></tr>
             <tr><td>Mg (g${t('common.per_day')})</td><td class="num">${n1(min.mg.total)}</td><td class="num">—</td><td class="text-small text-muted">${min.mg.heatAdjusted ? t('acalc.heat_adj_tag') : ''}</td></tr>
             <tr><td>K (g${t('common.per_day')})</td><td class="num">${n1(min.k.total)}</td><td class="num">—</td><td class="text-small text-muted">${min.k.heatAdjusted ? t('acalc.heat_adj_tag') : ''}</td></tr>
             <tr><td>Na (g${t('common.per_day')})</td><td class="num">${n1(min.na.total)}</td><td class="num">—</td><td class="text-small text-muted">${min.na.heatAdjusted ? t('acalc.heat_adj_tag') : ''}</td></tr>

@@ -27,7 +27,7 @@ import { GLP } from './lpBuilder.js';
 // Liste başı = en yüksek öncelik = en yüksek penalty = en SON gevşetilir.
 // Liste sonu = en düşük öncelik = en ucuz = İLK gevşetilir.
 // Tam ad veya prefix (`trace_`, `vit_`, `group_`) eşleşmesi.
-// Burada OLMAYAN kısıtlar HARD'dır (DMI, NEL, MP, Ca, P, RUP_min, CP).
+// Burada OLMAYAN kısıtlar HARD'dır (DMI, NEL, MP, RUP_min, CP).
 export const RELAX_PRIORITY = [
   'DCAD',        // geçiş dönemi süt humması — en kritik (relaxed = milk fever riski)
   // SAHA-DENETİM C: vitamin/iz mineral — DCAD'den hemen sonra YÜKSEK öncelik.
@@ -44,9 +44,11 @@ export const RELAX_PRIORITY = [
   //  korumadı → aşırı-kısıtlı senaryoda forage düşüşü içsel; bu yerleşim TÜM mikroları karşılar.)
   'vit_',        // vitamin (kaynak varsa öncelikli karşıla — prefix)
   'trace_',      // iz mineral (kaynak varsa öncelikli karşıla — prefix)
+  'Ca',          // Kalsiyum (yüksek öncelikli makro mineral; kullanıcı isterse Zorunlu Kısıtlar'dan kilitleyebilir)
+  'P',           // Fosfor (yüksek öncelikli makro mineral; dar bantta çözümsüz kalmayı önler)
   'Ca_P_min',    // Ca:P Oranı min
   'Ca_P_max',    // Ca:P Oranı max
-  'Mg', 'K', 'Na', 'Cl', 'S', // Makro mineraller (Ca ve P hariç) esnetilebilir
+  'Mg', 'K', 'Na', 'Cl', 'S', // Diğer makro mineraller esnetilebilir
   'peNDF_min',   // rumen sağlığı / MFD (fiziksel etkin lif — SARA koruması, yüksek öncelik)
   'peNDF_max',   // çift-taraflı band: kullanıcı opsiyonel üst sınırı (kardeşinin yanında)
   'Forage',      // kaba yem oranı
@@ -91,6 +93,16 @@ function priorityIndex(constraintName, priorityList) {
 }
 
 /**
+ * Bir kısıtın verilen ayarlarla gevşetilebilir (soft) olup olmadığını döndürür.
+ * IIS tanısında yalnızca gerçek HARD kısıtları izole etmek için de kullanılır.
+ */
+export function isRelaxableConstraint(constraintName, { priorityList = RELAX_PRIORITY, hardConstraints = [] } = {}) {
+  const userHard = hardConstraints.length > 0 && priorityIndex(constraintName, hardConstraints) >= 0;
+  if (userHard) return false;
+  return priorityIndex(constraintName, priorityList) >= 0;
+}
+
+/**
  * Sıkı LP'yi soft (slack'li) LP'ye dönüştürür.
  *
  * @param {object} lp — buildRationLP() çıktısı (hard LP)
@@ -109,7 +121,7 @@ export function relaxLP(lp, options = {}) {
   const {
     priorityList = RELAX_PRIORITY,
     penaltyBase = 100,
-    penaltyFactor = 3,
+    penaltyFactor = 1.45,
     hardConstraints = [],   // #2: kullanıcının "zorunlu" işaretlediği kısıtlar — slack ALMAZ
   } = options;
 
@@ -229,6 +241,15 @@ export function extractViolations(solution, slackMeta, epsilon = 0.01) {
 export function describeViolations(violations) {
   const LABELS = {
     DCAD: 'DCAD (mEq/100g KM)',
+    Ca: 'Kalsiyum — Ca (g/gün)',
+    P: 'Fosfor — P (g/gün)',
+    Mg: 'Magnezyum — Mg (g/gün)',
+    K: 'Potasyum — K (g/gün)',
+    Na: 'Sodyum — Na (g/gün)',
+    Cl: 'Klor — Cl (g/gün)',
+    S: 'Kükürt — S (g/gün)',
+    Ca_P_min: 'Ca/P Oranı',
+    Ca_P_max: 'Ca/P Oranı',
     peNDF_min: 'peNDF (%KM)',
     peNDF_max: 'peNDF (%KM)',
     Forage: 'Kaba yem (%KM)',

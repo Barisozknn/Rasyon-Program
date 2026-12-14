@@ -142,19 +142,30 @@ describe('FAZ 14.8 — relaxLP slack yapısı', () => {
     expect(slackMeta.filter(m => m.constraint === 'DCAD')).toHaveLength(2);
   });
 
-  it('HARD kısıtlar (DMI/NEL/MP/Ca) gevşetilmez — slack eklenmez', () => {
+  it('HARD kısıtlar (DMI/NEL/MP) gevşetilmez; Ca ve P varsayılanda yüksek öncelikli gevşetilebilir, kilitlenirse HARD olur', () => {
     const lp = buildRationLP({
       feeds: FEEDS, dmi_kg: 20,
-      requirements: { nel_mcal: 30, mp_g: 1500, ca_g: 80, peNDF_pct: { min: 22 } },
+      requirements: { nel_mcal: 30, mp_g: 1500, ca_g: 80, p_g: 50, peNDF_pct: { min: 22 } },
     });
     const { relaxedLP, slackMeta } = relaxLP(lp);
-    // NEL, MP, Ca, DMI slack içermemeli
-    for (const name of ['DMI', 'NEL', 'MP', 'Ca']) {
+    // DMI, NEL, MP asla slack içermemeli
+    for (const name of ['DMI', 'NEL', 'MP']) {
       const c = relaxedLP.subjectTo.find(x => x.name === name);
       if (c) expect(c.vars.some(v => v.name.startsWith('slk_'))).toBe(false);
     }
-    // slackMeta'da bu kısıtlar yok
-    expect(slackMeta.some(m => ['DMI', 'NEL', 'MP', 'Ca'].includes(m.constraint))).toBe(false);
+    expect(slackMeta.some(m => ['DMI', 'NEL', 'MP'].includes(m.constraint))).toBe(false);
+    // Varsayılanda Ca ve P gevşetilebilir (slack alır) ve peNDF'den daha yüksek önceliklidir
+    expect(slackMeta.some(m => m.constraint === 'Ca')).toBe(true);
+    expect(slackMeta.some(m => m.constraint === 'P')).toBe(true);
+    const caPen = slackMeta.find(m => m.constraint === 'Ca').penalty;
+    const pePen = slackMeta.find(m => m.constraint === 'peNDF_min').penalty;
+    expect(caPen).toBeGreaterThan(pePen);
+
+    // Kullanıcı Zorunlu Kısıtlar'dan Ca ve P'yi kilitlerse slack ALMAZ (HARD kalır)
+    const { relaxedLP: lockedLP, slackMeta: lockedMeta } = relaxLP(lp, { hardConstraints: ['Ca', 'P'] });
+    expect(lockedLP.subjectTo.find(x => x.name === 'Ca').vars.some(v => v.name.startsWith('slk_'))).toBe(false);
+    expect(lockedLP.subjectTo.find(x => x.name === 'P').vars.some(v => v.name.startsWith('slk_'))).toBe(false);
+    expect(lockedMeta.some(m => ['Ca', 'P'].includes(m.constraint))).toBe(false);
   });
 
   it('yüksek öncelik (DCAD) penalty, düşük öncelikten (trace) belirgin büyük', () => {
@@ -264,6 +275,19 @@ describe('FAZ 14.8 — optimizeRation entegrasyon', () => {
     });
     expect(r.feasible).toBe(false);
     expect(r.relaxation?.applied).not.toBe(true);  // HARD kısıt gevşetilemez
+  });
+
+  it('IIS tanısı premikssiz soft kısıt (vit_vitE) yüzünden gerçek HARD çelişkiyi (NEL) maskelemez', async () => {
+    const feedsWithLowVitE = RICH_FEEDS.map(f => f.id === 'silage' ? { ...f, vitE: 10 } : f);
+    const r = await optimizeRation({
+      animal: { ...LACT, lactationStage: 'close_up', milkYield: 0, dim: 14, pregnant: true, pregnancyMonth: 9 },
+      feeds: feedsWithLowVitE,
+      composition: { nel_mcal: { min: 500 } }, // imkansız HARD kısıt; vitE de premikssiz (<1300 IU)
+    });
+    expect(r.feasible).toBe(false);
+    expect(r.relaxation?.applied).not.toBe(true);
+    expect(r.infeasibilityDiagnosis?.iis).toContain('NEL');
+    expect(r.infeasibilityDiagnosis?.iis).not.toContain('vit_vitE');
   });
 
   it('SAHA-DENETİM C: premiks kaynağı varken aşırı-kısıtlı rasyonda vitamin/iz mineral KARŞILANIR (feda edilmez)', async () => {
