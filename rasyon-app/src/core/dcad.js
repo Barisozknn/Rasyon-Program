@@ -251,33 +251,41 @@ export function milkFeverRisk(dcad, caPctDM, parity) {
   else riskLevel = 'very_high';
 
   const recommendations = [];
+  const recommendationKeys = [];
   if (dcad > -10) {
     recommendations.push("DCAD'i -10 ile -15 mEq/100g KM arasına düşürün (anyonik tuzlar kullanın)");
+    recommendationKeys.push('mf_rec_dcad_high');
   } else if (dcad < -15) {
     recommendations.push('DCAD çok düşük (<-15 mEq/100g KM); KMT baskılanmasını önlemek için anyonik tuz dozunu azaltın');
+    recommendationKeys.push('mf_rec_dcad_low');
   }
 
   if (dcad <= -5) {
     if (caPctDM < 0.50) {
       recommendations.push("Anyonik rasyonda idrarla Ca atılımını karşılamak için Ca'yı %0.6-1.2 KM aralığına çıkarın");
+      recommendationKeys.push('mf_rec_ca_anionic_low');
     } else if (caPctDM > 1.40) {
       recommendations.push("Anyonik rasyonda aşırı Ca asidogenezi baskılayabilir; Ca'yı %0.6-1.2 KM aralığında tutun");
+      recommendationKeys.push('mf_rec_ca_anionic_high');
     }
   } else if (dcad <= 0) {
     if (caPctDM > 0.50) {
       recommendations.push("Yetersiz asidifikasyonda yüksek Ca risklidir; DCAD'ı -10..-15'e indirin veya Ca'yı ≤%0.50 KM tutun");
+      recommendationKeys.push('mf_rec_ca_mid');
     }
   } else if (caPctDM > 0.45) {
     recommendations.push("Pozitif DCAD'li geçiş rasyonunda Ca'yı ≤%0.45 KM tutun veya anyonik rasyona (DCAD -15..-10) geçin");
+    recommendationKeys.push('mf_rec_ca_pos');
   }
 
   if (parity >= 3) {
     recommendations.push(optimalProphylaxis
       ? '3. laktasyon+ ineklerde doğum sonrası destekleyici oral Ca bolusu değerlendirilebilir'
       : '3. laktasyon+ ineklere özellikle dikkat edin');
+    recommendationKeys.push(optimalProphylaxis ? 'mf_rec_parity_opt' : 'mf_rec_parity_risk');
   }
 
-  return { score, riskLevel, recommendations };
+  return { score, riskLevel, recommendations, recommendationKeys };
 }
 
 /**

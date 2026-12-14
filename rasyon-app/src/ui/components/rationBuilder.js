@@ -9,6 +9,7 @@ import { RELAX_PRIORITY } from '../../solver/softConstraints.js';  // FAZ 22.1: 
 import { getSettings } from '../../data/settings.js';
 import { escHtml, showToast } from '../utils.js';
 import { t, feedDisplayName } from '../i18n.js';
+import { renderAnimalSummary } from './animalSummary.js';
 import { recommendations } from '../../data/recommendations.js';
 import { isUserPro } from '../../core/licenseManager.js';
 
@@ -968,18 +969,6 @@ function readGroupLimits(container) {
     if (Object.keys(groups[k]).length === 0) delete groups[k];
   }
   return groups;
-}
-
-function renderAnimalSummary(a) {
-  return `
-    <div style="font-size:0.83rem; display:grid; grid-template-columns:1fr 1fr; gap:0.3rem 1rem">
-      <span class="text-muted">${t('ration.sum_bw')}</span><span><b>${a.bw} kg</b></span>
-      <span class="text-muted">${t('ration.sum_milk')}</span><span><b>${a.milkYield} ${t('ration.kg_per_day')}</b></span>
-      <span class="text-muted">${t('ration.sum_fat_protein')}</span><span><b>${a.milkFat}% / ${a.milkProtein}%</b></span>
-      <span class="text-muted">${t('ration.sum_dim_parity')}</span><span><b>${a.dim} ${t('ration.sum_days')} / ${a.parity}</b></span>
-      <span class="text-muted">${t('ration.sum_bcs')}</span><span><b>${a.bcs}</b></span>
-      ${a.pregnant ? `<span class="text-muted">${t('ration.sum_pregnancy')}</span><span><b>${t('ration.sum_month', { n: a.pregnancyMonth })}</b></span>` : ''}
-    </div>`;
 }
 
 function readComposition(container) {

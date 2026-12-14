@@ -23,6 +23,7 @@ import { renderCNCPSFractionsPanel } from './cncpsFractionsPanel.js';
 import { renderSensitivityPanel } from './sensitivityPanel.js';
 import { renderHeatStressPanel } from './heatStressPanel.js';
 import { renderEconomicsPanel, attachEconomicsHandlers } from './economicsPanel.js';
+import { renderAnimalSummaryCard } from '../animalSummary.js';
 import { exportHistoryRationPDF, exportHistoryRationExcel } from './historyExport.js';
 import { calcAllRequirements } from '../../../core/animalRequirements.js';
 import { getAllFeeds } from '../../../data/feedService.js';
@@ -302,6 +303,9 @@ export function renderRationDetailHTML(ration, { showActions = true, prefix = 'h
           ${t('results.energy_discount_note', { pct: dmi.energyDiscountPct })}
         </div>
       ` : ''}
+
+      <!-- Hayvan Profili Özeti -->
+      ${renderAnimalSummaryCard(animal, { className: 'card', style: 'margin:0;' })}
 
       <!-- Özet Başlık Kartları (9 temel kart + varsa süt yağı) -->
       <div class="summary-bar" style="margin:0;">

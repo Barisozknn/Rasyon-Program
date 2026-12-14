@@ -4,7 +4,26 @@
  */
 
 import { escHtml, fmt } from '../../utils.js';
-import { t, feedDisplayName } from '../../i18n.js';
+import { t, feedDisplayName, getLanguage } from '../../i18n.js';
+
+/** Core diagnostics Türkçe etiketlerini İngilizce modda okunaklı İngilizceye çevirir. */
+function translateDiagName(name) {
+  if (getLanguage() !== 'en' || !name) return name;
+  return String(name)
+    .replace(/^Nişasta\b/, 'Starch')
+    .replace(/^Şeker\b/, 'Sugar')
+    .replace(/^Yağ\b/, 'Fat')
+    .replace(/^Kaba yem\b/, 'Forage')
+    .replace(/^Ca\/P Oranı\b/, 'Ca/P Ratio')
+    .replace(/^ω6:ω3 oranı\b/, 'ω6:ω3 ratio')
+    .replace(/^TMR Nem\b/, 'TMR Moisture')
+    .replace(/^UFL \(enerji\)/, 'UFL (energy)')
+    .replace(/^PDI \(protein g\/gün\)/, 'PDI (protein g/day)')
+    .replace(/^UEL \(doluluk\)/, 'UEL (fill)')
+    .replace(/\/gün\b/g, '/day')
+    .replace(/%KM/g, '%DM')
+    .replace(/100g KM/g, '100g DM');
+}
 
 export function renderRationItemsTable(items, dmi) {
   if (!items || items.length === 0) {
@@ -75,7 +94,7 @@ export function renderDiagnostics(diagnostics, requirements) {
         <tbody>
           ${diagnostics.map(d => `
             <tr class="status-row-${d.status}">
-              <td>${escHtml(d.name)}</td>
+              <td>${escHtml(translateDiagName(d.name))}</td>
               <td class="num">${fmt(d.value)}</td>
               <td class="num">${d.min !== undefined ? fmt(d.min) : '—'}</td>
               <td class="num">${d.max !== undefined ? fmt(d.max) : '—'}</td>

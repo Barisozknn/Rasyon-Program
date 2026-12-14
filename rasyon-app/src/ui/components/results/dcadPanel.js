@@ -106,17 +106,25 @@ export function renderDCADPanel(composition, animal, milkFever = null, dmi = nul
       </div>
     ` : ''}
 
-    ${showMilkFever ? `
+    ${showMilkFever ? (() => {
+      const mfRecs = Array.isArray(milkFever.recommendationKeys) && milkFever.recommendationKeys.length > 0
+        ? milkFever.recommendationKeys.map((k, idx) => {
+            const trVal = t(`dcad.${k}`);
+            return trVal === `dcad.${k}` ? (milkFever.recommendations?.[idx] || '') : trVal;
+          }).filter(Boolean)
+        : (milkFever.recommendations || []);
+      return `
       <div class="info-box" style="margin-top:0.5rem; background:${mf.bg}; border-color:${mf.border}">
         <b>${t('dcad.mf_note', { grade: mf.grade, label: mf.label })}</b>
         <span class="text-muted">${t('dcad.mf_score', { score: milkFever.score })}</span>
-        ${milkFever.recommendations.length > 0 ? `
+        ${mfRecs.length > 0 ? `
           <ul style="margin:0.4rem 0 0 1.2rem; font-size:0.85rem; line-height:1.6">
-            ${milkFever.recommendations.map(r => `<li>${escHtml(r)}</li>`).join('')}
+            ${mfRecs.map(r => `<li>${escHtml(r)}</li>`).join('')}
           </ul>
         ` : ''}
       </div>
-    ` : ''}
+    `;
+    })() : ''}
 
     ${(cowPeriod === 'transition' && Number.isFinite(dmi)) ? (() => {
       const rec = recommendAnionicSalts(dcadVal, -10, dmi);

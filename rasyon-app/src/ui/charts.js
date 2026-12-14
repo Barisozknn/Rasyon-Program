@@ -3,6 +3,7 @@
  */
 
 import { Chart, registerables } from 'chart.js';
+import { t, feedDisplayName } from './i18n.js';
 Chart.register(...registerables);
 
 const chartInstances = {};
@@ -122,7 +123,7 @@ export function renderRumenPHChart(rumenSim, targetCanvas = null) {
           ),
         },
         {
-          label: 'Güvenli eşik (6.2)',
+          label: t('charts.safe_threshold'),
           data: safeLine,
           borderColor: 'rgba(29,78,216,0.5)',
           borderWidth: 1,
@@ -131,7 +132,7 @@ export function renderRumenPHChart(rumenSim, targetCanvas = null) {
           fill: false,
         },
         {
-          label: 'SARA eşiği (5.8)',
+          label: t('charts.sara_threshold'),
           data: saraLine,
           borderColor: 'rgba(240,165,0,0.7)',
           borderWidth: 1,
@@ -140,7 +141,7 @@ export function renderRumenPHChart(rumenSim, targetCanvas = null) {
           fill: false,
         },
         {
-          label: 'Akut asidoz (5.5)',
+          label: t('charts.acute_acidosis'),
           data: dangerLine,
           borderColor: 'rgba(217,83,79,0.8)',
           borderWidth: 1,
@@ -163,7 +164,7 @@ export function renderRumenPHChart(rumenSim, targetCanvas = null) {
       },
       scales: {
         x: {
-          title: { display: true, text: 'Saat', font: { size: 11 } },
+          title: { display: true, text: t('charts.hour'), font: { size: 11 } },
           ticks: { font: { size: 10 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 12 },
         },
         y: {
@@ -190,7 +191,14 @@ function renderNutrientBar(result, targetCanvas = null) {
   const { composition, requirements = {} } = result;
   const req = requirements?.compositionTargets || {};
 
-  const labels = ['NEL (Mcal)', 'HP (%KM)', 'NDF (%KM)', 'NFC (%KM)', 'peNDF (%KM)', 'Kaba yem (%)'];
+  const labels = [
+    'NEL (Mcal)',
+    t('charts.cp_dm'),
+    t('charts.ndf_dm'),
+    t('charts.nfc_dm'),
+    t('charts.pendf_dm'),
+    t('charts.forage_pct'),
+  ];
   const achieved = [
     composition.nel_mcal ?? 0,
     composition.cp_pct ?? 0,
@@ -231,7 +239,7 @@ function renderNutrientBar(result, targetCanvas = null) {
       labels,
       datasets: [
         {
-          label: 'Rasyon Değeri',
+          label: t('charts.ration_value'),
           data: achieved,
           backgroundColor: barColors,
           borderColor: barColors.map(c => c.replace('0.75', '1')),
@@ -239,7 +247,7 @@ function renderNutrientBar(result, targetCanvas = null) {
           borderRadius: 3,
         },
         {
-          label: 'Minimum',
+          label: t('charts.minimum'),
           data: minimum,
           type: 'scatter',
           pointStyle: 'line',
@@ -299,7 +307,7 @@ function renderMineralBar(result, targetCanvas = null) {
       labels,
       datasets: [
         {
-          label: 'Rasyon (g/gün)',
+          label: t('charts.ration_g_day'),
           data: achieved,
           backgroundColor: 'rgba(29,78,216,0.7)',
           borderColor: 'rgba(29,78,216,1)',
@@ -307,7 +315,7 @@ function renderMineralBar(result, targetCanvas = null) {
           borderRadius: 3,
         },
         {
-          label: 'Gereksinim (g/gün)',
+          label: t('charts.req_g_day'),
           data: required,
           backgroundColor: 'rgba(58,134,208,0.6)',
           borderColor: 'rgba(58,134,208,1)',
@@ -322,7 +330,7 @@ function renderMineralBar(result, targetCanvas = null) {
       plugins: { legend: { display: true, position: 'bottom', labels: { font: { size: 11 } } } },
       scales: {
         x: { ticks: { font: { size: 11 } } },
-        y: { beginAtZero: true, title: { display: true, text: 'g/gün', font: { size: 11 } } },
+        y: { beginAtZero: true, title: { display: true, text: t('charts.unit_g_day'), font: { size: 11 } } },
       },
     },
   });
@@ -350,7 +358,7 @@ function renderPieChart(result, targetCanvas = null) {
   chartInstances[chartKey] = new Chart(canvas, {
     type: 'doughnut',
     data: {
-      labels: items.map(i => i.name),
+      labels: items.map(i => feedDisplayName(i)),
       datasets: [{
         data: items.map(i => i.pctDm),
         backgroundColor: items.map((_, idx) => COLORS[idx % COLORS.length]),

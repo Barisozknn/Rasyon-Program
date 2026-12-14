@@ -28,6 +28,7 @@ import { renderStarchDigestionPanel } from './results/starchDigestionPanel.js';
 import { renderFeedQualityPanel } from './results/feedQualityPanel.js';
 import { renderINRAPanel } from './results/inraPanel.js';  // FAZ 16.1: INRA 2018 kartı
 import { renderSensitivityPanel } from './results/sensitivityPanel.js';  // FAZ 20.1: gölge fiyat / hassasiyet
+import { renderAnimalSummaryCard } from './animalSummary.js';
 import { isUserPro } from '../../core/licenseManager.js';
 
 /**
@@ -118,6 +119,7 @@ export function renderResultsPanel(container, state) {
   }
 
   const { feasible, statusName, items, composition, diagnostics, requirements, dmi, totalCost, relaxation, infeasibilityDiagnosis, missingSources } = result;
+  const activeAnimal = state.lastOptimizedAnimal || state.animal;
   const optTime = state.lastOptimizedAt ? new Date(state.lastOptimizedAt).toLocaleTimeString() : '';
   // FAZ 14.8: gevşetilmiş (soft) çözüm — feasible değil ama bir rasyon var + ihlal raporu
   const relaxed = relaxation?.applied === true && items && items.length > 0;
@@ -225,6 +227,9 @@ export function renderResultsPanel(container, state) {
         rough: (cncpsEngine.passageRates?.roughage ?? 0).toFixed(1),
       })}</div>
     `) : ''}
+
+    <!-- Aktif Hayvan Profili Özeti -->
+    ${renderAnimalSummaryCard(activeAnimal, { id: 'results-animal-summary', className: 'card', style: 'margin-bottom:1rem' })}
 
     <!-- Özet kartlar (FAZ 12 Madde 7: MP belirleyici, HP bilgi amaçlı) -->
     <div class="summary-bar">
