@@ -30,6 +30,9 @@ export function initI18n() {
   } catch (err) {
     console.warn('[i18n] Failed to load language from settings, defaulting to tr', err);
   }
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = currentLang;
+  }
 }
 
 /**
@@ -39,6 +42,9 @@ export function initI18n() {
 export function setLanguage(lang) {
   if (translations[lang] && currentLang !== lang) {
     currentLang = lang;
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = currentLang;
+    }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('language-changed', { detail: lang }));
     }
