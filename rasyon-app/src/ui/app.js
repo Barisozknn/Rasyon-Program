@@ -8,7 +8,7 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/jetbrains-mono';
 import '@tabler/icons-webfont/dist/tabler-icons.min.css';
 
-import { seedFeedLibrary, feedDelete, getFeedById, updateFeed } from '../data/feedService.js';
+import { seedFeedLibrary, feedDelete, getFeedById, updateFeed, getAllFeeds } from '../data/feedService.js';
 import feedLibraryJSON from '../data/feedLibrary.json';
 import feedLibraryExtJSON from '../data/feedLibraryExt.json';
 import feedLibraryExt2JSON from '../data/feedLibraryExt2.json';
@@ -32,7 +32,7 @@ import { renderRecommendationsPanel } from './components/recommendationsPanel.js
 import { renderSettingsPanel } from './components/settingsPanel.js';
 import { shouldShowOnboarding, showOnboarding } from './components/onboarding.js';
 import { getSettings, saveSettings, migrateDmiMethodToAuto } from '../data/settings.js';
-import { ensureDefaultFarm, farmGetById, farmPut, getActiveFarm, setActiveFarmId, backfillFarmId } from '../data/db.js';
+import { ensureDefaultFarm, farmGetById, farmPut, getActiveFarm, setActiveFarmId, backfillFarmId, feedBulkPut } from '../data/db.js';
 import { openAuthModal } from './components/authPanel.js';
 import { initFarmSwitcher, refreshFarmButton } from './components/farmSwitcher.js';
 import { startSync, stopSync, onSyncStatus, syncNow, getSyncState } from '../data/sync/syncManager.js';
@@ -851,6 +851,32 @@ async function init() {
       feeds: allFeeds,
     };
     await seedFeedLibrary(merged);
+
+    // Faz 1–3 CNCPS v6.5 + Faz A/B/C Tam Besin Kütüphanesi güncellemesi
+    // (RP-AA, organik şelat Zn/Se, NH4Cl %163.7 CP, güvenli premiksler, 26 yağ faProfile,
+    // temel yem TDN/NEL, INRA 2018 yonca/üre PDIN, proximate kütle dengesi, 360 organik
+    // yemde tam iz mineral [Fe/Zn/Cu/Mn/Se], Vit E ve 10 esansiyel amino asit kapsaması):
+    // Mevcut kullanıcıların IndexedDB kopyasını kullanıcı fiyatlarına ve özel yemlerine
+    // dokunmadan tek seferlik güncelle.
+    const LIBRARY_PATCH_KEY = 'feedLibrary_fazC_nutrients_v1';
+    if (!localStorage.getItem(LIBRARY_PATCH_KEY)) {
+      const existingFeeds = await getAllFeeds().catch(() => []);
+      const existingById = new Map(existingFeeds.map(f => [f.id, f]));
+      const toUpdate = [];
+      for (const fresh of allFeeds) {
+        const cur = existingById.get(fresh.id);
+        if (!cur || cur.source === 'user' || cur.source === 'custom') continue;
+        toUpdate.push({
+          ...fresh,
+          ...(cur.pricePerTon !== undefined ? { pricePerTon: cur.pricePerTon } : {}),
+          ...(cur.createdAt !== undefined ? { createdAt: cur.createdAt } : {}),
+        });
+      }
+      if (toUpdate.length > 0) {
+        await feedBulkPut(toUpdate).catch(() => {});
+      }
+      localStorage.setItem(LIBRARY_PATCH_KEY, '1');
+    }
 
     // Mevcut kullanıcıların IndexedDB kopyasında hatalı Vit A / β-karoten girilmiş 3 yem kaydını
     // kullanıcı fiyatlarına dokunmadan güvenle güncelle

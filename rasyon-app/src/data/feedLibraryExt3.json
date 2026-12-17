@@ -78,23 +78,23 @@
       "s": 6,
       "cl": 18,
       "fe": 3000,
-      "zn": 12000,
-      "cu": 2500,
-      "mn": 6000,
-      "se": 70,
-      "i": 120,
-      "co": 25,
-      "vitA": 1200000,
-      "vitD": 600000,
-      "vitE": 20000,
-      "bcarotene": 600,
+      "zn": 7000,
+      "cu": 1200,
+      "mn": 4000,
+      "se": 35,
+      "i": 70,
+      "co": 15,
+      "vitA": 800000,
+      "vitD": 200000,
+      "vitE": 16000,
+      "bcarotene": 500,
       "niacin": 0,
       "biotin": 0,
       "choline": 0,
       "lys": 0,
       "met": 0,
       "pricePerTon": 90000,
-      "comment": "Yakın-kuru (close-up) için negatif DCAD katkısı; süt humması önleme. 300-500 g/baş/gün."
+      "comment": "Yakın-kuru (close-up) için negatif DCAD katkısı ve yüksek Vit E (150-250 g/baş/gün). 150 g dozda ~120k IU Vit A, 30k IU Vit D3, 2,400 IU Vit E, 5.2 mg Se sağlar."
     },
     {
       "id": "min_premix_se_enriched",
@@ -213,7 +213,7 @@
       "mg": 0,
       "k": 0,
       "na": 0,
-      "s": 18,
+      "s": 16,
       "cl": 0,
       "fe": 0,
       "zn": 0,
@@ -232,7 +232,7 @@
       "lys": 0,
       "met": 55,
       "pricePerTon": 950000,
-      "comment": "Met eksikliğinde 10-20 g/baş/gün. Süt proteini artırır, Lys:Met oranını düzeltir."
+      "comment": "Met eksikliğinde 10-25 g/baş/gün (550 g metabolize edilebilir Met/kg KM). Süt proteini artırır, Lys:Met oranını düzeltir."
     },
     {
       "id": "min_rumen_protected_lysine",
@@ -278,7 +278,7 @@
       "lys": 40,
       "met": 0,
       "pricePerTon": 750000,
-      "comment": "Lys eksikliğinde 30-50 g/baş/gün. Mısır-bazlı rasyonlarda kritik."
+      "comment": "Lys eksikliğinde 30-50 g/baş/gün (400 g metabolize edilebilir Lys/kg KM). Mısır-bazlı rasyonlarda kritik."
     },
     {
       "id": "min_rumen_protected_histidine",
@@ -325,7 +325,7 @@
       "met": 0,
       "his": 40,
       "pricePerTon": 850000,
-      "comment": "Kan/Süt protein sentezi için 3. sınırlayıcı AA."
+      "comment": "His eksikliğinde 15-30 g/baş/gün (400 g metabolize edilebilir His/kg KM). Süt protein sentezi için 3. sınırlayıcı AA."
     },
     {
       "id": "min_bypass_fat_palmitic",
@@ -334,8 +334,8 @@
       "category": "fat",
       "dm": 99,
       "source": "Industry — Volac, Megalac tipi",
-      "nel": 6.5,
-      "tdn": 200,
+      "nel": 5.6,
+      "tdn": 185,
       "cp": 0,
       "rup": 0,
       "rdp": 0,
@@ -347,7 +347,7 @@
       "sugar": 0,
       "fat": 99,
       "ash": 1,
-      "ca": 9,
+      "ca": 0,
       "p": 0,
       "mg": 0,
       "k": 0,
@@ -371,13 +371,13 @@
       "lys": 0,
       "met": 0,
       "pricePerTon": 95000,
-      "comment": "Süt yağ% artırır (de novo). 200-500 g/baş/gün. Rumen fermentasyonunu etkilemez (Ca-saponifiye).",
+      "comment": "Prilled yüksek palmitik asit (~%84 C16:0, Ca içermez); süt yağ % artırır. 200-400 g/baş/gün. (Ca-sabunu için Megalac/Ca-tuzlu yağ kullanın.)",
       "faProfile": {
-        "c16_0": 50,
+        "c16_0": 84,
         "c18_0": 5,
-        "c18_1": 35,
-        "c18_2": 9,
-        "c18_3": 1
+        "c18_1": 9,
+        "c18_2": 2,
+        "c18_3": 0
       }
     },
     {

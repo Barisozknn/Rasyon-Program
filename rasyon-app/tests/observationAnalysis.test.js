@@ -42,6 +42,31 @@ describe('calcLinearTrend', () => {
     expect(r.max).toBe(40);
     expect(r.mean).toBeCloseTo(30, 1);
   });
+
+  it('Tarih aralığı >= 1 gün ise haftalık eğim (/hafta), aynı günde ölçüm başına (/ölçüm) döner', () => {
+    // 14 gün arayla +1.0 kg artış => +0.50 kg/hafta
+    const weekly = calcLinearTrend([30, 31], { dates: ['2026-12-01', '2026-12-15'] });
+    expect(weekly.unit).toBe('week');
+    expect(weekly.slope).toBeCloseTo(0.5, 2);
+
+    // Aynı gün 3 ölçüm => index bazlı ölçüm başına düşer (patlama olmaz)
+    const sameDay = calcLinearTrend([30, 31, 32], {
+      dates: ['2026-12-15T08:00:00Z', '2026-12-15T12:00:00Z', '2026-12-15T16:00:00Z'],
+    });
+    expect(sameDay.unit).toBe('measurement');
+    expect(sameDay.slope).toBeCloseTo(1.0, 2);
+  });
+
+  it('BCS yön eşiği ±0.05 ile performans skoru ve özet uyarısıyla tutarlıdır', () => {
+    const obs = [
+      { date: '2026-05-15', milkYield: 35, bcs: 3.16 },
+      { date: '2026-05-01', milkYield: 35, bcs: 3.00 }, // 2 haftada +0.16 => +0.08/hafta
+    ];
+    const r = analyzeObservations(obs, PROFILE);
+    expect(r.trend.bcs.slope).toBeCloseTo(0.08, 2);
+    expect(r.trend.bcs.direction).toBe('up');
+    expect(r.summary).toMatch(/BCS artış/);
+  });
 });
 
 describe('analyzeObservations', () => {

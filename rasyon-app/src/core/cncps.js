@@ -14,109 +14,169 @@ import {
   TDN_TO_MCP_G_PER_KG,
 } from './constants.js';
 
-// ─── PASAJ HIZLARI (Seo et al. 2006, CNCPS v6.1+) ────────────────────────
+// ─── PASAJ HIZLARI (Seo et al. 2006, AFST 128:67–84 — CNCPS v6.1/v6.5) ─────
 
 /**
- * Sıvı pasaj hızı
- * @param {number} dmi   - Kuru madde tüketimi (kg/gün)
- * @param {number} bw    - Canlı ağırlık (kg)
+ * Seo et al. (2006) ortak tüketim değişkenleri:
+ *   FDMI = kaba yem KMT (kg/gün)
+ *   FpBW = kaba yem KMT / canlı ağırlık (g/kg BW)
+ *   CpBW = konsantre KMT / canlı ağırlık (g/kg BW)
+ */
+function seoIntakeVars(dmi, bw, concentrateRatio = 0.45) {
+  const safeBw = Math.max(50, num(bw, 600));
+  const safeDmi = Math.max(0, num(dmi, 0));
+  const c = Math.max(0, Math.min(1, num(concentrateRatio, 0.45)));
+  const f = 1 - c;
+  const fdmi = safeDmi * f;
+  const cdmi = safeDmi * c;
+  return {
+    fdmi,
+    cdmi,
+    fpBW: (fdmi / safeBw) * 1000,
+    cpBW: (cdmi / safeBw) * 1000,
+  };
+}
+
+/**
+ * Sıvı pasaj hızı — Seo et al. (2006) Denk. 7
+ *   Kp_liquid (%/saat) = 4.524 + 0.0223×FpBW + 0.2046×CpBW + 0.344×FDMI
+ * @param {number} dmi               - Kuru madde tüketimi (kg/gün)
+ * @param {number} bw                - Canlı ağırlık (kg)
+ * @param {number} [concentrateRatio=0.45] - Konsantre oranı (0-1, KM bazında)
  * @returns {number} Kp_liquid (%/saat)
  */
-export function kpLiquid(dmi, bw) {
-  const mbw = Math.pow(bw, 0.75);
-  return 7.7 + 0.10 * (dmi / mbw);
+export function kpLiquid(dmi, bw, concentrateRatio = 0.45) {
+  const { fdmi, fpBW, cpBW } = seoIntakeVars(dmi, bw, concentrateRatio);
+  return 4.524 + 0.0223 * fpBW + 0.2046 * cpBW + 0.344 * fdmi;
 }
 
 /**
- * Konsantre yem (katı) pasaj hızı
- * @param {number} ndfPct       - Rasyon NDF'i (% KM)
- * @param {number} meIntake     - ME alımı (Mcal/gün) = NEL × 1.64 yaklaşımı
- * @param {number} bw           - Canlı ağırlık (kg)
+ * Konsantre yem (katı) pasaj hızı — Seo et al. (2006) Denk. 6
+ *   Kp_concentrate (%/saat) = 1.169 + 0.1375×FpBW + 0.1721×CpBW
+ *
+ * Nesne çağrısı: kpConcentrate({ dmi, bw, concentrateRatio }) — doğrudan Seo (2006).
+ * Geriye uyumlu konumsal çağrı: kpConcentrate(ndfPct, meIntake, bw).
  * @returns {number} Kp_concentrate (%/saat)
  */
-export function kpConcentrate(ndfPct, meIntake, bw) {
-  return 2.904 - 0.022 * ndfPct + 0.0144 * meIntake + 0.000936 * bw;
+export function kpConcentrate(arg1, arg2, arg3) {
+  let dmi, bw, concentrateRatio;
+  if (arg1 && typeof arg1 === 'object') {
+    ({ dmi, bw, concentrateRatio = 0.45 } = arg1);
+  } else {
+    const ndfPct = num(arg1, 35);
+    const meIntake = num(arg2, 45);
+    bw = num(arg3, 600);
+    // Geriye uyumlu tahmini dönüşüm (tipik rasyon ME ≈ 2.65 Mcal/kg KM)
+    dmi = Math.max(4, meIntake / 2.65);
+    concentrateRatio = Math.max(0.10, Math.min(0.75, 1 - (ndfPct - 12) / 48));
+  }
+  const { fpBW, cpBW } = seoIntakeVars(dmi, bw, concentrateRatio);
+  return 1.169 + 0.1375 * fpBW + 0.1721 * cpBW;
 }
 
 /**
- * Kaba yem (katı) pasaj hızı
- * @param {number} concentrateRatio - Konsantre oranı (0-1, KM bazında)
- * @param {number} bw               - Canlı ağırlık (kg)
+ * Kaba yem (katı) pasaj hızı — Seo et al. (2006) Denk. 5
+ *   Kp_forage (%/saat) = 2.365 + 0.0214×FpBW + 0.0734×CpBW + 0.069×FDMI
+ *
+ * Nesne çağrısı: kpRoughage({ dmi, bw, concentrateRatio }) — doğrudan Seo (2006).
+ * Geriye uyumlu konumsal çağrı: kpRoughage(concentrateRatio, bw, [dmi]).
  * @returns {number} Kp_roughage (%/saat)
  */
-export function kpRoughage(concentrateRatio, bw) {
-  if (concentrateRatio <= 0) concentrateRatio = 0.001;
-  return 3.054 + 0.614 * Math.log10(concentrateRatio) + 0.000636 * bw;
+export function kpRoughage(arg1, arg2, arg3) {
+  let dmi, bw, concentrateRatio;
+  if (arg1 && typeof arg1 === 'object') {
+    ({ dmi, bw, concentrateRatio = 0.45 } = arg1);
+  } else {
+    concentrateRatio = Math.max(0, Math.min(1, num(arg1, 0.45)));
+    bw = Math.max(50, num(arg2, 600));
+    dmi = Number.isFinite(Number(arg3)) && Number(arg3) > 0
+      ? Number(arg3)
+      : bw * (0.020 + 0.025 * concentrateRatio);
+  }
+  const { fdmi, fpBW, cpBW } = seoIntakeVars(dmi, bw, concentrateRatio);
+  return 2.365 + 0.0214 * fpBW + 0.0734 * cpBW + 0.069 * fdmi;
 }
 
 /**
- * Tüm pasaj hızlarını hesapla
- * @param {object} params
+ * Tüm pasaj hızlarını hesapla (Seo et al. 2006)
+ * @param {object} params - { dmi, bw, concentrateRatio, ndfPct?, meIntake? }
  * @returns {object} { liquid, concentrate, roughage } (%/saat)
  */
 export function calcPassageRates(params) {
-  const { dmi, bw, ndfPct, meIntake, concentrateRatio } = params;
+  const { dmi, bw, concentrateRatio = 0.45 } = params;
+  const p = { dmi, bw, concentrateRatio };
   return {
-    liquid: Math.round(kpLiquid(dmi, bw) * 100) / 100,
-    concentrate: Math.round(kpConcentrate(ndfPct, meIntake, bw) * 100) / 100,
-    roughage: Math.round(kpRoughage(concentrateRatio, bw) * 100) / 100,
+    liquid: Math.round(kpLiquid(dmi, bw, concentrateRatio) * 100) / 100,
+    concentrate: Math.round(kpConcentrate(p) * 100) / 100,
+    roughage: Math.round(kpRoughage(p) * 100) / 100,
   };
 }
 
 // ─── KARBONHİDRAT FRAKSIYONLARI ─────────────────────────────────────────────
 
 /**
- * CHO Fraksiyonlarını hesapla
- * Girdi: yem maddesinin analiz değerleri (% KM bazında)
- * @param {object} feed
- *   @param {number} feed.nfc     - Non-Fiber Carbohydrate (% KM)
- *   @param {number} feed.sugar   - Şeker (% KM)
- *   @param {number} feed.starch  - Nişasta (% KM)
- *   @param {number} feed.ndf     - NDF (% KM)
- *   @param {number} feed.aNDF    - Parçacık boyutu düzeltmeli NDF (% KM)
- *   @param {number} feed.adf     - ADF (% KM)
- *   @param {number} feed.dm      - KM (%)
+ * Ensile (silaj/haylage) tespiti — taze yeşil otları (fresh/taze/yeşil/hasıl) dışlar.
+ * Taze yeşil otlar düşük KM'lidir (<%55) ancak fermentasyon asidi (CA1–CA3) içermez.
+ */
+function isEnsiledFeed(feed) {
+  if (!feed) return false;
+  const label = `${feed.id || ''} ${feed.name || ''} ${feed.nameEn || ''}`;
+  if (/sila|silage|silaj|haylage|baleage|earlage|snaplage|ccm|high_moisture|highmoisture|_hmc\b/i.test(label)) {
+    return true;
+  }
+  if (/fresh|taze|yeşil|yesil|green|pasture|mera|otlatma|hasıl|hasil|vine|yapra|top/i.test(label)) {
+    return false;
+  }
+  return feed.category === 'roughage' && num(feed.dm, 90) < 55;
+}
+
+/**
+ * Ortak lif havuzu hesabı (4-havuz ve 8-havuz arasında birebir tutarlılık).
+ * uNDF240 verilmişse doğrudan kullanılır; yoksa CNCPS 2.4 × Lignin (ADF×0.127 fallback).
+ */
+function calcFiberPools(feed) {
+  const ndf = num(feed.ndf);
+  const adf = num(feed.adf);
+  const aNDF = feed.aNDF;
+  const lignin = Number.isFinite(Number(feed.lignin)) && Number(feed.lignin) > 0
+    ? Number(feed.lignin)
+    : adf * 0.127;
+  const effectiveANDF = Number.isFinite(Number(aNDF)) && Number(aNDF) > 0
+    ? Number(aNDF)
+    : ndf * 0.95;
+  const rawCC = Number.isFinite(Number(feed.uNDF240)) && Number(feed.uNDF240) > 0
+    ? Number(feed.uNDF240)
+    : lignin * 2.4;
+  // cC efektif NDF'yi aşamaz (cB3 ≥ 0 garantisi)
+  const cC = Math.min(rawCC, effectiveANDF);
+  const cB3 = Math.max(effectiveANDF - cC, 0);
+  return { lignin, effectiveANDF, cC, cB3 };
+}
+
+/**
+ * CHO Fraksiyonlarını hesapla (4-havuz özeti — 8-havuz calcCHOSubFractions ile birebir kütle dengeli)
+ *   choA  = CA1 + CA2 + CA3 + CA4 (şeker + silaj organik asitleri)
+ *   choB1 = CB1 + CB2             (nişasta + çözünür lif/pektin; choA + choB1 === NFC, çifte sayım yok!)
+ *   choB2 = CB3                   (fermente edilebilir NDF)
+ *   choC  = CC                    (sindirilemeyen NDF = uNDF240 veya lignin×2.4)
+ *
+ * @param {object} feed - yem maddesinin analiz değerleri (% KM bazında)
  * @returns {object} CHO fraksiyonları (% KM) + parçalanma hızları (%/saat)
  */
 export function calcCHOFractions(feed) {
-  const { nfc, sugar = 0, starch = 0, ndf, aNDF, adf } = feed;
+  const sub = calcCHOSubFractions(feed);
+  const choA = sub.cA1 + sub.cA2 + sub.cA3 + sub.cA4;
+  const choB1 = sub.cB1 + sub.cB2;
+  const choB2 = sub.cB3;
+  const choC = sub.cC;
 
-  // Lignin — FAZ 10I: yem-spesifik veya ADF korelasyonu fallback
-  // Modern yem analizinde sa-NDF (sulfite-asid NDF) veya direkt lignin verilir.
-  // Yem girdisinde feed.lignin (% KM) varsa öncelikli; yoksa Van Soest ADF×0.127 fallback.
-  // (Roughage'da gerçek lignin / ADF oranı 0.10-0.18 arası — silajda düşük, olgun otta yüksek)
-  const lignin = Number.isFinite(Number(feed.lignin)) && Number(feed.lignin) > 0
-    ? Number(feed.lignin)
-    : num(adf) * 0.127;
-
-  // CHO-A: Şeker + organik asitler + fermente KM
-  // Genellikle NFC'nin şeker fraksiyonu + fermente KM katkısı
-  const choA = Math.max(num(sugar), num(nfc) * 0.25);  // En az %25 NFC CHO-A
-
-  // CHO-B1: Nişasta + pektinler
-  const choB1 = Math.max(num(starch), num(nfc) - choA);
-
-  // CHO-C: Lignin bağlı indigestible NDF
-  const choC = Math.min(lignin * 2.4, num(ndf) * 0.55);  // CNCPS v6.5
-
-  // CHO-B2: Fermente edilebilir NDF = aNDF - indigestible NDF (CNCPS v6.5)
-  // aNDF (amylaz+sodyumsülfat ile işlem görmüş) nişasta kontaminasyonunu giderir.
-  // FAZ 13.12: aNDF eksik/0 ise NDF×0.95 fallback — aksi halde choB2 = aNDF−choC
-  // negatif olup sıfırlanır ve fermente NDF kaybolur (56 yemde aNDF=0 sorunu).
-  const effectiveANDF = Number.isFinite(Number(aNDF)) && Number(aNDF) > 0
-    ? Number(aNDF)
-    : num(ndf) * 0.95;
-  const choB2 = Math.max(effectiveANDF - choC, 0);
-
-  // Parçalanma hızları (kd, %/saat) — FAZ 10D: yem-spesifik veya kategori-bazlı
-  // Yem girdisinde kdB1/kdB2/kdB3 varsa öncelikli kullan (AMTS.Cattle.Pro yaklaşımı)
-  // Yoksa kategori-bazlı CNCPS v6.5 tipik değerler
-  const catDefaults = kdCategoryDefaults(feed.category);
+  // Parçalanma hızları (kd, %/saat) — CNCPS v6.5
+  // Şekerler (CA4) 40-60 %/h; burada 60 %/h kullanılarak choA > choB1 (≤55) sıralaması korunur.
   const kd = {
-    choA:  300,                                          // Anında (sabit, CNCPS standardı)
-    choB1: num(feed.choKdB1) || num(feed.kdB1) || catDefaults.choB1,
-    choB2: num(feed.choKdB2) || num(feed.kdB2) || catDefaults.choB2,
-    choC:  num(feed.choKdB3) || num(feed.kdB3) || 0,     // choC fermente olmaz, kdB3 sadece referans
+    choA:  60,
+    choB1: sub.kd.cB1,
+    choB2: sub.kd.cB3,
+    choC:  0,
   };
 
   return {
@@ -124,7 +184,7 @@ export function calcCHOFractions(feed) {
     choB1: Math.round(choB1 * 100) / 100,
     choB2: Math.round(choB2 * 100) / 100,
     choC: Math.round(choC * 100) / 100,
-    lignin: Math.round(lignin * 100) / 100,
+    lignin: sub.lignin,
     kd,
   };
 }
@@ -219,76 +279,174 @@ export function calcRationCHO(ingredients, totalDmKg, kp) {
   };
 }
 
-// ─── PROTEİN FRAKSIYONLARI ───────────────────────────────────────────────────
+// ─── PROTEİN FRAKSİYONLARI (CNCPS v6.5 — Van Amburgh et al. 2015; Higgs et al. 2015) ──
+
+function defaultPA2Kd(feed) {
+  const explicit = num(feed?.protKdA2);
+  if (explicit > 0) return explicit;
+  // Isıl işlemli / bypass proteinlerde çözünür protein yıkımı da yavaştır
+  const pb1Kd = num(feed?.protKdB1);
+  if (pb1Kd > 0 && pb1Kd <= 4) return 12;
+  switch (feed?.category) {
+    case 'roughage':  return 25;   // CNCPS v6.5 kaba yem/silaj PA2 (15–35 %/h)
+    case 'protein':   return 20;   // Küspeler PA2 (15–30 %/h)
+    case 'grain':     return 15;   // Tahıllar PA2 (10–25 %/h)
+    case 'byproduct': return 20;
+    default:          return 20;
+  }
+}
+
+function defaultPB1Kd(category) {
+  switch (category) {
+    case 'roughage':  return 11;
+    case 'protein':   return 9;
+    case 'grain':     return 8;
+    case 'byproduct': return 8;
+    default:          return 9;
+  }
+}
+
+function defaultPB2Kd(category) {
+  // CNCPS v6.5: PB2 (lif-bağlı protein) sindirilebilir NDF (CB3) hızıyla ilişkilidir (0.5–6 %/h)
+  switch (category) {
+    case 'roughage':  return 3.0;
+    case 'byproduct': return 2.5;
+    case 'grain':     return 2.0;
+    case 'protein':   return 2.0;
+    default:          return 2.0;
+  }
+}
 
 /**
- * Protein Fraksiyonlarını hesapla (CNCPS v6.5)
- * @param {object} feed
- *   @param {number} feed.cp    - Ham protein (% KM)
- *   @param {number} feed.ndicp - NDF çözünmez ham protein (% CP)
- *   @param {number} feed.adicp - ADF çözünmez ham protein (% CP) - ısı hasarı
- *   @param {number} feed.solCP - Tampon çözünür protein (% CP)
- *   @param {number} feed.pa    - NPN fraksiyonu (% CP) - bilinmiyorsa solCP'den hesaplanır
- * @returns {object} Protein fraksiyonları (% CP) + parçalanma hızları
+ * 3-katmanlı protein havuzu çözümleyici (CNCPS v6.5 5-havuz: PA1, PA2, PB1, PB2, PC):
+ *   1. Ölçülü wet-chemistry girdileri (solCP / ndicp / adicp) varsa öncelikli
+ *   2. Yoksa veritabanında kayıtlı açık pa/pb1/pb2/pb3/pc havuzları (70 ana yem!)
+ *   3. Hiçbiri yoksa NPN/bypass duyarlı kategori varsayılanı
  */
-export function calcProteinFractions(feed) {
-  const { cp, ndicp = 15, adicp = 8, solCP = 35, pa: paInput } = feed;
+function resolveProteinPools(feed) {
+  const has = (k) => feed && feed[k] !== undefined && feed[k] !== null && Number.isFinite(Number(feed[k]));
+  const hasWetChem = has('solCP') || has('ndicp') || has('adicp');
+  const hasExplicitLegacy = has('pb1') && has('pb2') && has('pb3') && has('pc');
 
-  // PC: Isıyla hasar görmüş bağlı protein (% CP) - ADICP'tan
-  const pc = adicp;
+  let pA1, pA2, pB1, pB2, pC;
 
-  // PA: NPN (% CP) - tampon çözünür proteinin üre vb. kısmı
-  const pa = paInput !== undefined ? paInput : Math.min(solCP * 0.4, 15);
+  if (hasWetChem) {
+    const solCP = has('solCP') ? Math.max(0, Math.min(100, Number(feed.solCP))) : 35;
+    const ndicp = has('ndicp') ? Math.max(0, Math.min(100, Number(feed.ndicp))) : 15;
+    const adicp = has('adicp') ? Math.max(0, Math.min(ndicp, Number(feed.adicp))) : Math.min(8, ndicp);
 
-  // PB1: Hızlı çözünen gerçek protein = tampon çözünür - PA
-  const pb1 = Math.max(solCP - pa, 0);
+    const npnInput = has('pa1') ? Number(feed.pa1) : (has('pa') ? Number(feed.pa) : Math.min(solCP * 0.4, 15));
+    pA1 = Math.max(0, Math.min(npnInput, solCP));
+    pA2 = Math.max(solCP - pA1, 0);
+    pC  = Math.min(adicp, Math.max(0, 100 - solCP));
+    pB2 = Math.min(Math.max(ndicp - adicp, 0), Math.max(0, 100 - solCP - pC));
+    pB1 = Math.max(100 - solCP - pB2 - pC, 0);
+  } else if (hasExplicitLegacy) {
+    // feedLibrary.json kayıtlı v5 havuzları → v6.5 eşlemesi: pa→PA1, pb1→PA2, pb2→PB1, pb3→PB2, pc→PC
+    pA1 = Math.max(0, Number(feed.pa) || 0);
+    pA2 = Math.max(0, Number(feed.pb1) || 0);
+    pB1 = Math.max(0, Number(feed.pb2) || 0);
+    pB2 = Math.max(0, Number(feed.pb3) || 0);
+    pC  = Math.max(0, Number(feed.pc) || 0);
+    const s = pA1 + pA2 + pB1 + pB2 + pC;
+    if (s > 0 && Math.abs(s - 100) > 0.5) {
+      const k = 100 / s;
+      pA1 *= k; pA2 *= k; pB1 *= k; pB2 *= k; pC *= k;
+    }
+  } else if (has('rdp') && Number(feed.rdp) >= 95) {
+    // Saf NPN (üre / amonyum tuzları)
+    pA1 = 90; pA2 = 10; pB1 = 0; pB2 = 0; pC = 0;
+  } else if (feed?.category === 'protein' && has('rdp') && Number(feed.rdp) <= 35) {
+    // Yüksek bypass / ısıl işlemli / hayvansal protein
+    pA1 = 2; pA2 = 8; pB1 = 82; pB2 = 4; pC = 4;
+  } else {
+    const solCP = 35, ndicp = 15, adicp = 8;
+    const npnInput = has('pa1') ? Number(feed.pa1) : (has('pa') ? Number(feed.pa) : Math.min(solCP * 0.4, 15));
+    pA1 = Math.max(0, Math.min(npnInput, solCP));
+    pA2 = Math.max(solCP - pA1, 0);
+    pC  = adicp;
+    pB2 = Math.max(ndicp - adicp, 0);
+    pB1 = Math.max(100 - solCP - pB2 - pC, 0);
+  }
 
-  // PB3: Yavaş çözünen (NDICP - ADICP, bitki depolama proteini)
-  const pb3 = Math.max(ndicp - adicp, 0);
-
-  // PB2: Geriye kalan orta hızlı protein = 100 - PA - PB1 - PB3 - PC
-  const pb2 = Math.max(100 - pa - pb1 - pb3 - pc, 0);
-
-  // Parçalanma hızları (kd, %/saat)
-  const kd = {
-    pa: 300,    // Anında (NPN)
-    pb1: 135,   // Çözünür gerçek protein (eski kodda yanlışlıkla protKdB1'e bağlanmıştı)
-    pb2: num(feed.protKdB1) || num(feed.protKdB2) || 8, // Çözünmez gerçek protein (orta-hızlı parçalanan ağırlıklı)
-    pb3: num(feed.protKdB3) || 0.4,   // Yavaş (<1%/saat)
-    pc: 0,      // Sıfır
-  };
+  // CNCPS v6.5 parçalanma hızları (%/saat):
+  //   PA1 = 200 (amonyak/NPN, sıvı faz)
+  //   PA2 = 10–40 (çözünür gerçek protein, sıvı faz — v6.5 güncellemesi!)
+  //   PB1 = 3–20 (çözünmez gerçek protein, katı faz)
+  //   PB2 = 0.5–6 (lif-bağlı protein, katı faz)
+  //   PC  = 0
+  const kdPB1 = num(feed?.protKdB1) || defaultPB1Kd(feed?.category);
+  const kdPA2 = defaultPA2Kd(feed);
+  const kdPB2 = num(feed?.protKdB2) || num(feed?.protKdB3) || defaultPB2Kd(feed?.category);
 
   return {
-    pa: Math.round(pa * 100) / 100,
-    pb1: Math.round(pb1 * 100) / 100,
-    pb2: Math.round(pb2 * 100) / 100,
-    pb3: Math.round(pb3 * 100) / 100,
-    pc: Math.round(pc * 100) / 100,
-    total: Math.round((pa + pb1 + pb2 + pb3 + pc) * 100) / 100,
-    kd,
+    pA1, pA2, pB1, pB2, pC,
+    kd: {
+      pA1: 200,
+      pA2: kdPA2,
+      pB1: kdPB1,
+      pB2: kdPB2,
+      pC: 0,
+    },
   };
 }
 
 /**
- * RDP ve RUP hesabı - yem düzeyinde
- * @param {object} feed     - Yem analiz değerleri
- * @param {number} kpSolid  - Katı pasaj hızı (%/saat)
- * @returns {object} { rdpPct, rupPct, rdpKg, rupKg } (% CP ve kg/gün)
+ * Protein Fraksiyonlarını hesapla (CNCPS v6.5 — 5 havuz, geriye uyumlu alan adlarıyla)
+ * Eşleme: pa=PA1, pb1=PA2 (çözünür gerçek protein, 10–40 %/h, sıvı pasaj),
+ *         pb2=PB1 (çözünmez gerçek protein), pb3=PB2 (lif-bağlı), pc=PC (ADICP).
+ * @param {object} feed
+ * @returns {object} { pa, pb1, pb2, pb3, pc, total, kd }
  */
-export function calcRDPandRUP(feed, kpSolid) {
+export function calcProteinFractions(feed) {
+  const r = resolveProteinPools(feed || {});
+  const total = r.pA1 + r.pA2 + r.pB1 + r.pB2 + r.pC;
+  return {
+    pa: Math.round(r.pA1 * 100) / 100,
+    pb1: Math.round(r.pA2 * 100) / 100,
+    pb2: Math.round(r.pB1 * 100) / 100,
+    pb3: Math.round(r.pB2 * 100) / 100,
+    pc: Math.round(r.pC * 100) / 100,
+    total: Math.round(total * 100) / 100,
+    kd: {
+      pa:  r.kd.pA1,
+      pb1: r.kd.pA2,
+      pb2: r.kd.pB1,
+      pb3: r.kd.pB2,
+      pc:  0,
+    },
+  };
+}
+
+/**
+ * RDP ve RUP hesabı — CNCPS v6.5 (Van Amburgh et al. 2015)
+ * PA1 ve PA2 (çözünür havuzlar) SIVI pasaj hızı (kpLiquid) ile,
+ * PB1 ve PB2 (çözünmez havuzlar) KATI pasaj hızı (kpSolid) ile akar.
+ *
+ * @param {object} feed          - Yem analiz değerleri
+ * @param {number} kpSolid       - Katı pasaj hızı (%/saat)
+ * @param {number} [kpLiquidVal] - Sıvı pasaj hızı (%/saat; verilmezse kpSolid×1.8, min 9.0)
+ * @returns {object} { rdpPct, rupPct, edPA, edPB1, edPB2, edPB3, fractions }
+ */
+export function calcRDPandRUP(feed, kpSolid, kpLiquidVal) {
   const fractions = calcProteinFractions(feed);
   const { kd, pa, pb1, pb2, pb3, pc } = fractions;
 
-  // Her fraksiyonun efektif rumen parçalanabilirliği
-  const edPA  = 1.0;  // Anında
-  const edPB1 = effectiveDegradability(kd.pb1, kpSolid);
-  const edPB2 = effectiveDegradability(kd.pb2, kpSolid);
-  const edPB3 = effectiveDegradability(kd.pb3, kpSolid);
-  const edPC  = 0;    // Sıfır
+  const kpS = Math.max(0, num(kpSolid));
+  const kpL = Number.isFinite(Number(kpLiquidVal)) && Number(kpLiquidVal) > 0
+    ? Number(kpLiquidVal)
+    : (kpS > 0 ? Math.max(kpS * 1.8, 9.0) : 0);
+
+  // CNCPS v6.5: PA1 (amonyak/NPN, kd=200) ve PA2 (çözünür gerçek protein, kd=10-40) sıvı fazda akar!
+  const edPA  = kpL > 0 ? effectiveDegradability(kd.pa, kpL) : 1.0;
+  const edPB1 = effectiveDegradability(kd.pb1, kpL);
+  const edPB2 = effectiveDegradability(kd.pb2, kpS);
+  const edPB3 = effectiveDegradability(kd.pb3, kpS);
+  const edPC  = 0;
 
   // RDP (% CP) = ağırlıklı ortalama ED
   const rdpPct = pa * edPA + pb1 * edPB1 + pb2 * edPB2 + pb3 * edPB3 + pc * edPC;
-  const rupPct = 100 - rdpPct;
+  const rupPct = Math.max(0, 100 - rdpPct);
 
   return {
     rdpPct: Math.round(rdpPct * 10) / 10,
@@ -334,8 +492,6 @@ function r2(v) { return Math.round(v * 100) / 100; }
  */
 export function calcCHOSubFractions(feed) {
   const cp = num(feed.cp), fat = num(feed.fat), ash = num(feed.ash), ndf = num(feed.ndf);
-  const adf = num(feed.adf);
-  const dm = num(feed.dm, 90);
   const starch = num(feed.starch);
   const sugar = num(feed.sugar);
 
@@ -344,21 +500,15 @@ export function calcCHOSubFractions(feed) {
     ? Number(feed.nfc)
     : Math.max(0, 100 - cp - fat - ash - ndf);
 
-  // CC (sindirilemeyen) + CB3 (sindirilebilir) NDF — calcCHOFractions ile aynı mantık
-  const lignin = Number.isFinite(Number(feed.lignin)) && Number(feed.lignin) > 0
-    ? Number(feed.lignin) : adf * 0.127;
-  const cC = Math.min(lignin * 2.4, ndf * 0.55);
-  const effectiveANDF = Number.isFinite(Number(feed.aNDF)) && Number(feed.aNDF) > 0
-    ? Number(feed.aNDF) : ndf * 0.95;
-  const cB3 = Math.max(effectiveANDF - cC, 0);
+  // CC (sindirilemeyen) + CB3 (sindirilebilir) NDF — ortak lif havuzu
+  const { lignin, cC, cB3 } = calcFiberPools(feed);
 
   // CB1 (nişasta) — NFC'yi aşamaz
   const cB1 = Math.min(starch, nfc);
   let rest = Math.max(0, nfc - cB1);
 
-  // Ensile (silaj) tespiti: ıslak kaba yem (KM<%55) veya ad/id'de "silaj"
-  const ensiled = (feed.category === 'roughage' && dm < 55)
-    || /sila|silage|silaj/i.test(`${feed.id || ''} ${feed.name || ''}`);
+  // Ensile (silaj) tespiti — taze yeşil otlar dışlanır
+  const ensiled = isEnsiledFeed(feed);
 
   // CA4 (şeker/WSC) — ölçülen şeker, kalan NFC ile sınırlı
   const cA4 = Math.min(sugar, rest);
@@ -377,15 +527,18 @@ export function calcCHOSubFractions(feed) {
   // CB2 (çözünür lif / pektin) = kalan NFC
   const cB2 = rest;
 
-  // Parçalanma hızları (kd, %/saat) — CNCPS v6.5 tipik (kategori-bazlı CB1/CB3)
+  // Parçalanma hızları (kd, %/saat) — CNCPS v6.5 (Lanzas 2007; Van Amburgh 2015)
   const cat = kdCategoryDefaults(feed.category);
+  const legacyChoKdB1 = num(feed.kdB1) > 0 && num(feed.kdB1) <= 55 ? num(feed.kdB1) : 0;
   const kd = {
-    cA1: 0, cA2: 0, cA3: 0,            // fermentasyon ürünü — mikrobiyal CHO substratı değil (absorbe edilir)
-    cA4: 300,                          // şeker — anında/çok hızlı
-    cB1: num(feed.choKdB1) || num(feed.kdB1) || cat.choB1,  // nişasta
-    cB2: 40,                           // çözünür lif (pektin) — hızlı
-    cB3: num(feed.choKdB2) || num(feed.kdB2) || cat.choB2,  // sindirilebilir NDF — yavaş
-    cC: 0,
+    cA1: 0,                            // VFA — fermentasyon son ürünü (absorbe edilir)
+    cA2: 7,                            // Laktik asit (CNCPS v6.5: 7 %/saat)
+    cA3: 5,                            // Diğer organik asitler (CNCPS v6.5: 5 %/saat)
+    cA4: 50,                           // Şeker / WSC (CNCPS v6.5: 40–60 %/saat)
+    cB1: num(feed.choKdB1) || legacyChoKdB1 || cat.choB1,  // Nişasta
+    cB2: 30,                           // Çözünür lif / pektin (CNCPS v6.5: 20–40 %/saat)
+    cB3: num(feed.choKdB2) || num(feed.kdB2) || cat.choB2,  // Sindirilebilir NDF
+    cC: 0,                             // Sindirilemeyen NDF
   };
 
   const total = cA1 + cA2 + cA3 + cA4 + cB1 + cB2 + cB3 + cC;
@@ -397,82 +550,40 @@ export function calcCHOSubFractions(feed) {
 }
 
 /**
- * CNCPS v6.5 Protein ALT Fraksiyonları — 6 havuz (% CP)
+ * CNCPS v6.5 Protein ALT Fraksiyonları — 5 standart havuz (% CP)
+ * Kaynak: Van Amburgh et al. (2015) JDS 98:6361; Higgs et al. (2015) JDS 98:6340.
  *
- *   PA1 = NPN (protein olmayan azot — amonyak, nitrat, serbest AA-N)
- *   PA2 = Çözünür gerçek protein (peptitler + serbest AA) — mikrobiyal büyümeyi uyarır
- *   PB1 = Çözünmez gerçek protein (orta-hızlı parçalanan)
- *   PB2 = Yavaş parçalanan çözünmez protein
- *   PB3 = Lif-bağlı protein (NDICP − ADICP)
- *   PC  = Kullanılamayan / ısı hasarlı protein (ADICP)
+ *   PA1 = Amonyak / NPN (kd = 200 %/h, sıvı pasaj)
+ *   PA2 = Çözünür gerçek protein / peptitler (kd = 10–40 %/h, sıvı pasaj)
+ *   PB1 = Çözünmez gerçek protein (100 − SolCP − NDICP; kd = 3–20 %/h, katı pasaj)
+ *   PB2 = Lif-bağlı protein (NDICP − ADICP; kd = 0.5–6 %/h, CB3 ile ilişkili)
+ *   PC  = Kullanılamayan / ısı hasarlı protein (ADICP; kd = 0)
  *
- * v6.5 inceltmesi: eski tek çözünür havuz NPN (PA1) + peptit (PA2) olarak ayrılır;
- * eski çözünmez-orta havuz PB1 (hızlı) + PB2 (yavaş) olarak inceltilir.
- * Mevcut pipeline ile tutarlı eşleme: PA1 = eski pa, PA2 = eski pb1,
- * PB3 = eski pb3, PC = eski pc; eski pb2 → PB1 + PB2.
- * Kütle dengesi: PA1+PA2+PB1+PB2+PB3+PC = 100% CP.
+ * Kütle dengesi: PA1 + PA2 + PB1 + PB2 + PC = 100% CP.
  *
  * @param {object} feed - yem analiz değerleri
- * @returns {object} { pA1..pC, total, kd }
+ * @returns {object} { pA1, pA2, pB1, pB2, pC, total, kd }
  */
 export function calcProteinSubFractions(feed) {
-  const ndicp = num(feed.ndicp, 15);
-  const adicp = num(feed.adicp, 8);
-  const solCP = num(feed.solCP, 35);
-
-  const pC = adicp;                          // ısı hasarlı (ADICP)
-  const pB3 = Math.max(ndicp - adicp, 0);    // lif-bağlı (NDICP − ADICP)
-
-  // Çözünür CP → PA1 (NPN) + PA2 (peptit / çözünür gerçek protein)
-  const npn = feed.pa !== undefined ? num(feed.pa) : Math.min(solCP * 0.4, 15);
-  const pA1 = Math.min(npn, solCP);
-  const pA2 = Math.max(solCP - pA1, 0);
-
-  // Çözünmez gerçek protein → PB1 (hızlı) + PB2 (yavaş)
-  const insolubleTrue = Math.max(100 - solCP - pB3 - pC, 0);
-  const b1ratio = proteinB1Ratio(feed.category);
-  const pB1 = insolubleTrue * b1ratio;
-  const pB2 = insolubleTrue * (1 - b1ratio);
-
-  // Parçalanma hızları (kd, %/saat) — CNCPS v6.5 tipik
-  const kd = {
-    pA1: 300,   // NPN → amonyak, anında
-    pA2: 135,   // peptit / çözünür gerçek protein, hızlı
-    pB1: num(feed.protKdB1) || 11,    // çözünmez orta-hızlı
-    pB2: num(feed.protKdB2) || 4,     // çözünmez yavaş
-    pB3: num(feed.protKdB3) || 0.5,   // lif-bağlı, çok yavaş
-    pC: 0,
-  };
-
-  const total = pA1 + pA2 + pB1 + pB2 + pB3 + pC;
+  const r = resolveProteinPools(feed || {});
+  const total = r.pA1 + r.pA2 + r.pB1 + r.pB2 + r.pC;
   return {
-    pA1: r2(pA1), pA2: r2(pA2), pB1: r2(pB1), pB2: r2(pB2), pB3: r2(pB3), pC: r2(pC),
-    total: r2(total), kd,
+    pA1: r2(r.pA1), pA2: r2(r.pA2), pB1: r2(r.pB1), pB2: r2(r.pB2), pC: r2(r.pC),
+    total: r2(total), kd: r.kd,
   };
-}
-
-/** Çözünmez gerçek proteinin PB1 (hızlı) payı — kategori bazlı (kalan PB2'ye gider) */
-function proteinB1Ratio(category) {
-  switch (category) {
-    case 'protein':   return 0.65;   // küspeler — daha hızlı çözünmez protein
-    case 'grain':     return 0.60;
-    case 'byproduct': return 0.55;
-    case 'roughage':  return 0.40;   // kaba yem — daha yavaş
-    default:          return 0.55;
-  }
 }
 
 /**
- * Rasyon düzeyinde CNCPS v6.5 alt fraksiyonları (FAZ 16.3)
- * CHO: KM-ağırlıklı (% KM). Protein: CP-ağırlıklı (% CP).
+ * Rasyon düzeyinde CNCPS v6.5 alt fraksiyonları (FAZ 16.3 / Faz 2 v6.5 güncellemesi)
+ * CHO: 8 havuz (% KM). Protein: 5 havuz (% CP).
  *
  * @param {Array} ingredients - [{ feed, dmKg }]
  * @param {number} totalDmKg
- * @returns {object} { cho: {cA1..cC}, protein: {pA1..pC}, totalCP_g }
+ * @returns {object} { cho: {cA1..cC}, protein: {pA1,pA2,pB1,pB2,pC}, totalCP_g }
  */
 export function aggregateCNCPSSubFractions(ingredients, totalDmKg) {
   const cho = { cA1: 0, cA2: 0, cA3: 0, cA4: 0, cB1: 0, cB2: 0, cB3: 0, cC: 0 };
-  const protG = { pA1: 0, pA2: 0, pB1: 0, pB2: 0, pB3: 0, pC: 0 };
+  const protG = { pA1: 0, pA2: 0, pB1: 0, pB2: 0, pC: 0 };
   let totalCPg = 0;
   if (!Array.isArray(ingredients) || !totalDmKg || totalDmKg <= 0) {
     return { cho, protein: { ...protG }, totalCP_g: 0 };
@@ -618,7 +729,7 @@ export function calcCNCPS(rationParams) {
     const isRoughage = feed.category === 'roughage';
     const kpSolid = isRoughage ? kp.roughage : kp.concentrate;
     const cpG = (feed.cp / 100) * dmKg * 1000;
-    const { rdpPct, rupPct } = calcRDPandRUP(feed, kpSolid);
+    const { rdpPct, rupPct } = calcRDPandRUP(feed, kpSolid, kp.liquid);
     totalRDP_g += cpG * rdpPct / 100;
     totalRUP_g += cpG * rupPct / 100;
     totalCP_g += cpG;
@@ -635,9 +746,14 @@ export function calcCNCPS(rationParams) {
   let nfcPct = 0, peNDFPct = 0, forageNDFPct = 0, forageKm = 0;
   for (const { feed, dmKg } of ingredients) {
     const prop = dmKg / totalDmKg;
-    const nfc = 100 - (feed.cp || 0) - (feed.fat || 0) - (feed.ash || 0) - (feed.ndf || 0);
+    const nfc = Number.isFinite(Number(feed.nfc))
+      ? Number(feed.nfc)
+      : Math.max(0, 100 - (feed.cp || 0) - (feed.fat || 0) - (feed.ash || 0) - (feed.ndf || 0));
     nfcPct += nfc * prop;
-    const pef = feed.category === 'roughage' ? 1.0 : 0.42;
+    const rawPef = Number(feed.pef);
+    const pef = Number.isFinite(rawPef) && rawPef >= 0
+      ? (rawPef > 1 ? Math.min(1.0, rawPef / 100) : rawPef)
+      : (feed.category === 'roughage' ? 0.90 : 0.40);
     peNDFPct += (feed.ndf || 0) * pef * prop;
     if (feed.category === 'roughage') {
       forageNDFPct += (feed.ndf || 0) * prop;
@@ -693,7 +809,9 @@ export function calcCNCPS(rationParams) {
 // Dönüş şekli lpBuilder.mpComponentsPerKgDM ile UYUMLUDUR (mpEnergyPool / mpRdpPool /
 // mpRUP / mpTotal). Tüm MP değerleri g MP / kg KM.
 
-const CNCPS_KP_REF = 5.0;   // referans katı pasaj hızı (%/saat) — kitap rdp bu pasaja sabitlenir
+// Referans katı pasaj hızları (%/saat, Seo 2006 ~3× bakım laktasyon referansı)
+const CNCPS_KP_REF_ROUGHAGE    = 4.5;
+const CNCPS_KP_REF_CONCENTRATE = 6.0;
 
 /**
  * RUP intestinal sindirilebilirliği (% — kategori bazlı varsayılan).
@@ -718,10 +836,19 @@ function rupIntestinalDig(feed) {
 /** NRC TDN-temelli enerji-yolu mikrobiyal MP (g MP/kg KM) — lpBuilder.mpComponentsPerKgDM
  *  ile BİREBİR aynı türetme (CNCPS modunda enerji havuzu NRC ile tutarlı kalsın diye). */
 function tdnEnergyPool(feed) {
+  if (feed.category === 'fat') return 0;
   let tdnPct = num(feed.tdn);
-  if (tdnPct === 0) {
+  if (feed.category === 'mineral') {
+    if (tdnPct <= 0 || (num(feed.cp) === 0 && num(feed.ndf) === 0)) return 0;
+  } else if (tdnPct === 0) {
     const effNel = num(feed.nel) * (1 - Math.max(0, Math.min(100, num(feed.nelDiscount))) / 100);
-    tdnPct = effNel > 0 ? Math.min(95, Math.max(40, (effNel + 0.12) * 40.8)) : 65;
+    if (effNel > 0) {
+      tdnPct = Math.min(95, Math.max(40, (effNel + 0.12) * 40.8));
+    } else if (feed.tdn === undefined && feed.nel === undefined) {
+      tdnPct = 65;
+    } else {
+      tdnPct = 0;
+    }
   }
   const tdn_g = tdnPct * 10;                                    // % KM → g/kg KM
   const mcpEnergyLimited = tdn_g * TDN_TO_MCP_G_PER_KG / 1000;  // g MCP/kg KM (130 g/kg TDN = ×0.13)
@@ -735,11 +862,12 @@ function tdnEnergyPool(feed) {
  * Yüksek pasaj (yüksek tüketim) → daha çok kaçış → RDP↓ / RUP↑ (CNCPS davranışı),
  * referans pasajda kitap değerine eşit. Ölçülü fraksiyon gerektirmez (kitap rdp yeterli).
  */
-function passageRDPFraction(rdpBookPct, kpSolid) {
+function passageRDPFraction(rdpBookPct, kpSolid, isRoughage = false) {
   const rdpBook = Math.max(1, Math.min(99, num(rdpBookPct, 65))) / 100;  // (0.01–0.99) clamp
   const kp = num(kpSolid);
   if (kp <= 0) return rdpBook;
-  const kdEff = CNCPS_KP_REF * rdpBook / (1 - rdpBook);
+  const kpRef = isRoughage ? CNCPS_KP_REF_ROUGHAGE : CNCPS_KP_REF_CONCENTRATE;
+  const kdEff = kpRef * rdpBook / (1 - rdpBook);
   return kdEff / (kdEff + kp);
 }
 
@@ -758,33 +886,66 @@ export function cncpsProteinDataSource(feed) {
 }
 
 /**
- * Ölçülü kd olan yemlerde CNCPS fermentable-CHO tabanlı enerji havuzu (g MP/kg KM)
- * FAZ 24.2: NRC TDN yerine fermente edilebilir CHO üzerinden (pasaj-bağımlı).
+ * Russell et al. (1992) / CNCPS v6.5 Pirt mikrobiyal büyüme verimi (g MCP / kg fermente CHO).
+ *   1 / Y = 1 / Y_G + m / kd
+ *   NFC bakterileri: Y_G = 0.46 (0.40 + %15 peptit uyarımı), m = 0.15 g CHO/g bakt/saat
+ *   FC (lif) bakterileri: Y_G = 0.40, m = 0.05 g CHO/g bakt/saat
+ *   Bakteri KM protein oranı = %62.5 → × 625 g MCP / kg fermente CHO.
  */
-function fermentableChoEnergyPool(feed, kp) {
+function pirtMcpYieldGPerKgCho(kdPctPerH, isFiber) {
+  if (kdPctPerH <= 0) return 0;
+  const kd = kdPctPerH / 100;   // %/saat → 1/saat
+  const yg = isFiber ? 0.40 : 0.46;
+  const m  = isFiber ? 0.05 : 0.15;
+  const gBactPerGCho = 1 / (1 / yg + m / kd);
+  return gBactPerGCho * 625;
+}
+
+/**
+ * Ölçülü CNCPS yemlerinde fermente-CHO tabanlı enerji havuzu (g MP/kg KM)
+ * Russell (1992) / CNCPS v6.5 8-havuz Pirt mikrobiyal büyüme modeli + gerçek protein RDP
+ * karbon iskeleti katkısı (NPN / PA1 amonyak karbon iskeleti sağlamaz → 0).
+ */
+function fermentableChoEnergyPool(feed, kp, trueProteinRdpGPerKgDm = 0) {
+  if (feed.category === 'fat') return 0;
+  if (feed.category === 'mineral' && num(feed.ndf) === 0 && num(feed.nfc) === 0 && trueProteinRdpGPerKgDm <= 0) {
+    return 0;
+  }
   const isRoughage = feed.category === 'roughage';
   const kpSolid = num(isRoughage ? kp.roughage : kp.concentrate);
-  const kpLiquidVal = num(kp.liquid, 10);
+  const kpLiquidVal = num(kp.liquid, 11);
 
-  const frac = calcCHOFractions(feed);
-  const edA = effectiveDegradability(frac.kd.choA, kpLiquidVal);
-  const edB1 = effectiveDegradability(frac.kd.choB1, kpSolid);
-  const edB2 = effectiveDegradability(frac.kd.choB2, kpSolid);
+  const sub = calcCHOSubFractions(feed);
+  // Fermente miktarlar (kg fermente CHO / kg KM)
+  // CA1 (VFA) fermentasyon son ürünüdür → 0 mikrobiyal büyüme; CA2/CA3 laktat/organik asit ~%50 ATP verimi
+  const fA2 = (sub.cA2 / 100) * effectiveDegradability(sub.kd.cA2, kpLiquidVal);
+  const fA3 = (sub.cA3 / 100) * effectiveDegradability(sub.kd.cA3, kpLiquidVal);
+  const fA4 = (sub.cA4 / 100) * effectiveDegradability(sub.kd.cA4, kpLiquidVal);
+  const fB1 = (sub.cB1 / 100) * effectiveDegradability(sub.kd.cB1, kpSolid);
+  const fB2 = (sub.cB2 / 100) * effectiveDegradability(sub.kd.cB2, kpSolid);
+  const fB3 = (sub.cB3 / 100) * effectiveDegradability(sub.kd.cB3, kpSolid);
 
-  const fermentableChoPct = frac.choA * edA + frac.choB1 * edB1 + frac.choB2 * edB2;
-  const fermentableCho_g = fermentableChoPct * 10;
+  const mcpFromCho =
+    fA2 * (pirtMcpYieldGPerKgCho(sub.kd.cA2, false) * 0.5) +
+    fA3 * (pirtMcpYieldGPerKgCho(sub.kd.cA3, false) * 0.5) +
+    fA4 * pirtMcpYieldGPerKgCho(sub.kd.cA4, false) +
+    fB1 * pirtMcpYieldGPerKgCho(sub.kd.cB1, false) +
+    fB2 * pirtMcpYieldGPerKgCho(sub.kd.cB2, false) +
+    fB3 * pirtMcpYieldGPerKgCho(sub.kd.cB3, true);
 
-  // CNCPS v6.5: 130 g MCP / kg Fermentable CHO
-  const mcpEnergyLimited = fermentableCho_g * (TDN_TO_MCP_G_PER_KG / 1000);
-  return mcpEnergyLimited * MCP_INTESTINAL_DIGESTIBILITY;
+  // Yalnız gerçek protein (PA2+PB1+PB2) yıkımından gelen amino asit karbon iskeletleri enerji sağlar;
+  // PA1 (üre / amonyum NPN) karbon iskeleti taşımadığı için 0 enerji katkısı verir.
+  const mcpFromRdpC = (Math.max(0, trueProteinRdpGPerKgDm) / 1000) * 35;
+
+  return (mcpFromCho + mcpFromRdpC) * MCP_INTESTINAL_DIGESTIBILITY;
 }
 
 /**
  * Bir yemin CNCPS-türevli MP arz katsayıları (g MP / kg KM)
  *
- *   - mpEnergyPool: Ölçülü kd varsa fermente-CHO tabanlı, yoksa NRC TDN (FAZ 24.2)
- *   - mpRdpPool:    CP_g × rdpFrac(kp)/100·... (pasaj-bağımlı)
- *   - mpRUP:        CP_g × rupFrac(kp) × intD  (pasaj-bağımlı bypass)
+ *   - mpEnergyPool: Ölçülü yemlerde Russell/Pirt fermente-CHO tabanlı, yoksa NRC TDN
+ *   - mpRdpPool:    CP_g × rdpFrac(kp) × 0.85 × 0.64 (pasaj-bağımlı)
+ *   - mpRUP:        CP_g × rupFrac(kp) × intD        (pasaj-bağımlı bypass)
  *
  * @param {object} feed - yem analiz değerleri (% KM / % CP)
  * @param {object} kp   - pasaj hızları { liquid, concentrate, roughage } (%/saat)
@@ -799,36 +960,45 @@ export function cncpsFeedSupply(feed, kp) {
   }
   const isRoughage = feed.category === 'roughage';
   const kpSolid = num(isRoughage ? kp.roughage : kp.concentrate);
+  const kpLiquidVal = num(kp.liquid, 11);
 
   const dataSource = cncpsProteinDataSource(feed);      // şeffaflık göstergesi + motoru değiştirir
-  
-  // ── Enerji havuzu: Ölçülü yemde Fermente-CHO, yoksa NRC TDN (FAZ 24.2) ──
-  const mpEnergyPool = dataSource === 'measured' ? fermentableChoEnergyPool(feed, kp) : tdnEnergyPool(feed);
-  const isCncpsEnergy = dataSource === 'measured';
 
   // ── RDP havuzu + RUP→MP: pasaj-bağımlı protein yıkımı ──
   const cp_g = num(feed.cp) * 10;                       // % KM → g CP / kg KM
   let rdpFrac;
+  let trueProteinRdpFrac = null;
   let diagnostic = {};
 
   if (dataSource === 'measured') {
-    // Ölçülü kd VARSA gerçek rdp(kp)=kd/(kd+kp) kullan
-    const calc = calcRDPandRUP(feed, kpSolid);
+    // Ölçülü fraksiyon + kd VARSA gerçek CNCPS v6.5 calcRDPandRUP (PA1/PA2 sıvı, PB1/PB2 katı pasaj)
+    const calc = calcRDPandRUP(feed, kpSolid, kpLiquidVal);
     rdpFrac = calc.rdpPct / 100;
+    // PA1 (amonyak/NPN) karbon iskeleti sağlamaz → enerji havuzu için yalnızca gerçek protein RDP
+    const pSub = calcProteinSubFractions(feed);
+    const pa1RdpPct = pSub.pA1 * effectiveDegradability(pSub.kd.pA1, kpLiquidVal);
+    trueProteinRdpFrac = Math.max(0, calc.rdpPct - pa1RdpPct) / 100;
 
     // Kalibrasyon kontrolü
-    const bookRdpFrac = passageRDPFraction(feed.rdp, kpSolid); // Referans pasajdaki kitap değeri
+    const bookRdpFrac = passageRDPFraction(feed.rdp, kpSolid, isRoughage);
     if (Math.abs(rdpFrac - bookRdpFrac) > 0.15) { // %15'ten fazla sapma
       diagnostic.calibrationWarning = `Ölçülü RDP (${(rdpFrac*100).toFixed(1)}%) ile türetilen kitap değeri (${(bookRdpFrac*100).toFixed(1)}%) arasında yüksek sapma`;
     }
   } else {
-    // YOKSA mevcut kitap-sabitli (kp_ref=5) fallback
-    rdpFrac = passageRDPFraction(feed.rdp, kpSolid);
+    // YOKSA kitap-sabitli (kp_ref: kaba yem 4.5, konsantre 6.0) pasaj düzeltmeli fallback
+    rdpFrac = passageRDPFraction(feed.rdp, kpSolid, isRoughage);
   }
 
   const rupFrac = 1 - rdpFrac;
   const rdp_g = cp_g * rdpFrac;
+  const trueProteinRdp_g = trueProteinRdpFrac !== null ? cp_g * trueProteinRdpFrac : rdp_g;
   const mpRdpPool = rdp_g * RDP_TO_MCP_EFFICIENCY * MCP_INTESTINAL_DIGESTIBILITY;
+
+  // ── Enerji havuzu: Ölçülü yemde Russell/Pirt Fermente-CHO, yoksa NRC TDN ──
+  const mpEnergyPool = dataSource === 'measured'
+    ? fermentableChoEnergyPool(feed, kp, trueProteinRdp_g)
+    : tdnEnergyPool(feed);
+  const isCncpsEnergy = dataSource === 'measured';
 
   const rup_g = cp_g * rupFrac;
   const mpRUP = rup_g * (rupIntestinalDig(feed) / 100);

@@ -7,30 +7,40 @@ import {
   calcCHOSubFractions, calcProteinSubFractions, aggregateCNCPSSubFractions,
 } from '../src/core/cncps.js';
 
-describe('Pasaj Hızları (Seo et al. 2006)', () => {
-  it('Sıvı pasaj hızı: 20 kg DMI, 600 kg BW → ~9.3 %/saat', () => {
-    // 7.7 + 0.10 × (20 / 600^0.75) = 7.7 + 0.10 × (20/121.15) = 7.7 + 0.165 = 7.865
-    const kp = kpLiquid(20, 600);
-    expect(kp).toBeGreaterThan(7.5);
-    expect(kp).toBeLessThan(9.5);
+describe('Pasaj Hızları (Seo et al. 2006 — AFST 128:67-84)', () => {
+  it('Sıvı pasaj hızı: 20 kg DMI, 600 kg BW, %45 konsantre → ~11.8 %/saat (Seo Denk. 7)', () => {
+    // FDMI=11, FpBW=18.33, CpBW=15.0 → 4.524 + 0.409 + 3.069 + 3.784 = 11.79 %/saat
+    const kp = kpLiquid(20, 600, 0.45);
+    expect(kp).toBeCloseTo(11.79, 1);
+    // KMT artışı sıvı pasaj hızını belirgin artırır (eski kodda 7.72'ye çakılıydı)
+    expect(kpLiquid(28, 680, 0.55)).toBeGreaterThan(kpLiquid(12, 650, 0.20) + 4);
   });
 
-  it('Konsantre pasaj hızı pozitif ve makul aralıkta (2-6 %/saat)', () => {
-    // Tipik: NDF %30, ME 22 Mcal/gün, BW 600 kg
-    const kp = kpConcentrate(30, 22, 600);
-    expect(kp).toBeGreaterThan(1.5);
-    expect(kp).toBeLessThan(7);
+  it('Konsantre pasaj hızı pozitif ve Seo (2006) aralığında (konumsal & nesne çağrısı)', () => {
+    // Geriye uyumlu konumsal çağrı: NDF %30, ME 22 Mcal/gün, BW 600 kg
+    const kpPos = kpConcentrate(30, 22, 600);
+    expect(kpPos).toBeGreaterThan(1.5);
+    expect(kpPos).toBeLessThan(7);
+    // Doğrudan Seo (2006) nesne çağrısı: yüksek verimli inek (28 kg DMI, 680 kg BW, %55 conc) → 7.61 %/h
+    const kpHigh = kpConcentrate({ dmi: 28, bw: 680, concentrateRatio: 0.55 });
+    expect(kpHigh).toBeCloseTo(7.61, 1);
   });
 
-  it('Kaba yem pasaj hızı: yüksek konsantre oranında artar', () => {
+  it('Kaba yem pasaj hızı: yüksek konsantre oranında artar ve konsantre > kaba yem (her düzeyde)', () => {
     const kpHigh = kpRoughage(0.6, 600);  // %60 konsantre
     const kpLow = kpRoughage(0.3, 600);   // %30 konsantre
     expect(kpHigh).toBeGreaterThan(kpLow);
+    // Kuru ve yüksek verimli inekte konsantre her zaman kaba yemden hızlı akar
+    expect(kpConcentrate({ dmi: 12, bw: 650, concentrateRatio: 0.20 }))
+      .toBeGreaterThan(kpRoughage({ dmi: 12, bw: 650, concentrateRatio: 0.20 }));
+    expect(kpConcentrate({ dmi: 28, bw: 680, concentrateRatio: 0.55 }))
+      .toBeGreaterThan(kpRoughage({ dmi: 28, bw: 680, concentrateRatio: 0.55 }));
   });
 
-  it('Konsantre oranı 0\'a yakın pasaj hızı düşer', () => {
+  it('Düşük konsantre oranında kaba yem pasaj hızı düşer (Seo 2006: ~3.6-3.9 %/saat)', () => {
     const kpLow = kpRoughage(0.1, 600);
-    expect(kpLow).toBeLessThan(3);
+    expect(kpLow).toBeGreaterThan(3.0);
+    expect(kpLow).toBeLessThan(4.2);
   });
 });
 
@@ -355,44 +365,72 @@ describe('calcCHOSubFractions — CNCPS v6.5 8 havuz CHO (FAZ 16.3)', () => {
     expect(calcCHOSubFractions(drySilageLabel).ensiled).toBe(true);
   });
 
-  it('kd: organik asitler fermente olmaz (0), şeker anında (300)', () => {
+  it('kd: VFA=0, laktik=7, diğer OA=5, şeker=50 (40–60 %/h), çözünür lif=30 (CNCPS v6.5)', () => {
     const c = calcCHOSubFractions(cornSilage);
     expect(c.kd.cA1).toBe(0);
-    expect(c.kd.cA4).toBe(300);
+    expect(c.kd.cA2).toBe(7);
+    expect(c.kd.cA3).toBe(5);
+    expect(c.kd.cA4).toBeGreaterThanOrEqual(40);
+    expect(c.kd.cA4).toBeLessThanOrEqual(60);
+    expect(c.kd.cB2).toBeGreaterThanOrEqual(20);
+    expect(c.kd.cB2).toBeLessThanOrEqual(40);
+  });
+
+  it('Faz 2: yüksek nişastalı tahıllarda choA + choB1 === NFC (çifte sayım yok)', () => {
+    const c4 = calcCHOFractions(cornGrain);
+    expect(c4.choA + c4.choB1).toBeCloseTo(cornGrain.nfc, 1);
+    expect(c4.choA).toBeCloseTo(cornGrain.sugar, 1);
+  });
+
+  it('Faz 2: taze yeşil otlar (KM<%55) silaj sayılmaz — organik asit (CA1–CA3) = 0', () => {
+    const freshAlfalfa = { id: 'tr_fresh_alfalfa', name: 'Yeşil Yonca (Taze)', category: 'roughage', dm: 23, nfc: 22, sugar: 5, starch: 2, ndf: 40, adf: 30 };
+    const c = calcCHOSubFractions(freshAlfalfa);
+    expect(c.ensiled).toBe(false);
+    expect(c.cA1).toBe(0);
+    expect(c.cA2).toBe(0);
+    expect(c.cA3).toBe(0);
+  });
+
+  it('Faz 2: uNDF240 verilmişse CC için 2.4×lignin yerine doğrudan kullanılır', () => {
+    const withUNDF = { ...cornSilage, uNDF240: 11.5 };
+    const c = calcCHOSubFractions(withUNDF);
+    expect(c.cC).toBeCloseTo(11.5, 1);
+    expect(c.cB3).toBeCloseTo(42 - 11.5, 1);
   });
 });
 
-describe('calcProteinSubFractions — CNCPS v6.5 6 havuz protein (FAZ 16.3)', () => {
+describe('calcProteinSubFractions — CNCPS v6.5 5 havuz protein (Van Amburgh et al. 2015)', () => {
   const soybean = { cp: 54, ndicp: 10, adicp: 3, solCP: 20, pa: 5, category: 'protein' };
   const alfalfa = { cp: 18, ndicp: 16, adicp: 6, solCP: 40, category: 'roughage' };
 
-  it('6 havuz döner + kütle dengesi = 100% CP', () => {
+  it('5 standart v6.5 havuzu döner + kütle dengesi = 100% CP', () => {
     const p = calcProteinSubFractions(soybean);
-    for (const k of ['pA1','pA2','pB1','pB2','pB3','pC']) expect(p).toHaveProperty(k);
+    for (const k of ['pA1','pA2','pB1','pB2','pC']) expect(p).toHaveProperty(k);
+    expect(p).not.toHaveProperty('pB3');
     expect(p.total).toBeCloseTo(100, 1);
   });
 
-  it('PA1 = NPN (eski pa); PA1+PA2 = solCP', () => {
+  it('PA1 = Amonyak/NPN; PA1+PA2 = solCP', () => {
     const p = calcProteinSubFractions(soybean);
-    expect(p.pA1).toBeCloseTo(5, 1);          // pa girişi
-    expect(p.pA1 + p.pA2).toBeCloseTo(20, 1); // solCP
+    expect(p.pA1).toBeCloseTo(5, 1);
+    expect(p.pA1 + p.pA2).toBeCloseTo(20, 1);
   });
 
-  it('PC = ADICP; PB3 = NDICP − ADICP', () => {
+  it('PC = ADICP; PB2 = lif-bağlı (NDICP − ADICP); PB1 = 100 − SolCP − NDICP', () => {
     const p = calcProteinSubFractions(soybean);
     expect(p.pC).toBeCloseTo(3, 1);
-    expect(p.pB3).toBeCloseTo(10 - 3, 1);     // 7
+    expect(p.pB2).toBeCloseTo(10 - 3, 1);      // 7 (lif-bağlı)
+    expect(p.pB1).toBeCloseTo(100 - 20 - 10, 1); // 70 (çözünmez gerçek protein)
   });
 
-  it('eski calcProteinFractions ile tutarlı eşleme (pA1≈pa, pA2≈pb1, pB3≈pb3, pC≈pc)', () => {
+  it('calcProteinFractions ile birebir tutarlı eşleme (pA1=pa, pA2=pb1, pB1=pb2, pB2=pb3, pC=pc)', () => {
     const oldF = calcProteinFractions(soybean);
     const p = calcProteinSubFractions(soybean);
     expect(p.pA1).toBeCloseTo(oldF.pa, 1);
     expect(p.pA2).toBeCloseTo(oldF.pb1, 1);
-    expect(p.pB3).toBeCloseTo(oldF.pb3, 1);
+    expect(p.pB1).toBeCloseTo(oldF.pb2, 1);
+    expect(p.pB2).toBeCloseTo(oldF.pb3, 1);
     expect(p.pC).toBeCloseTo(oldF.pc, 1);
-    // eski pb2 (çözünmez orta) → yeni pB1 + pB2
-    expect(p.pB1 + p.pB2).toBeCloseTo(oldF.pb2, 1);
   });
 
   it('pa girilmezse NPN solCP×0.4 (≤15) fallback', () => {
@@ -400,16 +438,38 @@ describe('calcProteinSubFractions — CNCPS v6.5 6 havuz protein (FAZ 16.3)', ()
     expect(p.pA1).toBeCloseTo(Math.min(40 * 0.4, 15), 1);  // 15
   });
 
-  it('kd: PA1 anında (300) > PA2 (135) > PB1 > PB2 > PB3; PC=0', () => {
+  it('kd: PA1 (200) > PA2 (10–40, v6.5) > PB1 > PB2; PC=0', () => {
     const p = calcProteinSubFractions(soybean);
+    expect(p.kd.pA1).toBe(200);
+    expect(p.kd.pA2).toBeGreaterThanOrEqual(10);
+    expect(p.kd.pA2).toBeLessThanOrEqual(40);
     expect(p.kd.pA1).toBeGreaterThan(p.kd.pA2);
     expect(p.kd.pA2).toBeGreaterThan(p.kd.pB1);
     expect(p.kd.pB1).toBeGreaterThan(p.kd.pB2);
     expect(p.kd.pC).toBe(0);
   });
+
+  it('Faz 2: PA2 sıvı pasaj hızına (kpLiquid) duyarlıdır — yüksek sıvı pasajı RUP artırır', () => {
+    const lowLiq  = calcRDPandRUP(alfalfa, 4.5, 8);
+    const highLiq = calcRDPandRUP(alfalfa, 4.5, 16);
+    expect(highLiq.rupPct).toBeGreaterThan(lowLiq.rupPct);
+    expect(highLiq.edPB1).toBeLessThan(lowLiq.edPB1);
+  });
+
+  it('Faz 2: solCP yokken kayıtlı pa..pc (ör. kan unu) kullanılır, sahte 35/15/8 basılmaz', () => {
+    const bloodMeal = { cp: 88, category: 'protein', pa: 0, pb1: 5, pb2: 95, pb3: 0, pc: 0, protKdB1: 1.5 };
+    const p = calcProteinSubFractions(bloodMeal);
+    expect(p.pA1).toBe(0);
+    expect(p.pA2).toBe(5);
+    expect(p.pB1).toBe(95);
+    expect(p.pB2).toBe(0);
+    expect(p.pC).toBe(0);
+    const r = calcRDPandRUP(bloodMeal, 6.5, 12);
+    expect(r.rupPct).toBeGreaterThan(75);
+  });
 });
 
-describe('aggregateCNCPSSubFractions — rasyon düzeyi (FAZ 16.3)', () => {
+describe('aggregateCNCPSSubFractions — rasyon düzeyi (FAZ 16.3 / Faz 2)', () => {
   const ingredients = [
     { feed: { id: 'cs', name: 'Mısır Silajı', category: 'roughage', cp: 8, nfc: 36, sugar: 2, starch: 30, ndf: 44, aNDF: 42, adf: 27, dm: 33, lignin: 3, ndicp: 12, adicp: 4, solCP: 50 }, dmKg: 10 },
     { feed: { id: 'sbm', name: 'Soya Küspesi', category: 'protein', cp: 48, nfc: 28, sugar: 10, starch: 2, ndf: 10, aNDF: 8, adf: 5, dm: 89, ndicp: 10, adicp: 3, solCP: 20, pa: 5 }, dmKg: 5 },
@@ -422,9 +482,9 @@ describe('aggregateCNCPSSubFractions — rasyon düzeyi (FAZ 16.3)', () => {
     expect(a.totalCP_g).toBeGreaterThan(0);
   });
 
-  it('protein havuzları toplamı ≈ 100% CP', () => {
+  it('protein havuzları toplamı ≈ 100% CP (5 havuz)', () => {
     const a = aggregateCNCPSSubFractions(ingredients, 15);
-    const sum = a.protein.pA1 + a.protein.pA2 + a.protein.pB1 + a.protein.pB2 + a.protein.pB3 + a.protein.pC;
+    const sum = a.protein.pA1 + a.protein.pA2 + a.protein.pB1 + a.protein.pB2 + a.protein.pC;
     expect(sum).toBeCloseTo(100, 0);
   });
 

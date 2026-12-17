@@ -158,5 +158,15 @@ export function validateDmiAcrossProfiles(entries, options = {}) {
     const meanObs = obs.reduce((s, v) => s + v, 0) / obs.length;
     pairs.push({ predicted, observed: meanObs });
   }
-  return { ...validatePairs(pairs), profiles: pairs.length };
+  const res = validatePairs(pairs);
+  // R² yalnızca profiller arasında anlamlı tahmin çeşitliliği varsa geçerlidir
+  const preds = pairs.map(p => p.predicted);
+  const predSpread = preds.length >= 2 ? (Math.max(...preds) - Math.min(...preds)) : 0;
+  const hasVaryingPredictions = predSpread >= 0.1;
+  return {
+    ...res,
+    r2: hasVaryingPredictions ? res.r2 : null,
+    hasVaryingPredictions,
+    profiles: pairs.length,
+  };
 }

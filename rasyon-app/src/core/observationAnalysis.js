@@ -40,13 +40,26 @@ export function analyzeObservations(observations, animalProfile, options = {}) {
   const predictedDMI = animalProfile ? calcDMI(animalProfile, options.dmiMethod).dmi : null;
   const predictedMY = animalProfile?.milkYield || null;
 
-  // Trendler (en az 2 gözlem gerekli)
+  // Trendler (en az 2 gözlem gerekli — tarih aralığı >= 1 gün ise haftalık eğim, aksi halde ölçüm başına)
   let myTrend = null, bcsTrend = null, dmiTrend = null;
   if (observations.length >= 2) {
     const series = [...observations].reverse();  // kronolojik
-    myTrend = calcLinearTrend(series.map(o => o.milkYield).filter(v => Number.isFinite(v)));
-    bcsTrend = calcLinearTrend(series.map(o => o.bcs).filter(v => Number.isFinite(v)));
-    dmiTrend = calcLinearTrend(series.map(o => o.dmiActual).filter(v => Number.isFinite(v)));
+    const extractSeries = (field) => {
+      const vals = [], dates = [];
+      for (const o of series) {
+        if (Number.isFinite(o?.[field])) {
+          vals.push(o[field]);
+          dates.push(o.date);
+        }
+      }
+      return { vals, dates };
+    };
+    const myS = extractSeries('milkYield');
+    const bcsS = extractSeries('bcs');
+    const dmiS = extractSeries('dmiActual');
+    myTrend = calcLinearTrend(myS.vals, { dates: myS.dates, threshold: 0.1 });
+    bcsTrend = calcLinearTrend(bcsS.vals, { dates: bcsS.dates, threshold: 0.05 });
+    dmiTrend = calcLinearTrend(dmiS.vals, { dates: dmiS.dates, threshold: 0.1 });
   }
 
   // Tahmin vs gerçek delta
@@ -92,13 +105,36 @@ export function analyzeObservations(observations, animalProfile, options = {}) {
 /**
  * Lineer regresyon eğimi (y = a + bx)
  * @param {number[]} values - kronolojik sıralı ölçümler
- * @returns {object} { slope, intercept, mean, n }
+ * @param {object} [options]
+ *   @param {Array<string|Date|number>} [options.dates] - gözlem tarihleri (span ≥ 1 gün ise haftalık eğim)
+ *   @param {number} [options.threshold=0.1] - artıyor/düşüş yön eşiği
+ * @returns {object|null} { slope, intercept, mean, min, max, n, direction, unit }
  */
-export function calcLinearTrend(values) {
+export function calcLinearTrend(values, options = {}) {
   if (!values || values.length < 2) return null;
   const n = values.length;
-  const xs = values.map((_, i) => i);
-  const xMean = (n - 1) / 2;
+  const threshold = Number.isFinite(options.threshold) && options.threshold > 0 ? options.threshold : 0.1;
+
+  // Tarih bazlı x-ekseni (hafta cinsinden), aynı gün / tarihsiz durumda indeks (per ölçüm)
+  let xs = values.map((_, i) => i);
+  let unit = 'measurement';
+  if (Array.isArray(options.dates) && options.dates.length === n) {
+    const times = options.dates.map(d => {
+      const t = d instanceof Date ? d.getTime() : new Date(d).getTime();
+      return Number.isFinite(t) ? t : NaN;
+    });
+    if (times.every(Number.isFinite)) {
+      const minT = Math.min(...times);
+      const maxT = Math.max(...times);
+      const DAY_MS = 86400000;
+      if (maxT - minT >= DAY_MS) {
+        xs = times.map(t => (t - minT) / (7 * DAY_MS));
+        unit = 'week';
+      }
+    }
+  }
+
+  const xMean = xs.reduce((s, x) => s + x, 0) / n;
   const yMean = values.reduce((s, v) => s + v, 0) / n;
   let num = 0, den = 0;
   for (let i = 0; i < n; i++) {
@@ -114,7 +150,8 @@ export function calcLinearTrend(values) {
     min: Math.min(...values),
     max: Math.max(...values),
     n,
-    direction: slope > 0.1 ? 'up' : slope < -0.1 ? 'down' : 'stable',
+    unit,
+    direction: slope > threshold ? 'up' : slope < -threshold ? 'down' : 'stable',
   };
 }
 
@@ -125,8 +162,9 @@ function buildSummary(myDelta, dmiDelta, myTrend, bcsTrend) {
     else if (myDelta.pct < -10) msgs.push(`⚠ Süt verimi tahminin %${Math.abs(myDelta.pct).toFixed(0)} altında — rasyon revize edilmeli`);
     else msgs.push(`Süt verimi tahmin aralığında (±%${Math.abs(myDelta.pct).toFixed(0)})`);
   }
-  if (myTrend?.direction === 'down') msgs.push(`📉 Süt verimi düşüş trendinde (eğim: ${myTrend.slope}/hafta)`);
-  if (myTrend?.direction === 'up') msgs.push(`📈 Süt verimi artış trendinde (eğim: +${myTrend.slope}/hafta)`);
+  const myUnit = myTrend?.unit === 'week' ? '/hafta' : '/ölçüm';
+  if (myTrend?.direction === 'down') msgs.push(`📉 Süt verimi düşüş trendinde (eğim: ${myTrend.slope}${myUnit})`);
+  if (myTrend?.direction === 'up') msgs.push(`📈 Süt verimi artış trendinde (eğim: +${myTrend.slope}${myUnit})`);
   if (bcsTrend?.slope < -0.05) msgs.push(`⚠ BCS düşüş trendinde — negatif enerji dengesi olabilir`);
   if (bcsTrend?.slope > 0.05) msgs.push(`⚠ BCS artış trendinde — enerji fazlası`);
   if (dmiDelta && dmiDelta.pct < -15) msgs.push(`⚠ KMT tahminin altında — palatability/sağlık sorunu olabilir`);

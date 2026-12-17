@@ -136,6 +136,14 @@ export function estimateRationFA(items, feeds) {
  * @param {object} rationParams - { peNDFPct, nfcPct, dmi_kg }
  * @returns {object} Tahmini süt yağ asidi dağılımı + CLA tahmini + MFD riski
  */
+function baselineMilkFatByBreed(breed) {
+  const b = String(breed || '').toLowerCase();
+  if (/jersey/.test(b)) return 4.8;
+  if (/brown|esmer|montb/.test(b)) return 4.1;
+  if (/simmental|simental|fleckvieh/.test(b)) return 4.0;
+  return 3.9;
+}
+
 export function estimateMilkFA(dietFA, rationParams) {
   // Girdiler
   const dmi = rationParams.dmi_kg || 20;
@@ -190,24 +198,29 @@ export function estimateMilkFA(dietFA, rationParams) {
 
   let deNovo_g = my * basal_denovo_per_kg_milk * rumen_health_factor;
 
-  // Rasyondaki aşırı yağ yükü (PUFA fazlalığı) de novo sentezini baskılar (MFD trans-10 pathway)
+  // Rasyondaki aşırı yağ yükü (PUFA fazlalığı >%2.5 KM veya toplam yağ >%6.5 KM) de novo sentezini baskılar (MFD trans-10 pathway)
   const fat_pct_dm = (dietFA.totalFat_g / (dmi * 1000)) * 100;
+  const pufa_pct_dm = ((dietFA.pufa_g || 0) / (dmi * 1000)) * 100;
   let fat_depression = 0;
-  if (fat_pct_dm > 4.5) {
-     fat_depression = Math.min(0.20, (fat_pct_dm - 4.5) * 0.1);
-     deNovo_g *= (1 - fat_depression);
+  if (pufa_pct_dm > 2.5 || fat_pct_dm > 6.5) {
+    const pufaPen = Math.max(0, (pufa_pct_dm - 2.5) * 0.12);
+    const totalPen = Math.max(0, (fat_pct_dm - 6.5) * 0.10);
+    fat_depression = Math.min(0.20, Math.max(pufaPen, totalPen));
+    deNovo_g *= (1 - fat_depression);
   }
 
-  // 5. Süt yağı yüzdesi — KALİBRE tahmin (denetim düzeltmesi).
-  //    Saf kütle-dengesi (preformed + deNovo) vücut yağ MOBİLİZASYONUNU kapsamadığı için
-  //    mutlak süt yağını ~%40 düşük tahmin eder (sağlıklı/Grade-A rasyonda bile ~%2.3 çıkıp
-  //    "MFD var" gibi yanıltıcı görünüyordu). Bunun yerine süt yağı yüzdesi genetik taban ×
-  //    rumen sağlığı × yağ baskısı ile kalibre edilir — bu, Bauman & Griinari MFD modelinin
-  //    pratik (ampirik) formu; düşük peNDF + yüksek NFC + PUFA fazlasının GÖRECELİ etkisini
-  //    doğru yansıtır, mutlak değer gerçekçi kalır. deNovo_g/preformed_g diyet-kökenli
-  //    mekanistik bileşen olarak (FA kırılımı için) korunur.
-  const BASELINE_MILK_FAT_PCT = 3.9;  // iyi beslenen Holstein genetik potansiyel proxy'si
-  let estimatedMilkFatPct = BASELINE_MILK_FAT_PCT * rumen_health_factor * (1 - fat_depression);
+  // 5. Süt yağı yüzdesi — Profil/ırk tabanlı kalibre tahmin + palmitik (C16:0) desteği
+  // Hayvan profilindeki hedef süt yağı (targetMilkFatPct) varsa onu, yoksa ırk tabanını
+  // (Holstein 3.9, Simmental 4.0, Brown Swiss 4.1, Jersey 4.8) referans alır;
+  // diyet C16:0 > %1.5 KM ise Lock et al. (2013) uyarınca ılımlı süt yağı artışı (+0..0.25%) ekler.
+  const targetFat = Number(rationParams.targetMilkFatPct);
+  const baselineMilkFatPct = (Number.isFinite(targetFat) && targetFat > 0)
+    ? Math.max(2.5, Math.min(5.8, targetFat))
+    : baselineMilkFatByBreed(rationParams.breed);
+  const c16_0_pct_dm = (dietFA.c16_0_g / (dmi * 1000)) * 100;
+  const palmiticLift = Math.min(0.25, Math.max(0, (c16_0_pct_dm - 1.5) * 0.12));
+
+  let estimatedMilkFatPct = baselineMilkFatPct * rumen_health_factor * (1 - fat_depression) + palmiticLift;
   estimatedMilkFatPct = Math.max(2.0, Math.min(6.0, estimatedMilkFatPct));
 
   // Tahmini toplam süt yağı kalibre yüzdeyle tutarlı (kütle-dengesi bileşenleri + örtük mobilizasyon)
@@ -225,6 +238,7 @@ export function estimateMilkFA(dietFA, rationParams) {
     preformed_g: Math.round(preformed_g),
     totalMilkFat_g: Math.round(totalMilkFat_g),
     estimatedMilkFatPct: Math.round(estimatedMilkFatPct * 100) / 100,
+    baselineMilkFatPct: Math.round(baselineMilkFatPct * 100) / 100,
     mfdRisk,
     milk_c18_0_g: Math.round(mammary_c18_0),
     milk_c18_1_g: Math.round(mammary_c18_1),
@@ -240,7 +254,7 @@ export function estimateMilkFA(dietFA, rationParams) {
     // Geriye dönük modül uyumluluğu için legacy property'ler:
     deNovoSuppression: Math.round((1 - rumen_health_factor) * 100) / 100,
     bhEfficiency: 0.80, 
-    milkFatChange_pct: Math.round((estimatedMilkFatPct - 3.7) * 100) / 100,
+    milkFatChange_pct: Math.round((estimatedMilkFatPct - baselineMilkFatPct) * 100) / 100,
     milk_c18_2_frac: Math.round((mammary_c18_2 / totalMilkFat_g) * 1000)/1000,
     milk_c18_3_frac: Math.round((mammary_c18_3 / totalMilkFat_g) * 1000)/1000,
   };

@@ -934,8 +934,14 @@ export function buildReminders({ lastResult, observations, profiles, animal = {}
         const bcsObs = profileObs.filter(o => Number.isFinite(o.bcs));
         const myObs = profileObs.filter(o => Number.isFinite(o.milkYield));
 
-        const bcs = calcLinearTrend(series.map(o => o.bcs).filter(Number.isFinite));
-        const my  = calcLinearTrend(series.map(o => o.milkYield).filter(Number.isFinite));
+        const bcsVals = [], bcsDates = [];
+        const myVals = [], myDates = [];
+        for (const o of series) {
+          if (Number.isFinite(o.bcs)) { bcsVals.push(o.bcs); bcsDates.push(o.date); }
+          if (Number.isFinite(o.milkYield)) { myVals.push(o.milkYield); myDates.push(o.date); }
+        }
+        const bcs = calcLinearTrend(bcsVals, { dates: bcsDates, threshold: 0.05 });
+        const my  = calcLinearTrend(myVals, { dates: myDates, threshold: 0.1 });
 
         const group = groups.find(g => g.id === profile.groupId);
         const profileDisplayName = profile.name || profile.id;

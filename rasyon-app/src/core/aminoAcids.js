@@ -211,6 +211,7 @@ export function calcAASupply(params) {
     intestinalD = 80,
     system = 'NASEM2021',  // FAZ 13.15: mikrobiyal AA içerik kaynağı
     rupPctByAA = null,     // Tam EAA: { lys, met, his, arg, ... } ağırlıklı RUP % (öncelikli)
+    directAA_g = null,     // Faz A: rumen-korumalı AA takviyelerinden (RPMet/RPLys/RPHis/MHA) doğrudan g/gün
   } = params;
 
   const mpTotal = mpMicrobial_g + mpRUP_g;
@@ -222,22 +223,24 @@ export function calcAASupply(params) {
   const rupPctFor = (aa) => (rupPctByAA && rupPctByAA[aa] != null) ? rupPctByAA[aa]
     : (indiv[aa] != null ? indiv[aa] : RUP_AA_DEFAULTS[aa]);
 
-  // Tek AA için tedarik (g/gün) = mikrobiyal (MCP×içerik) + RUP (sindirilmiş)
-  const supplyAA = (mcpPct, rupPct) => {
+  // Tek AA için tedarik (g/gün) = mikrobiyal (MCP×içerik) + RUP (sindirilmiş) + RP-AA (doğrudan)
+  const supplyAA = (mcpPct, rupPct, fromRPAA = 0) => {
     const fromMCP = mpMicrobial_g * mcpPct / 100;
     const fromRUP = mpRUP_g * rupPct / 100 * (intestinalD / 100);
-    return { fromMCP, fromRUP, total: fromMCP + fromRUP };
+    return { fromMCP, fromRUP, fromRPAA, total: fromMCP + fromRUP + fromRPAA };
   };
   const pack = (s) => ({
     total_g: Math.round(s.total * 10) / 10,
     fromMCP_g: Math.round(s.fromMCP * 10) / 10,
-    fromRUP_g: Math.round(s.fromRUP * 10) / 10,
+    fromRUP_g: Math.round((s.fromRUP + s.fromRPAA) * 10) / 10,
+    fromRPAA_g: Math.round(s.fromRPAA * 10) / 10,
     pctMP: mpTotal > 0 ? Math.round((s.total / mpTotal) * 100 * 100) / 100 : 0,
   });
 
   const out = { mpTotal_g: Math.round(mpTotal) };
   for (const aa of EAA_LIST) {
-    out[aa] = pack(supplyAA(mcpAA[aa] ?? RUP_AA_DEFAULTS[aa] ?? 0, rupPctFor(aa)));
+    const rpaa = Number(directAA_g?.[aa]) || 0;
+    out[aa] = pack(supplyAA(mcpAA[aa] ?? RUP_AA_DEFAULTS[aa] ?? 0, rupPctFor(aa), rpaa));
   }
   out.lysMet_ratio = out.met.total_g > 0
     ? Math.round((out.lys.total_g / out.met.total_g) * 100) / 100

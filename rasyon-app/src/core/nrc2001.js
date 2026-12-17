@@ -40,11 +40,20 @@ export function nelMaintenance(bw) {
 }
 
 /**
- * FAZ 24.3: Yem-Spesifik Tüketim İskontosu (NRC 2001 Bölüm 1)
+ * FAZ 24.3 + Faz A Kalibrasyonu: Yem-Spesifik Tüketim İskontosu (NRC 2001 / NASEM 2021)
  *
- * Yemin TDN/NEL sindirilebilirliği, tüketim idamenin katı arttıkça DÜŞER.
- * NRC 2001'e göre her yem için % TDN düşüşü = 0.18 * TDN_1X - 10.3 formülüyle bulunur.
- * Yüksek TDN'li konsantrelerde iskonto düşük, yüksek lifli kaba yemlerde yüksektir.
+ * Yemin TDN/NEL sindirilebilirliği tüketim idamenin katı arttıkça düşer (NRC 2001 Eq. 1-2:
+ * % TDN düşüşü = 0.18 × TDN_1X − 10.3; yüksek TDN'li nişastalı yemlerde pasaj hızlanmasıyla
+ * iskonto yüksek, düşük TDN'li kaba yemlerde sıfıra yakındır).
+ *
+ * Faz A düzeltmeleri:
+ *   1. Saf yağlar (category='fat') ve inorganik mineraller (category='mineral') iskontoya
+ *      tabi tutulmaz (NRC 2001 Eq. 1-2 yalnız fermente edilebilir organik yemlere uygulanır;
+ *      tdn=160–220 olan yağlarda %15 yapay enerji kesintisi engellenir).
+ *   2. Yem kütüphanesindeki NEL değerleri büyük ölçüde tablo NEL_3X (~0.0245×TDN−0.12)
+ *      ölçeğinde olduğundan ve NASEM (2021) gerçek sindirim düşüşünün NRC 2001'in yaklaşık
+ *      yarısı olduğunu gösterdiğinden çift iskontoyu önlemek için 0.5 katsayısı ve %8 tavan
+ *      uygulanır.
  */
 
 /**
@@ -64,22 +73,23 @@ export function getIntakeMultiple(dmi_kg, bw) {
  * @param {object} feed     - Yem nesnesi (tdn alanına sahip olmalı)
  * @param {number} multiple - İdame katı (getIntakeMultiple sonucu)
  * @param {object} [options]
- *   @param {number} [options.maxDiscount=0.15] - iskonto üst sınırı (aşırılık önleme)
+ *   @param {number} [options.maxDiscount=0.08] - iskonto üst sınırı (çift iskonto önleme)
  * @returns {number} enerji çarpanı ∈ (0,1] — 1 = iskonto yok, <1 = iskontolu
  */
 export function feedIntakeDiscountFactor(feed, multiple, options = {}) {
   if (multiple <= 1 || !feed) return 1;
-  
+  if (feed.category === 'fat' || feed.category === 'mineral') return 1;
+
   const tdn1x = Number(feed.tdn);
   if (!Number.isFinite(tdn1x) || tdn1x <= 0) return 1;
 
-  // NRC 2001 Eq 1-2: Decline in TDN (% units) per multiple of maintenance above 1X
+  // NRC 2001 Eq 1-2 (NASEM 2021 / tablo NEL_3X çift-iskonto kalibrasyonu ile 0.5×)
   const declineUnits = Math.max(0, 0.18 * tdn1x - 10.3);
-  const ratePerMultiple = declineUnits / tdn1x;
-  
-  const maxDiscount = Number.isFinite(options.maxDiscount) ? options.maxDiscount : 0.15;
+  const ratePerMultiple = (declineUnits / tdn1x) * 0.5;
+
+  const maxDiscount = Number.isFinite(options.maxDiscount) ? options.maxDiscount : 0.08;
   const discount = Math.min(maxDiscount, ratePerMultiple * (multiple - 1));
-  
+
   return 1 - discount;
 }
 

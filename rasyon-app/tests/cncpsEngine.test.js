@@ -405,4 +405,37 @@ describe('FAZ 24.2 — CNCPS-ME Fermente-CHO Enerji Havuzu', () => {
     const feedDisc = feedIntakeDiscountFactor(lpFeeds[1], 3);
     expect(mp.vars[1].coef).toBeCloseTo(25 + 40 * feedDisc, 6);
   });
+
+  it('Faz 2: Yüksek KMT (yüksek verimli inek) Seo 2006 Kp ile RUP artırır (kuru inekten yüksek)', () => {
+    const kpDry  = calcPassageRates({ dmi: 12, bw: 650, concentrateRatio: 0.20 });
+    const kpHigh = calcPassageRates({ dmi: 28, bw: 680, concentrateRatio: 0.55 });
+    expect(kpHigh.concentrate).toBeGreaterThan(6.5);
+    expect(kpHigh.roughage).toBeGreaterThan(4.8);
+    expect(kpHigh.liquid).toBeGreaterThan(12.5);
+
+    const sbmDry  = cncpsFeedSupply(sbm, kpDry);
+    const sbmHigh = cncpsFeedSupply(sbm, kpHigh);
+    // Yüksek tüketimde pasaj hızlanır → RUP artar, RDP düşer (kitap rdp=65'in altına iner!)
+    expect(sbmHigh.rupPct).toBeGreaterThan(sbmDry.rupPct);
+    expect(sbmHigh.rdpPct).toBeLessThan(65);
+  });
+
+  it('Faz 2: Russell/Pirt fermente-CHO enerji havuzu 24 kg KM süt TMR\'ında gerçekçi MCP üretir (~1900-2350 g/gün)', () => {
+    const kpMid = calcPassageRates({ dmi: 24, bw: 650, concentrateRatio: 0.45 });
+    const tmr = [
+      { dmKg: 9.0, feed: { category: 'roughage', dm: 35, cp: 8.5, rdp: 70, rup: 30, ndf: 44, aNDF: 42, adf: 27, lignin: 3.5, nfc: 36, starch: 26, sugar: 1.5, solCP: 52, ndicp: 12, adicp: 7, protKdB1: 10, protKdB2: 3, choKdB1: 22, choKdB2: 4.5, name: 'Mısır Silajı' } },
+      { dmKg: 4.2, feed: { category: 'roughage', dm: 89, cp: 20.5, rdp: 74, rup: 26, ndf: 38, aNDF: 36, adf: 29, lignin: 7.5, nfc: 24, starch: 2, sugar: 9, solCP: 32, ndicp: 13, adicp: 6, protKdB1: 16, protKdB2: 4, choKdB1: 25, choKdB2: 5.5, name: 'Yonca Kuru Otu' } },
+      { dmKg: 7.0, feed: { category: 'grain', dm: 88, cp: 9, rdp: 55, rup: 45, ndf: 10, aNDF: 10, adf: 4, lignin: 0.8, nfc: 72, starch: 65, sugar: 2, solCP: 13, ndicp: 12, adicp: 3, protKdB1: 7, protKdB2: 2, choKdB1: 14, choKdB2: 5, name: 'Mısır Tane' } },
+      { dmKg: 3.8, feed: { category: 'protein', dm: 89, cp: 54, rdp: 65, rup: 35, ndf: 8, aNDF: 8, adf: 5, lignin: 1.0, nfc: 25, starch: 1, sugar: 8, solCP: 16, ndicp: 3, adicp: 1, protKdB1: 12, protKdB2: 3, choKdB1: 25, choKdB2: 6, name: 'Soya Küspesi' } },
+    ];
+    let totalMpEnergy = 0;
+    for (const item of tmr) {
+      const s = cncpsFeedSupply(item.feed, kpMid);
+      expect(s.isCncpsEnergy).toBe(true);
+      totalMpEnergy += item.dmKg * s.mpEnergyPool;
+    }
+    const impliedMcp = totalMpEnergy / 0.64;
+    expect(impliedMcp).toBeGreaterThan(1850);
+    expect(impliedMcp).toBeLessThan(2400);
+  });
 });

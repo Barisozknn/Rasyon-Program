@@ -73,7 +73,8 @@ function resolveStarchKd(feed) {
   const byProc = starchKdByProcessing(feed.starchProcessing);
   if (byProc) return byProc;
   if (Number.isFinite(Number(feed.choKdB1)) && Number(feed.choKdB1) > 0) return Number(feed.choKdB1);
-  if (Number.isFinite(Number(feed.kdB1)) && Number(feed.kdB1) > 0) return Number(feed.kdB1);
+  // Eski feed.kdB1 alanı bazı yemlerde protein PB1 hızı (60-300 %/h) taşıyabildiği için ≤55 sınırı
+  if (Number.isFinite(Number(feed.kdB1)) && Number(feed.kdB1) > 0 && Number(feed.kdB1) <= 55) return Number(feed.kdB1);
   return CATEGORY_STARCH_KD[feed.category] ?? DEFAULT_CATEGORY_KD;
 }
 

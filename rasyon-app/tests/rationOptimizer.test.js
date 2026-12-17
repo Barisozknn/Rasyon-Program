@@ -1130,8 +1130,8 @@ describe('optimizeRation — enterik metan (FAZ 16.2)', () => {
 });
 
 // ─── FAZ 16.3: CNCPS v6.5 alt fraksiyon entegrasyonu (result.cncpsSubFractions) ─
-describe('optimizeRation — CNCPS v6.5 alt fraksiyonlar (FAZ 16.3)', () => {
-  it('result.cncpsSubFractions cho (8) + protein (6) havuzlarıyla döner', async () => {
+describe('optimizeRation — CNCPS v6.5 alt fraksiyonlar (FAZ 16.3 / Faz 2)', () => {
+  it('result.cncpsSubFractions cho (8) + protein (5) havuzlarıyla döner', async () => {
     const r = await optimizeRation({
       animal: HOLSTEIN_HIGH_PRODUCER, feeds: FEEDS, feedLimits: DEFAULT_LIMITS,
     });
@@ -1139,7 +1139,7 @@ describe('optimizeRation — CNCPS v6.5 alt fraksiyonlar (FAZ 16.3)', () => {
     for (const k of ['cA1', 'cA2', 'cA3', 'cA4', 'cB1', 'cB2', 'cB3', 'cC']) {
       expect(r.cncpsSubFractions.cho).toHaveProperty(k);
     }
-    for (const k of ['pA1', 'pA2', 'pB1', 'pB2', 'pB3', 'pC']) {
+    for (const k of ['pA1', 'pA2', 'pB1', 'pB2', 'pC']) {
       expect(r.cncpsSubFractions.protein).toHaveProperty(k);
     }
   });
@@ -1149,7 +1149,7 @@ describe('optimizeRation — CNCPS v6.5 alt fraksiyonlar (FAZ 16.3)', () => {
       animal: HOLSTEIN_HIGH_PRODUCER, feeds: FEEDS, feedLimits: DEFAULT_LIMITS,
     });
     const p = r.cncpsSubFractions.protein;
-    const sum = p.pA1 + p.pA2 + p.pB1 + p.pB2 + p.pB3 + p.pC;
+    const sum = p.pA1 + p.pA2 + p.pB1 + p.pB2 + p.pC;
     expect(sum).toBeCloseTo(100, 0);
     const cho = r.cncpsSubFractions.cho;
     expect(cho.cB1 + cho.cB3).toBeGreaterThan(0);  // nişasta + sind. NDF

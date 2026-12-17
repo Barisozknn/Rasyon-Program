@@ -1113,14 +1113,28 @@ export function mpComponentsPerKgDM(feed) {
   let intD = num(feed.rupIntD, 0);
   if (intD === 0) intD = rupIntDByCategory(feed.category);
 
-  // TDN tahmini: yem girdisinde yoksa NEL'den oransal türet
-  // NRC 2001: NEL (Mcal/kg KM) ≈ 0.0245 × TDN% − 0.12 → TDN ≈ (NEL+0.12) × 40.8
-  // FAZ 17.2: NEL'den türetilen TDN de etkin (iskontolu) NEL kullanır — iskonto
-  // enerji düşüklüğünü temsil ettiğinden TDN-bağımlı mikrobiyal protein de tutarlı düşer.
+  // TDN tahmini (rumende fermente olabilir enerji havuzu — NRC 2001 / NASEM 2021):
+  //   - Saf yağlar (category='fat'): rumende fermente olmaz → 0 mikrobiyal enerji havuzu
+  //   - İnorganik/saf mineraller (category='mineral'): tdn<=0 veya organik lif/protein
+  //     taşımayan katkılar (cp===0 && ndf===0) → 0 mikrobiyal enerji havuzu (hayalet MP yok)
+  //   - Organik yemler: tdn yoksa NEL'den türet; yalnız ikisi de tanımsız (minimal test
+  //     nesnesi) ise 65 fallback (açıkça tdn=0 && nel=0 ise 0).
   let tdnPct = num(feed.tdn);
-  if (tdnPct === 0) {
+  if (feed.category === 'fat') {
+    tdnPct = 0;
+  } else if (feed.category === 'mineral') {
+    if (tdnPct <= 0 || (num(feed.cp) === 0 && num(feed.ndf) === 0)) {
+      tdnPct = 0;
+    }
+  } else if (tdnPct === 0) {
     const nel = effectiveNel(feed);
-    tdnPct = nel > 0 ? Math.min(95, Math.max(40, (nel + 0.12) * 40.8)) : 65;
+    if (nel > 0) {
+      tdnPct = Math.min(95, Math.max(40, (nel + 0.12) * 40.8));
+    } else if (feed.tdn === undefined && feed.nel === undefined) {
+      tdnPct = 65;
+    } else {
+      tdnPct = 0;
+    }
   }
   const tdn_g = tdnPct * 10;                          // % KM → g/kg KM
 
@@ -1184,7 +1198,27 @@ export function mpPerKgDM(feed) {
  * @param {string} [system='NASEM2021'] — mikrobiyal AA içerik kaynağı (NRC2001 | NASEM2021)
  * @returns {{ lys: number, met: number, his: number }} g AA / kg KM
  */
+/**
+ * Rumen-korumalı saf amino asit (RP-AA) veya MHA takviyesi tespiti.
+ * Bu ürünlerde cp=0 ve category='mineral' olup `lys`/`met`/`his` alanı % KM bazında
+ * doğrudan metabolize edilebilir AA (×10 = g MP-AA / kg KM) taşır.
+ */
+export function isDirectAAFeed(feed) {
+  if (!feed || feed.category !== 'mineral' || num(feed.cp) > 0) return false;
+  return EAA_LIST.some(aa => num(feed[aa]) > 0);
+}
+
 export function aaPerKgDM(feed, system = 'NASEM2021') {
+  // Rumen-korumalı AA takviyeleri (RPMet, RPLys, RPHis, MHA): cp=0 olduğu için
+  // klasik RUP yolunda 0 çıkıyordu; doğrudan metabolize edilebilir g AA / kg KM ver.
+  if (isDirectAAFeed(feed)) {
+    const out = {};
+    for (const aa of EAA_LIST) {
+      out[aa] = num(feed[aa]) * 10; // % KM metabolize edilebilir AA → g/kg KM
+    }
+    return out;
+  }
+
   const comp = mpComponentsPerKgDM(feed);             // { mpMicrobial, mpRUP } g/kg (mpRUP sindirilmiş)
   const mcpAA = MICROBIAL_AA[system] || MICROBIAL_AA.NASEM2021;
   // Tam EAA (Katman B): 10 AA katsayısı = mikrobiyal (MCP×profil) + RUP (yem-spesifik veya

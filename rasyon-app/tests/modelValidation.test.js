@@ -123,7 +123,22 @@ describe('FAZ 19.3 — KMT tahmin-vs-gözlem (calcDMI tabanlı)', () => {
     const v = validateDmiAcrossProfiles(entries);
     expect(v.profiles).toBe(3);
     expect(v.n).toBe(3);
+    expect(v.hasVaryingPredictions).toBe(true);
     expect(v.r2).not.toBeNull();   // değişken tahmin → R² tanımlı
+    expect(Number.isFinite(v.rmse)).toBe(true);
+  });
+
+  it('validateDmiAcrossProfiles: özdeş profillerde (sabit tahmin) R² null döner', () => {
+    const sameProfile = { bw: 600, milkYield: 30, dim: 100, parity: 2, bcs: 3.0, milkFat: 3.7, milkProtein: 3.2 };
+    const entries = [
+      { profile: sameProfile, observations: [{ dmiActual: 20 }] },
+      { profile: { ...sameProfile }, observations: [{ dmiActual: 21 }] },
+      { profile: { ...sameProfile }, observations: [{ dmiActual: 22 }] },
+    ];
+    const v = validateDmiAcrossProfiles(entries);
+    expect(v.profiles).toBe(3);
+    expect(v.hasVaryingPredictions).toBe(false);
+    expect(v.r2).toBeNull();
     expect(Number.isFinite(v.rmse)).toBe(true);
   });
 

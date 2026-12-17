@@ -25,7 +25,7 @@ import { adjustDMIForFill } from '../core/dmi.js';  // FAZ 18.2: tüketim-duyarl
 import { getIntakeMultiple, feedIntakeDiscountFactor } from '../core/nrc2001.js';  // FAZ 18.4 + 24.3: tüketim-düzeyi enerji iskontosu
 import { milkFeverRisk, calcDCAD } from '../core/dcad.js';  // FAZ 13.8: sütt humması risk skoru + DCAD hesap fonksiyonu
 import { methaneMoraes2014, methaneNiu2018, methaneIntensity, methaneCO2eq, interpretMethane, CH4_ENERGY_MCAL_PER_KG } from '../core/methane.js';  // FAZ 16.2: enterik metan emisyonu
-import { buildRationLP, mpPerKgDM, mpComponentsPerKgDM, aaPerKgDM, effectiveNel, TRACE_MINERAL_KEYS, VITAMIN_KEYS, BCAROTENE_TO_VITA_IU_PER_MG, GLP } from './lpBuilder.js';
+import { buildRationLP, mpPerKgDM, mpComponentsPerKgDM, aaPerKgDM, isDirectAAFeed, effectiveNel, TRACE_MINERAL_KEYS, VITAMIN_KEYS, BCAROTENE_TO_VITA_IU_PER_MG, GLP } from './lpBuilder.js';
 import { solveLP } from './glpkSolver.js';
 import { relaxLP, extractViolations, describeViolations, isRelaxableConstraint } from './softConstraints.js';  // FAZ 14.8
 import { findIIS, describeIIS } from './infeasibilityDiagnosis.js';  // FAZ 14.9
@@ -625,6 +625,9 @@ function composeResult({ feeds, solution, dmi, dmi_kg, nel, mp, minerals, traceM
     peNDFPct: composition.peNDF_pct,
     nfcPct: composition.nfc_pct,
     dmi_kg,
+    milkYield_kg: num(animal?.milkYield, 30),
+    targetMilkFatPct: animal?.milkFat,
+    breed: animal?.breed,
   });
   const faAssessment = assessFAProfile(dietFA, milkFA);
   const fattyAcids = { diet: dietFA, milk: milkFA, assessment: faAssessment };
@@ -750,6 +753,7 @@ export function computeAminoAcids(items, feeds, mp, composition = {}, animal = {
   // FAZ 24.4: Mikrobiyal MP, rasyon düzeyinde min(enerji-havuzu, rdp-havuzu) olarak ve 
   // feedIntakeDiscountFactor / cncpsCoef dikkate alınarak hesaplanır.
   const weighted = Object.fromEntries(EAA_LIST.map(a => [a, 0]));
+  const directAA_g = Object.fromEntries(EAA_LIST.map(a => [a, 0]));
   let totalMpRUP_w = 0;   // ağırlık tabanı (mpRUP, g/gün)
   let mpRUP_g = 0;
   let enPool = 0;
@@ -765,6 +769,15 @@ export function computeAminoAcids(items, feeds, mp, composition = {}, animal = {
     enPool += it.dmKg * mc.mpEnergyPool * (mc.isCncpsEnergy ? 1 : feedDiscount);
     rdpPool += it.dmKg * mc.mpRdpPool;
 
+    // Faz A: Rumen-korumalı saf AA takviyeleri (RPMet/RPLys/RPHis/MHA) doğrudan metabolize AA sağlar
+    if (isDirectAAFeed(f)) {
+      for (const aa of EAA_LIST) {
+        const val = num(f[aa]);
+        if (val > 0) directAA_g[aa] += it.dmKg * val * 10;
+      }
+      continue;
+    }
+
     if (mpRUP_i <= 0) continue;
     totalMpRUP_w += mpRUP_i;
     for (const aa of EAA_LIST) weighted[aa] += mpRUP_i * num(f[aa], RUP_AA_DEFAULTS[aa]);
@@ -779,6 +792,7 @@ export function computeAminoAcids(items, feeds, mp, composition = {}, animal = {
     mpMicrobial_g,
     mpRUP_g,
     rupPctByAA,
+    directAA_g,
     intestinalD: 100,  // FAZ 14.4: mpRUP zaten sindirilmiş → çift sayım engellenir
     system,            // FAZ 13.15: mikrobiyal AA içerik kaynağı
   });
@@ -870,7 +884,7 @@ function aggregateComposition(items, feeds, dmi_kg, system = 'NASEM2021', intake
     acc.sugar += dm * num(f.sugar);
     acc.fat += dm * num(f.fat);
     acc.ash += dm * num(f.ash);
-    acc.peNDF += dm * num(f.ndf) * pefVal(f.category);
+    acc.peNDF += dm * num(f.ndf) * pefVal(f);
     acc.ca_g += dm * num(f.ca) * 10;
     acc.p_g += dm * num(f.p) * 10;
     acc.mg_g += dm * num(f.mg) * 10;
@@ -1070,7 +1084,15 @@ function round(v, d = 2) {
   return Math.round(v * m) / m;
 }
 
-function pefVal(cat) {
+function pefVal(feedOrCat) {
+  const isObj = feedOrCat && typeof feedOrCat === 'object';
+  if (isObj) {
+    const raw = Number(feedOrCat.pef);
+    if (Number.isFinite(raw) && raw > 0) {
+      return raw > 1 ? Math.min(1.0, raw / 100) : raw;
+    }
+  }
+  const cat = isObj ? feedOrCat.category : feedOrCat;
   switch (cat) {
     case 'roughage': return 1.0;
     case 'byproduct': return 0.5;

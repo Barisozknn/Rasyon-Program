@@ -153,4 +153,19 @@ describe('FAZ 10G — Yem-spesifik FA profilleri (gerçek DB)', () => {
     // %90 C16:0 → toplam yağın yaklaşık %90'ı C16:0 olmalı
     expect(fa.c16_0_g / fa.totalFat_g).toBeCloseTo(0.9, 1);
   });
+
+  it('estimateMilkFA profil hedef süt yağını / ırkı ve C16:0 palmitik desteğini dikkate alır', () => {
+    const dietFA = estimateRationFA(SAMPLE_ITEMS, SAMPLE_FEEDS);
+    const jersey = estimateMilkFA(dietFA, { peNDFPct: 28, nfcPct: 36, dmi_kg: 18, milkYield_kg: 24, targetMilkFatPct: 4.8, breed: 'Jersey' });
+    const holstein = estimateMilkFA(dietFA, { peNDFPct: 28, nfcPct: 36, dmi_kg: 22, milkYield_kg: 35, targetMilkFatPct: 3.7, breed: 'Holstein' });
+    expect(jersey.estimatedMilkFatPct).toBeCloseTo(4.8, 1);
+    expect(holstein.estimatedMilkFatPct).toBeCloseTo(3.7, 1);
+    expect(jersey.estimatedMilkFatPct).toBeGreaterThan(holstein.estimatedMilkFatPct);
+
+    // Yüksek C16:0 katkısı ılımlı süt yağı artışı sağlar
+    const palmFeeds = [...SAMPLE_FEEDS, { id: 'palm', category: 'fat', fat: 99, faProfile: { c16_0: 84, c18_0: 5, c18_1: 9, c18_2: 2, c18_3: 0 } }];
+    const palmDiet = estimateRationFA([...SAMPLE_ITEMS, { id: 'palm', dmKg: 0.4 }], palmFeeds);
+    const withPalm = estimateMilkFA(palmDiet, { peNDFPct: 28, nfcPct: 36, dmi_kg: 22, milkYield_kg: 35, targetMilkFatPct: 3.7 });
+    expect(withPalm.estimatedMilkFatPct).toBeGreaterThan(holstein.estimatedMilkFatPct);
+  });
 });

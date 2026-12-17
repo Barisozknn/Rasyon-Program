@@ -60,7 +60,9 @@ export const FeedIngredientSchema = {
   ndf: 'number',              // Nötral Deterjan Fiber (% KM)
   adf: 'number',              // Asit Deterjan Fiber (% KM)
   lignin: 'number',           // Lignin (% KM) — opsiyonel, yoksa ADF×0.127 fallback (FAZ 10I)
-  aNDF: 'number',             // Parçacık boyutu düzeltmeli NDF (% KM)
+  aNDF: 'number',             // Amilaz-işlemli NDF (% KM)
+  uNDF240: 'number',          // 240 saatlik sindirilemeyen NDF (% KM — CNCPS v6.5 CC havuzu)
+  pef: 'number',              // Fiziksel Etkinlik Faktörü (0–100 %, Penn State elek / Mertens 1997)
   nfc: 'number',              // Non-Fiber Carbohydrate (% KM)
   starch: 'number',           // Nişasta (% KM)
   sugar: 'number',            // Şeker (% KM)
@@ -77,24 +79,26 @@ export const FeedIngredientSchema = {
   // FAZ 19.2: ölçülü protein degradasyon girdileri (opsiyonel). Varsa CNCPS hesap modu
   // calcRDPandRUP ile gerçek pasaj-bağımlı RDP/RUP hesaplar; yoksa kitap rdp'ye sabitlenir
   // (cncpsProteinDataSource → 'measured' | 'derived'; UI'da veri-kaynağı göstergesi).
-  solCP: 'number',            // Çözünür CP (% CP) — tampon-çözünür protein
+  solCP: 'number',            // Çözünür CP (% CP) — tampon-çözünür protein (PA1 + PA2)
+  pa1: 'number',              // Amonyak / NPN (% CP — CNCPS v6.5 PA1, sıvı pasaj, kd=200)
   ndicp: 'number',            // NDF-çözünmez CP (% CP)
-  adicp: 'number',            // ADF-çözünmez CP (% CP) — ısı hasarı
-  pa: 'number',               // NPN (üre, amonyum tuzları)
-  pb1: 'number',              // Hızlı çözünen gerçek protein
-  pb2: 'number',              // Orta hızlı protein
-  pb3: 'number',              // Yavaş çözünen (bitki depolama)
-  pc: 'number',               // Isıyla hasar görmüş bağlı protein
+  adicp: 'number',            // ADF-çözünmez CP (% CP) — ısı hasarı (PC)
+  pa: 'number',               // Geriye uyumluluk: PA1 alias (% CP)
+  pb1: 'number',              // Geriye uyumluluk: v5 PB1 / v6.5 PA2 (% CP)
+  pb2: 'number',              // Geriye uyumluluk: v5 PB2 / v6.5 PB1 (% CP)
+  pb3: 'number',              // Geriye uyumluluk: v5 PB3 / v6.5 PB2 (% CP)
+  pc: 'number',               // Isıyla hasar görmüş bağlı protein (% CP)
 
-  // Parçalanma hızları (%/saat) - FAZ 24.1 Ölçülü CNCPS Parçalanma Hızları
-  kdB1: 'number',             // Geriye uyumluluk: CHO-B1 fallback
+  // Parçalanma hızları (%/saat) - CNCPS v6.5 (Van Amburgh 2015; Higgs 2015)
+  kdB1: 'number',             // Geriye uyumluluk: CHO-B1 fallback (≤55)
   kdB2: 'number',             // Geriye uyumluluk: CHO-B2 fallback
   kdB3: 'number',             // Geriye uyumluluk: CHO-C fallback
-  choKdB1: 'number',          // Nişasta / Pektin (%/saat)
-  choKdB2: 'number',          // Fermente NDF (%/saat)
-  protKdB1: 'number',         // Orta-hızlı gerçek protein (%/saat)
-  protKdB2: 'number',         // Yavaş gerçek protein (%/saat)
-  protKdB3: 'number',         // Lif-bağlı protein (%/saat)
+  choKdB1: 'number',          // CB1 Nişasta / Pektin (%/saat)
+  choKdB2: 'number',          // CB3 Fermente edilebilir NDF (%/saat)
+  protKdA2: 'number',         // PA2 Çözünür gerçek protein (10–40 %/saat, sıvı pasaj)
+  protKdB1: 'number',         // PB1 Çözünmez gerçek protein (3–20 %/saat, katı pasaj)
+  protKdB2: 'number',         // PB2 Lif-bağlı protein (0.5–6 %/saat, katı pasaj)
+  protKdB3: 'number',         // Geriye uyumluluk: PB2 fallback (%/saat)
 
   // FAZ 16.4: Nişasta işleme tipi (rumen sindirilebilirliği) — opsiyonel
   // 'whole'|'cracked'|'dryGround'|'dryGroundFine'|'highMoisture'|'steamFlaked'

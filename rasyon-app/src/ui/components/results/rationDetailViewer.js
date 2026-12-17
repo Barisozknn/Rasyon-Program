@@ -159,6 +159,9 @@ export function renderRationDetailHTML(ration, { showActions = true, prefix = 'h
         peNDFPct: comp.peNDF_pct || 0,
         nfcPct: comp.nfc_pct || 0,
         dmi_kg: dmi.achieved_kg || comp.dmi_kg || 1,
+        milkYield_kg: animal?.milkYield || 30,
+        targetMilkFatPct: animal?.milkFat,
+        breed: animal?.breed,
       });
       const faAssessment = assessFAProfile(dietFA, milkFA);
       result.fattyAcids = { diet: dietFA, milk: milkFA, assessment: faAssessment };

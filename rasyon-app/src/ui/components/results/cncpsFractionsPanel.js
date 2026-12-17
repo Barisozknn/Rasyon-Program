@@ -1,10 +1,8 @@
 /**
- * CNCPS v6.5 Tam Alt Fraksiyonlar paneli (FAZ 16.3)
+ * CNCPS v6.5 Tam Alt Fraksiyonlar paneli (FAZ 16.3 / Faz 2 CNCPS v6.5 uyumu)
  *
- * Rasyon düzeyinde 8 havuz karbonhidrat (CA1-CA4, CB1-CB3, CC) ve 6 havuz protein
- * (PA1, PA2, PB1, PB2, PB3, PC) ayrıntılı fermentasyon profili. (Bkz. core/cncps.js
- * aggregateCNCPSSubFractions.) Bu görünüm tanı/eğitim amaçlıdır; RDP/RUP/MCP
- * hesabı mevcut 4/5 havuz modelinden gelir ve bu panelden ETKİLENMEZ.
+ * Rasyon düzeyinde 8 havuz karbonhidrat (CA1-CA4, CB1-CB3, CC) ve 5 standart
+ * protein havuzu (PA1, PA2, PB1, PB2, PC — Van Amburgh et al. 2015) fermentasyon profili.
  */
 
 import { t } from '../../i18n.js';
@@ -22,13 +20,12 @@ const CHO_POOLS = [
   { k: 'cC',  speed: 'none'    },
 ];
 
-// Protein havuzları
+// Protein havuzları (CNCPS v6.5 standart 5 havuz: Van Amburgh et al. 2015)
 const PROT_POOLS = [
   { k: 'pA1', speed: 'instant'  },
   { k: 'pA2', speed: 'fast'     },
   { k: 'pB1', speed: 'medium'   },
-  { k: 'pB2', speed: 'slow'     },
-  { k: 'pB3', speed: 'veryslow' },
+  { k: 'pB2', speed: 'veryslow' },
   { k: 'pC',  speed: 'none'     },
 ];
 

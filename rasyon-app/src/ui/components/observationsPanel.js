@@ -628,8 +628,9 @@ async function renderHerdValidation(container, profiles) {
       if (obs && obs.length) entries.push({ profile: p, observations: obs });
     }
     const v = validateDmiAcrossProfiles(entries, { dmiMethod });
-    // R² anlamlı olması için yeterli (≥ MIN_SAMPLES) DEĞİŞKEN-tahminli profil + tanımlı r2 gerekir.
-    const enough = (v.profiles >= VALIDATION_MIN_SAMPLES) && v.r2 != null;
+    // Profil sayısı >= VALIDATION_MIN_SAMPLES ise tablo gösterilir; R² yalnız profiller farklı tahmin üretiyorsa anlamlıdır.
+    const enough = v.profiles >= VALIDATION_MIN_SAMPLES;
+    const r2Display = v.r2 != null ? v.r2 : `— (${t('obs.herd_val_r2_const')})`;
     el.innerHTML = `
       <div class="info-box box-info text-small">${t('obs.herd_val_intro')}</div>
       ${enough ? `
@@ -638,13 +639,15 @@ async function renderHerdValidation(container, profiles) {
           <thead><tr><th>${t('obs.val_metric')}</th><th class="num">${t('obs.val_value')}</th></tr></thead>
           <tbody>
             <tr><td>${t('obs.herd_val_profiles')}</td><td class="num">${v.profiles}</td></tr>
-            <tr><td>${t('obs.herd_val_r2')}</td><td class="num">${v.r2}</td></tr>
-            <tr><td>RMSE (KMT)</td><td class="num">${v.rmse} kg</td></tr>
+            <tr><td>${t('obs.herd_val_r2')}</td><td class="num">${r2Display}</td></tr>
+            <tr><td>${t('obs.val_rmse_dmi')}</td><td class="num">${v.rmse} kg</td></tr>
             <tr><td>${t('obs.val_bias')}</td><td class="num">${v.bias > 0 ? '+' : ''}${v.bias} kg</td></tr>
-            <tr><td>MAE</td><td class="num">${v.mae} kg</td></tr>
+            <tr><td>${t('obs.val_mae')}</td><td class="num">${v.mae} kg</td></tr>
+            <tr><td>${t('obs.val_cv_rmse')}</td><td class="num">${v.cvRmse != null ? v.cvRmse + '%' : '—'}</td></tr>
           </tbody>
         </table>
 </div>
+        ${v.r2 != null && v.r2 < 0 ? `<div class="text-small text-muted mt-1">${t('obs.herd_val_r2_neg_hint', { n: v.profiles })}</div>` : ''}
       ` : `
         <div class="info-box mt-1">${t('obs.herd_val_insufficient', { have: v.profiles, need: VALIDATION_MIN_SAMPLES })}</div>
       `}
@@ -738,21 +741,21 @@ function renderAnalysis(a, validations = {}, state, profile, hasRationResult) {
             <td>${t('obs.t_milk')}</td>
             <td class="num obs-cell-milk">${a.trend.my.mean.toFixed(1)}</td>
             <td class="num">${a.trend.my.min.toFixed(1)} - ${a.trend.my.max.toFixed(1)}</td>
-            <td class="num" style="color:${dirColor(a.trend.my)}">${a.trend.my.slope > 0 ? '+' : ''}${a.trend.my.slope.toFixed(2)}</td>
+            <td class="num" style="color:${dirColor(a.trend.my)}">${a.trend.my.slope > 0 ? '+' : ''}${a.trend.my.slope.toFixed(2)} ${a.trend.my.unit === 'week' ? t('obs.unit_week') : t('obs.unit_meas')}</td>
             <td>${dirIcon(a.trend.my)} ${dirText(a.trend.my)}</td>
           </tr>` : ''}
           ${a.trend.bcs ? `<tr id="obs-trend-bcs" data-metric="bcs">
             <td>${t('obs.t_bcs')}</td>
             <td class="num obs-cell-bcs">${a.trend.bcs.mean.toFixed(2)}</td>
             <td class="num">${a.trend.bcs.min.toFixed(2)} - ${a.trend.bcs.max.toFixed(2)}</td>
-            <td class="num" style="color:${dirColor(a.trend.bcs)}">${a.trend.bcs.slope > 0 ? '+' : ''}${a.trend.bcs.slope.toFixed(3)}</td>
+            <td class="num" style="color:${dirColor(a.trend.bcs)}">${a.trend.bcs.slope > 0 ? '+' : ''}${a.trend.bcs.slope.toFixed(3)} ${a.trend.bcs.unit === 'week' ? t('obs.unit_week') : t('obs.unit_meas')}</td>
             <td>${dirIcon(a.trend.bcs)} ${dirText(a.trend.bcs)}</td>
           </tr>` : ''}
           ${a.trend.dmi ? `<tr id="obs-trend-dmi" data-metric="dmi">
             <td>${t('obs.t_dmi')}</td>
             <td class="num obs-cell-dmi">${a.trend.dmi.mean.toFixed(1)}</td>
             <td class="num">${a.trend.dmi.min.toFixed(1)} - ${a.trend.dmi.max.toFixed(1)}</td>
-            <td class="num" style="color:${dirColor(a.trend.dmi)}">${a.trend.dmi.slope > 0 ? '+' : ''}${a.trend.dmi.slope.toFixed(2)}</td>
+            <td class="num" style="color:${dirColor(a.trend.dmi)}">${a.trend.dmi.slope > 0 ? '+' : ''}${a.trend.dmi.slope.toFixed(2)} ${a.trend.dmi.unit === 'week' ? t('obs.unit_week') : t('obs.unit_meas')}</td>
             <td>${dirIcon(a.trend.dmi)} ${dirText(a.trend.dmi)}</td>
           </tr>` : ''}
         </tbody>
@@ -769,10 +772,10 @@ function renderAnalysis(a, validations = {}, state, profile, hasRationResult) {
           <thead><tr><th>${t('obs.val_metric')}</th><th class="num">${t('obs.val_value')}</th></tr></thead>
           <tbody>
             <tr><td>${t('obs.val_n')}</td><td class="num">${validations.dmi.n}</td></tr>
-            <tr><td>RMSE (KMT)</td><td class="num">${validations.dmi.rmse} kg</td></tr>
+            <tr><td>${t('obs.val_rmse_dmi')}</td><td class="num">${validations.dmi.rmse} kg</td></tr>
             <tr><td>${t('obs.val_bias')}</td><td class="num">${validations.dmi.bias > 0 ? '+' : ''}${validations.dmi.bias} kg</td></tr>
-            <tr><td>MAE</td><td class="num">${validations.dmi.mae} kg</td></tr>
-            <tr><td>CV(RMSE)</td><td class="num">${validations.dmi.cvRmse != null ? validations.dmi.cvRmse + '%' : '—'}</td></tr>
+            <tr><td>${t('obs.val_mae')}</td><td class="num">${validations.dmi.mae} kg</td></tr>
+            <tr><td>${t('obs.val_cv_rmse')}</td><td class="num">${validations.dmi.cvRmse != null ? validations.dmi.cvRmse + '%' : '—'}</td></tr>
           </tbody>
         </table>
 </div>
@@ -790,10 +793,10 @@ function renderAnalysis(a, validations = {}, state, profile, hasRationResult) {
           <thead><tr><th>${t('obs.val_metric')}</th><th class="num">${t('obs.val_value')}</th></tr></thead>
           <tbody>
             <tr><td>${t('obs.val_n')}</td><td class="num">${validations.milkFat.n}</td></tr>
-            <tr><td>RMSE</td><td class="num">${validations.milkFat.rmse} %</td></tr>
+            <tr><td>${t('obs.val_rmse')}</td><td class="num">${validations.milkFat.rmse} %</td></tr>
             <tr><td>${t('obs.val_bias')}</td><td class="num">${validations.milkFat.bias > 0 ? '+' : ''}${validations.milkFat.bias} %</td></tr>
-            <tr><td>MAE</td><td class="num">${validations.milkFat.mae} %</td></tr>
-            <tr><td>CV(RMSE)</td><td class="num">${validations.milkFat.cvRmse != null ? validations.milkFat.cvRmse + '%' : '—'}</td></tr>
+            <tr><td>${t('obs.val_mae')}</td><td class="num">${validations.milkFat.mae} %</td></tr>
+            <tr><td>${t('obs.val_cv_rmse')}</td><td class="num">${validations.milkFat.cvRmse != null ? validations.milkFat.cvRmse + '%' : '—'}</td></tr>
           </tbody>
         </table>
 </div>
@@ -810,10 +813,10 @@ function renderAnalysis(a, validations = {}, state, profile, hasRationResult) {
           <thead><tr><th>${t('obs.val_metric')}</th><th class="num">${t('obs.val_value')}</th></tr></thead>
           <tbody>
             <tr><td>${t('obs.val_n')}</td><td class="num">${validations.methane.n}</td></tr>
-            <tr><td>RMSE</td><td class="num">${validations.methane.rmse} g</td></tr>
+            <tr><td>${t('obs.val_rmse')}</td><td class="num">${validations.methane.rmse} g</td></tr>
             <tr><td>${t('obs.val_bias')}</td><td class="num">${validations.methane.bias > 0 ? '+' : ''}${validations.methane.bias} g</td></tr>
-            <tr><td>MAE</td><td class="num">${validations.methane.mae} g</td></tr>
-            <tr><td>CV(RMSE)</td><td class="num">${validations.methane.cvRmse != null ? validations.methane.cvRmse + '%' : '—'}</td></tr>
+            <tr><td>${t('obs.val_mae')}</td><td class="num">${validations.methane.mae} g</td></tr>
+            <tr><td>${t('obs.val_cv_rmse')}</td><td class="num">${validations.methane.cvRmse != null ? validations.methane.cvRmse + '%' : '—'}</td></tr>
           </tbody>
         </table>
 </div>
@@ -830,10 +833,10 @@ function renderAnalysis(a, validations = {}, state, profile, hasRationResult) {
           <thead><tr><th>${t('obs.val_metric')}</th><th class="num">${t('obs.val_value')}</th></tr></thead>
           <tbody>
             <tr><td>${t('obs.val_n')}</td><td class="num">${validations.rumenPh.n}</td></tr>
-            <tr><td>RMSE</td><td class="num">${validations.rumenPh.rmse}</td></tr>
+            <tr><td>${t('obs.val_rmse')}</td><td class="num">${validations.rumenPh.rmse}</td></tr>
             <tr><td>${t('obs.val_bias')}</td><td class="num">${validations.rumenPh.bias > 0 ? '+' : ''}${validations.rumenPh.bias}</td></tr>
-            <tr><td>MAE</td><td class="num">${validations.rumenPh.mae}</td></tr>
-            <tr><td>CV(RMSE)</td><td class="num">${validations.rumenPh.cvRmse != null ? validations.rumenPh.cvRmse + '%' : '—'}</td></tr>
+            <tr><td>${t('obs.val_mae')}</td><td class="num">${validations.rumenPh.mae}</td></tr>
+            <tr><td>${t('obs.val_cv_rmse')}</td><td class="num">${validations.rumenPh.cvRmse != null ? validations.rumenPh.cvRmse + '%' : '—'}</td></tr>
           </tbody>
         </table>
 </div>
