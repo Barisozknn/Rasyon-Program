@@ -2911,7 +2911,7 @@ details.acc-panel table.diag-table {
   max-height: 410px; /* Masaüstünde 5 uyarı boyutunu korur, fazlasında kaydırır */
   overflow-y: auto;
   overflow-x: hidden;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto; /* Liste sonuna gelindiğinde kaydırmayı ana sayfaya devret */
   -webkit-overflow-scrolling: touch;
   padding-right: 0.35rem;
   scrollbar-width: thin;

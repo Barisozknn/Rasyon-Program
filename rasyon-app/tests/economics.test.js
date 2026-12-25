@@ -8,6 +8,7 @@ import {
   interpretFeedEfficiency,
   interpretFeedCostPerLiter,
 } from '../src/core/economics.js';
+import { renderEconomicsPanel, attachEconomicsHandlers } from '../src/ui/components/results/economicsPanel.js';
 
 describe('calcEconomics — temel hesaplamalar', () => {
   it('günlük IOFC = gelir − yem maliyeti', () => {
@@ -138,5 +139,80 @@ describe('interpretFeedCostPerLiter', () => {
   });
   it('0 → na', () => {
     expect(interpretFeedCostPerLiter(0).level).toBe('na');
+  });
+});
+
+describe('economicsPanel — input odak ve silme/sıfır girişi korunumu', () => {
+  const mkInput = (initial) => {
+    const listeners = {};
+    return {
+      value: String(initial),
+      addEventListener(ev, fn) { (listeners[ev] ??= []).push(fn); },
+      dispatch(ev) { (listeners[ev] || []).forEach(fn => fn()); },
+    };
+  };
+
+  it('boşaltma, 0 girme ve çok haneli girişte input yeniden yaratılmaz ve değer geri zıplamaz', () => {
+    const result = { totalCost: 260, dmi: { achieved_kg: 20 } };
+    const state = {
+      animal: { milkYield: 25, milkFat: 3.5, milkProtein: 3.1, lactationStage: 'mid' },
+      economics: { milkPrice_tl: 18, herdSize: 1 },
+    };
+
+    const html = renderEconomicsPanel(result, state);
+    expect(html).toContain('class="econ-results-body"');
+    expect(html).toContain('inputmode="decimal"');
+    expect(html).toContain('inputmode="numeric"');
+
+    const priceInput = mkInput(18);
+    const herdInput = mkInput(1);
+    const bodyEl = { innerHTML: '' };
+    let onChangeCount = 0;
+    const econCard = {
+      querySelector: (sel) => {
+        if (sel === '#econ-milk-price') return priceInput;
+        if (sel === '#econ-herd-size') return herdInput;
+        if (sel === '.econ-results-body') return bodyEl;
+        return null;
+      },
+    };
+    const container = {
+      querySelector: (sel) => (sel === '.card[data-card="econ"]' ? econCard : null),
+    };
+
+    attachEconomicsHandlers(container, result, state, () => { onChangeCount++; });
+
+    // 1. Kullanıcı 18'i tamamen siler ("") → input boş kalır, 18'e geri zıplamaz
+    priceInput.value = '';
+    priceInput.dispatch('input');
+    expect(priceInput.value).toBe('');
+    expect(bodyEl.innerHTML).toContain('0.00');
+
+    // 2. Kullanıcı 0 girer → 0 kabul edilir (18'e dönmez)
+    priceInput.value = '0';
+    priceInput.dispatch('input');
+    expect(state.economics.milkPrice_tl).toBe(0);
+    expect(priceInput.value).toBe('0');
+
+    // 3. Kullanıcı 22.5 yazar → geçerli güncellenir
+    priceInput.value = '22.5';
+    priceInput.dispatch('input');
+    expect(state.economics.milkPrice_tl).toBe(22.5);
+    expect(bodyEl.innerHTML).toContain('562.50');
+
+    // 4. Sürü boyutunu silip 50 yazar → 1'e geri zıplamaz, 50 olur
+    herdInput.value = '';
+    herdInput.dispatch('input');
+    expect(herdInput.value).toBe('');
+    herdInput.value = '50';
+    herdInput.dispatch('input');
+    expect(state.economics.herdSize).toBe(50);
+    expect(onChangeCount).toBeGreaterThanOrEqual(3);
+
+    // 5. Boş bırakıp blur yapınca en son geçerli / min değere normalize olur
+    herdInput.value = '0';
+    herdInput.dispatch('blur');
+    expect(herdInput.value).toBe('1');
+    expect(state.economics.herdSize).toBe(1);
   });
 });

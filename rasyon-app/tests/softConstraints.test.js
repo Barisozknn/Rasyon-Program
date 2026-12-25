@@ -220,10 +220,13 @@ describe('FAZ 14.8 — extractViolations + describeViolations', () => {
     const msgs = describeViolations([
       { constraint: 'DCAD', side: 'lo', amount: 100 },
       { constraint: 'trace_zn', side: 'lo', amount: 5 },
+      { constraint: 'TMR_ration_moisture_min', side: 'lo', amount: 1.5 },
     ]);
     expect(msgs[0].message).toContain('DCAD');
     expect(msgs[0].message).toContain('minimum');
     expect(msgs[1].message).toContain('İz mineral');
+    expect(msgs[2].message).toContain('TMR Rasyondan Min Nem Payı');
+    expect(msgs[2].message).not.toContain('TMR_ration_moisture_min');
   });
 });
 

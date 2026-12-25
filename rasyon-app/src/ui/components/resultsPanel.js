@@ -178,7 +178,19 @@ export function renderResultsPanel(container, state) {
     ${relaxed ? `<div class="warn-box box-warn">
       ${t('results.relaxed_box')}
       <ul style="margin:0.4rem 0 0 1.1rem; padding:0">
-        ${relaxation.messages.map(m => `<li>${escHtml(m.message)}</li>`).join('')}
+        ${relaxation.messages.map(m => {
+          if (m.constraint === 'TMR_ration_moisture_min'
+            && composition.tmr_ration_moisture_pct != null
+            && requirements?.compositionTargets?.tmr_min_ration_moisture?.min != null) {
+            return `<li>${escHtml(t('results.tmr_min_relax_msg', {
+              actual: composition.tmr_ration_moisture_pct.toFixed(1),
+              min: requirements.compositionTargets.tmr_min_ration_moisture.min,
+              raw: (composition.moisture_pct ?? 0).toFixed(0),
+              target: composition.tmr_target_moisture ?? requirements.compositionTargets.tmr_min_ration_moisture.target,
+            }))}</li>`;
+          }
+          return `<li>${escHtml(m.message)}</li>`;
+        }).join('')}
       </ul>
       <div class="text-small text-muted" style="margin-top:0.4rem">
         ${t('results.relaxed_hint')}
@@ -243,7 +255,10 @@ export function renderResultsPanel(container, state) {
       </div>
       <div class="summary-card" title="${t('results.sum_moisture_title')}">
         <div class="val">${(composition.moisture_pct ?? 0).toFixed(0)}%</div>
-        <div class="lbl">${t('results.sum_moisture')}</div>
+        <div class="lbl">${composition.tmr_target_moisture != null ? t('results.sum_moisture_raw') : t('results.sum_moisture')}</div>
+        ${(composition.tmr_target_moisture != null && composition.tmr_ration_moisture_pct != null)
+          ? `<div class="text-muted" style="font-size:0.68rem; margin-top:2px">${t('results.sum_moisture_share', { pct: composition.tmr_ration_moisture_pct.toFixed(1), target: composition.tmr_target_moisture })}</div>`
+          : ''}
       </div>
       <div class="summary-card">
         <div class="val">${composition.nel_mcal.toFixed(1)}</div>

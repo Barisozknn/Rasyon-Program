@@ -359,6 +359,7 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
                 </div>
               </div>
             </div>
+            <div id="tmr-moisture-equiv-hint" class="text-small text-muted" style="margin:0.25rem 0 0.5rem"></div>
 
             ${subHead(t('ration.adv_carb_protein'))}
             <div class="constraint-grid">
@@ -580,6 +581,35 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
   };
   container.querySelectorAll('.comp-min, .comp-max, .comp-single, .group-min, .group-max, #cost-max-input, #objective-select, #dmi-method-select, #dmi-tolerance-input')
     .forEach(el => el.addEventListener('change', persistConstraints));
+
+  // TMR rasyondan min nem payı → su ilavesiz eşdeğer yem nemi bilgisini canlı göster
+  const updateTmrEquivHint = () => {
+    const hintEl = container.querySelector('#tmr-moisture-equiv-hint');
+    if (!hintEl) return;
+    const tIn = container.querySelector('.comp-single[data-key="tmr_target_moisture"]');
+    const mIn = container.querySelector('.comp-single[data-key="tmr_min_ration_moisture"]');
+    const T = (tIn && tIn.value !== '') ? Number(tIn.value) : 50;
+    const M = (mIn && mIn.value !== '') ? Number(mIn.value) : 0;
+    if (Number.isFinite(T) && T > 0 && T < 100 && Number.isFinite(M) && M > 0) {
+      if (M > T) {
+        hintEl.textContent = t('ration.tmr_min_gt_target_warn', { min: M, target: T });
+        if (hintEl.style) hintEl.style.color = 'var(--warning)';
+      } else {
+        const rawMin = (M / (100 - T + M)) * 100;
+        hintEl.textContent = t('ration.tmr_equiv_hint', { target: T, min: M, raw: rawMin.toFixed(1) });
+        if (hintEl.style) hintEl.style.color = '';
+      }
+    } else {
+      hintEl.textContent = '';
+      if (hintEl.style) hintEl.style.color = '';
+    }
+  };
+  container.querySelectorAll('.comp-single[data-key="tmr_target_moisture"], .comp-single[data-key="tmr_min_ration_moisture"]')
+    .forEach(el => {
+      el.addEventListener('input', updateTmrEquivHint);
+      el.addEventListener('change', updateTmrEquivHint);
+    });
+  updateTmrEquivHint();
 
   // #2: Zorunlu (hard) kısıt kutuları → state.hardConstraints (kalıcı; "Ca,P" gibi çoklu token'lar açılır)
   container.querySelectorAll('.hard-cons').forEach(chk => {

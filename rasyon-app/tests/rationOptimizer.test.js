@@ -718,6 +718,10 @@ describe('optimizeRation — TMR nem/taze kg (#4)', () => {
       expect(c.tmr_final_moisture_pct).toBeCloseTo(50, 0);                       // su eklendiyse hedefe ulaşır
       expect(c.tmr_final_mass_kg).toBeCloseTo(c.asFed_kg + c.tmr_water_add_kg, 1); // toplam = taze + su
     }
+    const tmrDiag = r.diagnostics.find(d => d.name === 'TMR Rasyondan Nem Payı (% final TMR)');
+    expect(tmrDiag).toBeDefined();
+    expect(tmrDiag.min).toBe(30);
+    expect(tmrDiag.value).toBeCloseTo(c.tmr_ration_moisture_pct, 1);
   });
 
   it('PROBLEMLER #3: hedef nem yoksa su hesabı alanları eklenmez (geriye uyumlu)', async () => {

@@ -3,7 +3,8 @@
  * Optimizasyon optimizeFn ile enjekte edilir (mock) → DOM/worker gerekmez.
  */
 import { describe, it, expect } from 'vitest';
-import { SCENARIO_PRESETS, runScenarioComparison, scenarioMetrics } from '../src/ui/components/scenarioCompare.js';
+import { SCENARIO_PRESETS, runScenarioComparison, scenarioMetrics, renderScenarioComparison } from '../src/ui/components/scenarioCompare.js';
+import { setLanguage } from '../src/ui/i18n.js';
 
 describe('FAZ 20.3 — senaryo presetleri', () => {
   it('3 senaryo: cost / balanced / cncps', () => {
@@ -87,5 +88,23 @@ describe('FAZ 20.3 — scenarioMetrics', () => {
     const m = scenarioMetrics(relaxedRes);
     expect(m.feasible).toBe(false);
     expect(m.relaxed).toBe(true);
+  });
+
+  it('renderScenarioComparison TR ve EN dillerinde ham scen.* anahtarı bırakmaz', () => {
+    const scenarios = SCENARIO_PRESETS.map(p => ({ id: p.id, labelKey: p.labelKey, result, error: null }));
+    setLanguage('tr');
+    const htmlTr = renderScenarioComparison(scenarios, { milkYield: 35, milkPrice: 18 });
+    expect(htmlTr).not.toMatch(/scen\.[a-z_]+/);
+    expect(htmlTr).toContain('NEL (Mcal/gün)');
+    expect(htmlTr).toContain('MP (g/gün)');
+    expect(htmlTr).toContain('NDF (%KM)');
+
+    setLanguage('en');
+    const htmlEn = renderScenarioComparison(scenarios, { milkYield: 35, milkPrice: 18 });
+    expect(htmlEn).not.toMatch(/scen\.[a-z_]+/);
+    expect(htmlEn).toContain('NEL (Mcal/day)');
+    expect(htmlEn).toContain('MP (g/day)');
+    expect(htmlEn).toContain('NDF (%DM)');
+    setLanguage('tr');
   });
 });

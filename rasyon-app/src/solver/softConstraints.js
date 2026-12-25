@@ -273,6 +273,9 @@ export function describeViolations(violations) {
     His: 'Histidin (g/gün)',   // FAZ 18.3
     Arg: 'Arginin (g/gün)', Thr: 'Treonin (g/gün)', Ile: 'İzolösin (g/gün)',  // Tam EAA Katman B
     Leu: 'Lösin (g/gün)', Val: 'Valin (g/gün)', Phe: 'Fenilalanin (g/gün)', Trp: 'Triptofan (g/gün)',
+    TMR_ration_moisture_min: 'TMR Rasyondan Min Nem Payı (% final TMR)',
+    TMR_DM_min: 'TMR Min Kuru Madde (%)',
+    TMR_DM_max: 'TMR Maks Kuru Madde (%)',
   };
   return violations.map(v => {
     let label = LABELS[v.constraint];

@@ -223,13 +223,14 @@ export function renderRationDetailHTML(ration, { showActions = true, prefix = 'h
     }
   }
 
+  const rawMilkPrice =
+    ration.economics?.milkPrice_tl ??
+    ration.input?.economics?.milkPrice_tl ??
+    ration.animal?.milkPrice_tl ??
+    ration.result?.economics?.milkPrice_tl;
   const economics = {
-    milkPrice_tl: Number(
-      ration.economics?.milkPrice_tl ??
-      ration.input?.economics?.milkPrice_tl ??
-      ration.animal?.milkPrice_tl ??
-      ration.result?.economics?.milkPrice_tl
-    ) || 18,
+    milkPrice_tl: (rawMilkPrice !== undefined && rawMilkPrice !== null && rawMilkPrice !== '' && Number.isFinite(Number(rawMilkPrice)) && Number(rawMilkPrice) >= 0)
+      ? Number(rawMilkPrice) : 18,
     herdSize: Math.max(
       1,
       Number(
@@ -322,7 +323,10 @@ export function renderRationDetailHTML(ration, { showActions = true, prefix = 'h
         </div>
         <div class="summary-card" title="${t('results.sum_moisture_title')}">
           <div class="val">${(comp.moisture_pct ?? (100 - (comp.dm_pct ?? 0))).toFixed(0)}%</div>
-          <div class="lbl">${t('results.sum_moisture')}</div>
+          <div class="lbl">${comp.tmr_target_moisture != null ? t('results.sum_moisture_raw') : t('results.sum_moisture')}</div>
+          ${(comp.tmr_target_moisture != null && comp.tmr_ration_moisture_pct != null)
+            ? `<div class="text-muted" style="font-size:0.68rem; margin-top:2px">${t('results.sum_moisture_share', { pct: comp.tmr_ration_moisture_pct.toFixed(1), target: comp.tmr_target_moisture })}</div>`
+            : ''}
         </div>
         <div class="summary-card">
           <div class="val">${(comp.nel_mcal || 0).toFixed(1)}</div>
@@ -513,13 +517,14 @@ export function renderRationDetailHTML(ration, { showActions = true, prefix = 'h
 export function attachRationDetailHandlers(container, ration, { prefix = 'hist-', onLoadRation = null, onDeleteRation = null } = {}) {
   if (!container || !ration || !ration.result) return;
 
+  const rawMilkPrice =
+    ration.economics?.milkPrice_tl ??
+    ration.input?.economics?.milkPrice_tl ??
+    ration.animal?.milkPrice_tl ??
+    ration.result?.economics?.milkPrice_tl;
   const economics = {
-    milkPrice_tl: Number(
-      ration.economics?.milkPrice_tl ??
-      ration.input?.economics?.milkPrice_tl ??
-      ration.animal?.milkPrice_tl ??
-      ration.result?.economics?.milkPrice_tl
-    ) || 18,
+    milkPrice_tl: (rawMilkPrice !== undefined && rawMilkPrice !== null && rawMilkPrice !== '' && Number.isFinite(Number(rawMilkPrice)) && Number(rawMilkPrice) >= 0)
+      ? Number(rawMilkPrice) : 18,
     herdSize: Math.max(
       1,
       Number(

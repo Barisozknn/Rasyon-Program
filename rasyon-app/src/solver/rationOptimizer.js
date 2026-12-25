@@ -1026,6 +1026,10 @@ function buildDiagnostics(comp, req, dmi_kg) {
   if (req.forage_pct) check('Kaba yem (%KM)', comp.forage_pct, req.forage_pct.min, req.forage_pct.max);
   // #4: TMR nem hedefi konulduysa teşhiste göster (nem % hedef bandı)
   if (req.tmr_moisture_pct) check('TMR Nem (%)', comp.moisture_pct, req.tmr_moisture_pct.min, req.tmr_moisture_pct.max);
+  // PROBLEMLER #3: rasyondan min nem payı (final TMR içindeki rasyon suyu payı %) — LP TMR_ration_moisture_min ile birebir tutarlı
+  if (req.tmr_min_ration_moisture && comp.tmr_ration_moisture_pct !== undefined) {
+    check('TMR Rasyondan Nem Payı (% final TMR)', comp.tmr_ration_moisture_pct, req.tmr_min_ration_moisture.min, undefined);
+  }
   // #1: makro mineral req sayı (min) veya {min,max} olabilir → ikisini de göster
   const mref = (r) => (r != null && typeof r === 'object') ? [r.min, r.max] : [r, undefined];
   if (req.ca_g !== undefined) { const [mn, mx] = mref(req.ca_g); check('Ca (g/gün)', comp.ca_g, mn, mx); }

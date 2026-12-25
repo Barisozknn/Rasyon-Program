@@ -97,8 +97,10 @@ export function attachReportHandlers(container, state, { onRationLoaded } = {}) 
       if (!name) return;
       const milkPriceEl = container.querySelector('#econ-milk-price');
       const herdSizeEl = container.querySelector('#econ-herd-size');
-      const curMilkPrice = milkPriceEl ? (Number(milkPriceEl.value) || 18) : (Number(state.economics?.milkPrice_tl) || 18);
-      const curHerdSize = herdSizeEl ? Math.max(1, Number(herdSizeEl.value) || 1) : (Number(state.economics?.herdSize) || 1);
+      const rawMP = milkPriceEl && milkPriceEl.value.trim() !== '' ? Number(milkPriceEl.value) : Number(state.economics?.milkPrice_tl);
+      const curMilkPrice = (Number.isFinite(rawMP) && rawMP >= 0) ? rawMP : 18;
+      const rawHS = herdSizeEl && herdSizeEl.value.trim() !== '' ? Number(herdSizeEl.value) : Number(state.economics?.herdSize);
+      const curHerdSize = (Number.isFinite(rawHS) && rawHS >= 1) ? Math.floor(rawHS) : 1;
       const econSnapshot = {
         milkPrice_tl: curMilkPrice,
         herdSize: curHerdSize,

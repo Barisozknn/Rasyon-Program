@@ -16,6 +16,7 @@ function translateDiagName(name) {
     .replace(/^Kaba yem\b/, 'Forage')
     .replace(/^Ca\/P Oranı\b/, 'Ca/P Ratio')
     .replace(/^ω6:ω3 oranı\b/, 'ω6:ω3 ratio')
+    .replace(/^TMR Rasyondan Nem Payı \(% final TMR\)/, 'TMR Ration Moisture Share (% final TMR)')
     .replace(/^TMR Nem\b/, 'TMR Moisture')
     .replace(/^UFL \(enerji\)/, 'UFL (energy)')
     .replace(/^PDI \(protein g\/gün\)/, 'PDI (protein g/day)')

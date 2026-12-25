@@ -6,9 +6,21 @@
 import { calcEconomics, interpretFeedEfficiency, interpretFeedCostPerLiter } from '../../../core/economics.js';
 import { t } from '../../i18n.js';
 
-export function renderEconomicsPanel(result, state) {
-  const milkPrice = Number(state?.economics?.milkPrice_tl) || 18;
-  const herdSize = Math.max(1, Number(state?.economics?.herdSize) || 1);
+function parseValidMilkPrice(raw, fallback = 18) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+}
+
+function parseValidHerdSize(raw, fallback = 1) {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 1 ? Math.floor(n) : fallback;
+}
+
+function renderEconomicsBody(result, state) {
+  const milkPrice = parseValidMilkPrice(state?.economics?.milkPrice_tl, 18);
+  const herdSize = parseValidHerdSize(state?.economics?.herdSize, 1);
   const econ = { milkPrice_tl: milkPrice, herdSize };
   const animal = state?.animal || {};
   const dmiAchieved = result?.dmi?.achieved_kg ?? result?.composition?.dmi_kg ?? 0;
@@ -41,18 +53,6 @@ export function renderEconomicsPanel(result, state) {
 
   if (isDry) {
     return `
-      <!-- Girdi: sürü boyutu (kuru hayvan sayısı) -->
-      <div class="form-grid" style="margin-bottom:1rem">
-        <div class="form-group" style="display:none">
-          <input type="number" id="econ-milk-price" value="${econ.milkPrice_tl}" />
-        </div>
-        <div class="form-group">
-          <label>${t('econ.herd_size')}</label>
-          <input type="number" id="econ-herd-size" min="1" step="1" value="${econ.herdSize}" />
-          <span class="hint">${t('econ.dry_herd_hint')}</span>
-        </div>
-      </div>
-
       <!-- Günlük Özet -->
       <div class="summary-bar" style="display:flex; justify-content:center; gap:1rem;">
         <div class="summary-card" style="border: 2px solid var(--primary); min-width: 250px;">
@@ -91,20 +91,6 @@ export function renderEconomicsPanel(result, state) {
   }
 
   return `
-    <!-- Girdi: süt fiyatı ve sürü boyutu -->
-    <div class="form-grid" style="margin-bottom:1rem">
-      <div class="form-group">
-        <label>${t('econ.milk_price')}</label>
-        <input type="number" id="econ-milk-price" min="0" step="0.5" value="${econ.milkPrice_tl}" />
-        <span class="hint">${t('econ.milk_price_hint')}</span>
-      </div>
-      <div class="form-group">
-        <label>${t('econ.herd_size')}</label>
-        <input type="number" id="econ-herd-size" min="1" step="1" value="${econ.herdSize}" />
-        <span class="hint">${t('econ.herd_size_hint')}</span>
-      </div>
-    </div>
-
     <!-- Günlük Özet -->
     <div class="summary-bar">
       <div class="summary-card">
@@ -144,7 +130,7 @@ export function renderEconomicsPanel(result, state) {
         <tr>
           <td>${t('econ.row_revenue')}</td>
           <td class="num">${e.daily.revenue_tl.toFixed(2)} ₺</td>
-          <td class="text-muted">${state.animal.milkYield} kg × ${econ.milkPrice_tl} ₺</td>
+          <td class="text-muted">${animal.milkYield ?? 0} kg × ${econ.milkPrice_tl} ₺</td>
         </tr>
         <tr>
           <td>${t('econ.row_feed_cost')}</td>
@@ -202,47 +188,142 @@ export function renderEconomicsPanel(result, state) {
   `;
 }
 
+export function renderEconomicsPanel(result, state) {
+  const milkPrice = parseValidMilkPrice(state?.economics?.milkPrice_tl, 18);
+  const herdSize = parseValidHerdSize(state?.economics?.herdSize, 1);
+  const animal = state?.animal || {};
+  const isDry = animal.lactationStage === 'close_up' || animal.lactationStage === 'far_off';
+
+  const inputsHtml = isDry
+    ? `
+      <!-- Girdi: sürü boyutu (kuru hayvan sayısı) -->
+      <div class="form-grid" style="margin-bottom:1rem">
+        <div class="form-group" style="display:none">
+          <input type="number" id="econ-milk-price" inputmode="decimal" min="0" step="any" value="${milkPrice}" />
+        </div>
+        <div class="form-group">
+          <label>${t('econ.herd_size')}</label>
+          <input type="number" id="econ-herd-size" inputmode="numeric" min="1" step="1" value="${herdSize}" />
+          <span class="hint">${t('econ.dry_herd_hint')}</span>
+        </div>
+      </div>`
+    : `
+      <!-- Girdi: süt fiyatı ve sürü boyutu -->
+      <div class="form-grid" style="margin-bottom:1rem">
+        <div class="form-group">
+          <label>${t('econ.milk_price')}</label>
+          <input type="number" id="econ-milk-price" inputmode="decimal" min="0" step="any" value="${milkPrice}" />
+          <span class="hint">${t('econ.milk_price_hint')}</span>
+        </div>
+        <div class="form-group">
+          <label>${t('econ.herd_size')}</label>
+          <input type="number" id="econ-herd-size" inputmode="numeric" min="1" step="1" value="${herdSize}" />
+          <span class="hint">${t('econ.herd_size_hint')}</span>
+        </div>
+      </div>`;
+
+  return `${inputsHtml}<div class="econ-results-body">${renderEconomicsBody(result, state)}</div>`;
+}
+
 /**
- * Ekonomi paneli input handler'ları — süt fiyatı / sürü boyutu değişince yalnız
- * ekonomi kartını yeniden render eder (FAZ 15.8: orchestrator'dan bu modüle taşındı).
- *
- * NOT: DOM referanslarını closure'da TUTMA — re-render sonrası stale olur. Her
- * tetiklemede güncel elementler yeniden bulunur ve handler yeniden bağlanır.
+ * Ekonomi paneli input handler'ları — süt fiyatı / sürü boyutu değişince YALNIZ
+ * çıktı bölümünü (.econ-results-body) günceller; <input> elemanları yeniden
+ * yaratılmaz, böylece masaüstünde ve mobilde odak/klavye/ara-giriş korunur.
  *
  * @param {HTMLElement} container - sonuç paneli kök elementi
  * @param {object} result - rationResult
  * @param {object} state - app state (state.economics okunur/yazılır)
- * @param {Function} [onChange] - ekonomi değişince çağrılır (örn. orchestrator'ın
- *   sürü-ölçek Çevresel Etki kartını senkronlaması için — modüller arası bağımlılık
- *   yaratmamak adına callback olarak geçilir).
+ * @param {Function} [onChange] - ekonomi geçerli değerle değişince çağrılır
  */
 export function attachEconomicsHandlers(container, result, state, onChange) {
-  const rebind = () => {
-    // Her seferinde güncel DOM elementlerini bul (stale closure önlenir)
-    const curPrice = container.querySelector('#econ-milk-price');
-    const curHerd  = container.querySelector('#econ-herd-size');
-    if (!curPrice || !curHerd) return;
+  const econCard = container.querySelector('.card[data-card="econ"]') || container;
+  const priceInput = econCard.querySelector('#econ-milk-price');
+  const herdInput  = econCard.querySelector('#econ-herd-size');
+  const bodyEl     = econCard.querySelector('.econ-results-body');
+  if (!priceInput || !herdInput) return;
 
+  const updateBody = (previewEcon) => {
+    if (bodyEl) {
+      bodyEl.innerHTML = renderEconomicsBody(result, { ...state, economics: previewEcon });
+    }
+  };
+
+  const handleInput = () => {
     state.economics ??= { milkPrice_tl: 18, herdSize: 1 };
-    state.economics.milkPrice_tl = +curPrice.value || 0;
-    state.economics.herdSize     = +curHerd.value || 1;
+    const rawP = priceInput.value.trim();
+    const rawH = herdInput.value.trim();
 
-    // Sadece ekonomi kartını yeniden render et (data-card="econ" — dil-bağımsız selector)
-    const econCard = container.querySelector('.card[data-card="econ"]');
-    if (econCard) {
-      econCard.innerHTML = `<div class="card-title">${t('results.card_economics')}</div>${renderEconomicsPanel(result, state)}`;
-      // Yeniden bağla — güncel elementlere
-      const np = econCard.querySelector('#econ-milk-price');
-      const nh = econCard.querySelector('#econ-herd-size');
-      if (np && nh) {
-        np.addEventListener('input', rebind);
-        nh.addEventListener('input', rebind);
+    let changedValid = false;
+    let previewPrice = parseValidMilkPrice(state.economics.milkPrice_tl, 18);
+    let previewHerd  = parseValidHerdSize(state.economics.herdSize, 1);
+
+    if (rawP === '') {
+      // Kullanıcı eski değeri sildi — input'u zorla 18'e döndürme; önizlemede 0 göster
+      previewPrice = 0;
+    } else {
+      const pNum = Number(rawP);
+      if (Number.isFinite(pNum) && pNum >= 0) {
+        previewPrice = pNum;
+        if (state.economics.milkPrice_tl !== pNum) {
+          state.economics.milkPrice_tl = pNum;
+          changedValid = true;
+        }
       }
     }
 
-    if (typeof onChange === 'function') onChange();
+    if (rawH === '') {
+      // Kullanıcı eski değeri sildi — input'u zorla 1'e döndürme; önizlemede 1 hayvan göster
+      previewHerd = 1;
+    } else {
+      const hNum = Number(rawH);
+      if (Number.isFinite(hNum) && hNum >= 1) {
+        const floored = Math.floor(hNum);
+        previewHerd = floored;
+        if (state.economics.herdSize !== floored) {
+          state.economics.herdSize = floored;
+          changedValid = true;
+        }
+      }
+    }
+
+    updateBody({ milkPrice_tl: previewPrice, herdSize: previewHerd });
+    if (changedValid && typeof onChange === 'function') onChange();
   };
 
-  container.querySelector('#econ-milk-price')?.addEventListener('input', rebind);
-  container.querySelector('#econ-herd-size')?.addEventListener('input', rebind);
+  const handleBlur = () => {
+    state.economics ??= { milkPrice_tl: 18, herdSize: 1 };
+    const rawP = priceInput.value.trim();
+    const rawH = herdInput.value.trim();
+
+    let normPrice;
+    if (rawP === '') {
+      normPrice = parseValidMilkPrice(state.economics.milkPrice_tl, 18);
+    } else {
+      const pNum = Number(rawP);
+      normPrice = Number.isFinite(pNum) ? Math.max(0, pNum) : parseValidMilkPrice(state.economics.milkPrice_tl, 18);
+    }
+
+    let normHerd;
+    if (rawH === '') {
+      normHerd = parseValidHerdSize(state.economics.herdSize, 1);
+    } else {
+      const hNum = Number(rawH);
+      normHerd = Number.isFinite(hNum) ? Math.max(1, Math.floor(hNum)) : parseValidHerdSize(state.economics.herdSize, 1);
+    }
+
+    const changed = state.economics.milkPrice_tl !== normPrice || state.economics.herdSize !== normHerd;
+    state.economics.milkPrice_tl = normPrice;
+    state.economics.herdSize     = normHerd;
+
+    if (priceInput.value !== String(normPrice)) priceInput.value = String(normPrice);
+    if (herdInput.value !== String(normHerd)) herdInput.value = String(normHerd);
+
+    updateBody({ milkPrice_tl: normPrice, herdSize: normHerd });
+    if (changed && typeof onChange === 'function') onChange();
+  };
+
+  priceInput.addEventListener('input', handleInput);
+  herdInput.addEventListener('input', handleInput);
+  priceInput.addEventListener('blur', handleBlur);
+  herdInput.addEventListener('blur', handleBlur);
 }
