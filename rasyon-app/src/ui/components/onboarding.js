@@ -91,23 +91,23 @@ export function showOnboarding(onDone, options = {}) {
     const tip = t(`onboard.s${n}_tip`);
     const isLast = currentStep === STEP_ICONS.length - 1;
     const dots = STEP_ICONS.map((_, i) =>
-      `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;
-       margin:0 3px;background:${i === currentStep ? 'var(--primary)' : 'var(--border)'}"></span>`
+      `<span style="display:inline-block;width:${i === currentStep ? '18px' : '8px'};height:8px;border-radius:999px;
+       margin:0 3px;transition:all .2s ease;background:${i === currentStep ? 'var(--amber, #f59e0b)' : 'var(--border)'}"></span>`
     ).join('');
 
     card.innerHTML = `
-      <div style="background:linear-gradient(135deg,#1d4ed8,#12305a);padding:24px;color:#fff;text-align:center">
-        <div style="font-size:46px;line-height:1.2"><i class="ti ${icon}"></i></div>
+      <div style="background:radial-gradient(circle at 85% 18%, rgba(245,158,11,0.26) 0%, transparent 48%), linear-gradient(135deg,#091930 0%,#0f2747 52%,#059669 100%);padding:24px;color:#fff;text-align:center;border-bottom:2px solid #f59e0b">
+        <div style="font-size:46px;line-height:1.2;color:#fbbf24"><i class="ti ${icon}"></i></div>
         <h2 style="margin:8px 0 0;font-size:20px;font-weight:700">${title}</h2>
-        <div style="margin-top:8px;font-size:13px;opacity:.8">
+        <div style="margin-top:8px;font-size:13px;opacity:.85">
           ${n} / ${STEP_ICONS.length}
         </div>
       </div>
 
       <div style="padding:24px">
         <p style="font-size:15px;line-height:1.6;color:var(--text);margin:0 0 16px">${desc}</p>
-        <div style="background:var(--primary-light);border-left:3px solid var(--primary);border-radius:4px;padding:10px 14px;font-size:13px;color:var(--text)">
-          <i class="ti ti-bulb"></i> <b>${t('onboard.tip')}</b> ${tip}
+        <div style="background:var(--amber-soft);border-left:3.5px solid var(--amber);border-radius:6px;padding:10px 14px;font-size:13px;color:var(--text)">
+          <i class="ti ti-bulb" style="color:var(--amber-dark)"></i> <b>${t('onboard.tip')}</b> ${tip}
         </div>
 
         <div style="display:flex;align-items:center;justify-content:space-between;margin-top:24px">
@@ -119,7 +119,7 @@ export function showOnboarding(onDone, options = {}) {
             <button id="ob-skip" class="btn btn-secondary btn-sm" style="color:var(--text-muted)">
               ${t('onboard.skip')}
             </button>
-            <button id="ob-next" class="btn btn-primary btn-sm">
+            <button id="ob-next" class="btn ${isLast ? 'btn-accent' : 'btn-primary'} btn-sm">
               ${isLast ? t('onboard.start') : t('onboard.next')}
             </button>
           </div>

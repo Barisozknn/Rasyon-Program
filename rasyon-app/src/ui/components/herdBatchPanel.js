@@ -108,26 +108,31 @@ export async function renderHerdBatchPanel(container, state) {
         </div>
       </div>
 
-      <div class="form-grid">
-        <div class="form-group">
-          <label>${t('herd.milk_price')}</label>
-          <input type="number" id="batch-milk-price" min="0" step="0.5"
-            value="${state.economics?.milkPrice_tl ?? 18}" />
+      <div class="form-section">
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label>${t('herd.milk_price')}</label>
+            <div class="input-unit-wrap" data-unit-size="md">
+              <input type="number" class="has-unit" id="batch-milk-price" min="0" step="0.5"
+                value="${state.economics?.milkPrice_tl ?? 18}" />
+              <span class="input-unit">₺/L</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label>${t('herd.filter_group')}</label>
+            <select id="batch-group-filter">
+              <option value="">${t('herd.all_groups')}</option>
+              ${groups.map(g => `<option value="${escHtml(g.id)}">${escHtml(g.name)} (${t('herd.heads', { n: g.animalCount || 0 })})</option>`).join('')}
+            </select>
+          </div>
         </div>
-        <div class="form-group">
-          <label>${t('herd.filter_group')}</label>
-          <select id="batch-group-filter">
-            <option value="">${t('herd.all_groups')}</option>
-            ${groups.map(g => `<option value="${escHtml(g.id)}">${escHtml(g.name)} (${t('herd.heads', { n: g.animalCount || 0 })})</option>`).join('')}
-          </select>
-        </div>
-      </div>
 
-      <div class="flex gap-1 mt-2">
-        <button class="btn btn-primary" id="btn-batch-optimize">
-          <i class="ti ti-calculator"></i> ${t('herd.btn_calc_farm')}
-        </button>
-        <button class="btn btn-secondary btn-sm" id="btn-batch-clear">${t('herd.clear')}</button>
+        <div class="flex gap-1 mt-2">
+          <button class="btn btn-accent" id="btn-batch-optimize">
+            <i class="ti ti-calculator"></i> ${t('herd.btn_calc_farm')}
+          </button>
+          <button class="btn btn-secondary btn-sm" id="btn-batch-clear">${t('herd.clear')}</button>
+        </div>
       </div>
 
       <hr class="divider" />
@@ -411,7 +416,7 @@ async function renderBatchResults(el, results, milkPrice) {
         <div class="val">${results.length}</div>
         <div class="lbl">Hesaplanan Grup</div>
       </div>
-      <div class="summary-card" style="background:${feasibleCount === results.length ? 'var(--primary-light)' : '#fff3cd'}">
+      <div class="summary-card" style="background:${feasibleCount === results.length ? 'var(--emerald-soft)' : 'var(--amber-soft)'}">
         <div class="val">${feasibleCount}/${results.length}</div>
         <div class="lbl">${t('herd.sum_feasible')}</div>
       </div>

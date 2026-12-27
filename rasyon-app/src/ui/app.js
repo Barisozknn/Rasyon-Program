@@ -27,6 +27,7 @@ import { getSettings, saveSettings, migrateDmiMethodToAuto } from '../data/setti
 import { ensureDefaultFarm, farmGetById, farmPut, getActiveFarm, setActiveFarmId, backfillFarmId, feedBulkPut, dbStats } from '../data/db.js';
 import { openAuthModal, isGuestModeDismissed, clearGuestModeDismissed } from './components/authPanel.js';
 import { initFarmSwitcher, refreshFarmButton } from './components/farmSwitcher.js';
+import { initWeatherThiBar, updateWeatherThiBar } from './components/weatherThiBar.js';
 import { startSync, stopSync, onSyncStatus, syncNow, getSyncState } from '../data/sync/syncManager.js';
 import { onAuthChange, isCloudConfigured, getSession } from '../data/auth.js';
 import { showToast, showLoading } from './utils.js';
@@ -122,9 +123,12 @@ async function switchTab(tab, navParams = null) {
   // CSS hook: body class ile aktif sekmeyi işaretle (body:has() alternatifi)
   document.body.setAttribute('data-active-tab', tab);
 
-  // Sekme değişince sonuçlar zum'unu sıfırla
+  // Sekme değişince kaydırma konumunu sıfırla
+  const mainEl = document.querySelector('.tab-content');
+  if (mainEl) mainEl.scrollTop = 0;
 
   updatePageTitle(tab);   // FAZ 21: üst-bar sayfa başlığı
+  updateWeatherThiBar(state);
   await new Promise(resolve => setTimeout(resolve, 15));
   await renderTab(tab, navParams);
 
@@ -166,6 +170,38 @@ function updatePageTitle(tab = activeTab) {
   if (!el) return;
   const key = `tabs.${tab}`;
   if (t(key) !== key) el.textContent = stripLeadingIcon(t(key));
+}
+
+/** Masaüstü daraltılabilir kenar menüyü (Mini Sidebar) başlatır ve tercihini saklar. */
+function initCollapsibleSidebar() {
+  const appEl = document.getElementById('app');
+  const btn = document.getElementById('sidebar-collapse-btn');
+  if (!appEl || !btn) return;
+  const KEY = 'rasyon_sidebar_collapsed';
+
+  const apply = (collapsed) => {
+    appEl.classList.toggle('sidebar-collapsed', collapsed);
+    const icon = btn.querySelector('i.ti');
+    if (icon) {
+      icon.className = collapsed
+        ? 'ti ti-layout-sidebar-left-expand'
+        : 'ti ti-layout-sidebar-left-collapse';
+    }
+    btn.setAttribute('aria-pressed', collapsed ? 'true' : 'false');
+  };
+
+  let initial = false;
+  try { initial = localStorage.getItem(KEY) === '1'; } catch { /* ignore */ }
+  apply(initial);
+
+  btn.addEventListener('click', () => {
+    const next = !appEl.classList.contains('sidebar-collapsed');
+    apply(next);
+    try { localStorage.setItem(KEY, next ? '1' : '0'); } catch { /* ignore */ }
+    requestAnimationFrame(() => {
+      resizeAllCharts();
+    });
+  });
 }
 
 function updateAppUIStrings() {
@@ -213,6 +249,9 @@ function updateAppUIStrings() {
           }
         });
       }
+      if (btn.classList.contains('tab-btn')) {
+        btn.title = text;
+      }
     }
   });
 
@@ -230,18 +269,20 @@ function updateAppUIStrings() {
   if (pwaClose) pwaClose.textContent = t('common.close') || 'Kapat';
 
   updatePageTitle();
+  updateWeatherThiBar(state);
 }
 
 window.addEventListener('language-changed', async () => {
+  const mainEl = document.querySelector('.tab-content');
+  const mainScrollTop = mainEl ? mainEl.scrollTop : 0;
   const scrollY = window.scrollY || document.documentElement.scrollTop;
   updateAppUIStrings();
   // Re-render active tab
   await renderTab(activeTab);
-  if (scrollY > 0) {
-    requestAnimationFrame(() => {
-      window.scrollTo({ top: scrollY, behavior: 'instant' });
-    });
-  }
+  requestAnimationFrame(() => {
+    if (mainEl && mainScrollTop > 0) mainEl.scrollTop = mainScrollTop;
+    if (scrollY > 0) window.scrollTo({ top: scrollY, behavior: 'instant' });
+  });
 });
 
 // ─── Ayarlar Değişikliği ────────────────────────────────────────────────────────
@@ -256,6 +297,7 @@ function handleSettingsChange(settings) {
   // FAZ 15.10: Ayarlar panelinden tema değişince anında uygula
   if (settings?.theme) applyTheme(settings.theme);
   applySettingsToState();
+  updateWeatherThiBar(state);
 }
 
 /** Açılışta ve ayar güncellendiğinde ayarların varsayılan değerlerini state'e uygular. */
@@ -704,6 +746,10 @@ async function init() {
   document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
+
+  // Daraltılabilir kenar menü & üst bar Canlı Hava Durumu / THI göstergesi
+  initCollapsibleSidebar();
+  initWeatherThiBar(state, { onNavigate: switchTab });
 
   // FAZ 15.4: mobil alt navigasyon + "Daha Fazla" alt sayfası
   const moreSheet = document.getElementById('more-sheet');

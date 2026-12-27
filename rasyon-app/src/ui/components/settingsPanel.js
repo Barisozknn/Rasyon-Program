@@ -92,46 +92,48 @@ export async function renderSettingsPanel(container, state, options = {}) {
       <!-- 1. Bilim Sistemi -->
       <div class="card mt-2">
         <div class="card-title">${t('settings.science_system')}</div>
-        <div class="form-grid">
-          <div class="form-group">
-            <label>${t('settings.requirement_system')}</label>
-            <select id="set-system">
-              <option value="NRC2001" ${s.science.system === 'NRC2001' ? 'selected' : ''}>NRC 2001</option>
-              <option value="NASEM2021" ${s.science.system === 'NASEM2021' ? 'selected' : ''}>NASEM 2021</option>
-              <option value="INRA2018" ${s.science.system === 'INRA2018' ? 'selected' : ''}>INRA 2018</option>
-            </select>
-            <span class="hint">${t('settings.requirement_hint')}</span>
-          </div>
-          <div class="form-group">
-            <label>${t('settings.dmi_method')}</label>
-            <select id="set-dmi-method">
-              <option value="auto" ${s.science.dmiMethod === 'auto' ? 'selected' : ''}>${t('settings.dmi_auto')}</option>
-              <option value="NRC2001" ${s.science.dmiMethod === 'NRC2001' ? 'selected' : ''}>NRC 2001</option>
-              <option value="deSouza2019" ${s.science.dmiMethod === 'deSouza2019' ? 'selected' : ''}>de Souza 2019</option>
-            </select>
-            <span class="hint">${t('settings.dmi_hint')}</span>
-          </div>
-          <div class="form-group">
-            <label>${t('settings.calc_mode')}</label>
-            <select id="set-calc-mode">
-              <option value="nrc" ${(s.science.calcMode || 'nrc') === 'nrc' ? 'selected' : ''}>${t('settings.calc_mode_nrc')}</option>
-              <option value="cncps" ${s.science.calcMode === 'cncps' ? 'selected' : ''}>${t('settings.calc_mode_cncps')}</option>
-            </select>
-            <span class="hint">${t('settings.calc_mode_hint')}</span>
-          </div>
-          <div class="form-group full-width">
-            <div class="checkbox-group">
-              <input type="checkbox" id="set-energy-discount" ${s.science.autoEnergyDiscount !== false ? 'checked' : ''} />
-              <label for="set-energy-discount">${t('settings.energy_discount')}</label>
+        <div class="form-section">
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label>${t('settings.requirement_system')}</label>
+              <select id="set-system">
+                <option value="NRC2001" ${s.science.system === 'NRC2001' ? 'selected' : ''}>NRC 2001</option>
+                <option value="NASEM2021" ${s.science.system === 'NASEM2021' ? 'selected' : ''}>NASEM 2021</option>
+                <option value="INRA2018" ${s.science.system === 'INRA2018' ? 'selected' : ''}>INRA 2018</option>
+              </select>
+              <span class="hint">${t('settings.requirement_hint')}</span>
             </div>
-            <div class="hint" style="margin-top:0.4rem">${t('settings.energy_discount_hint')}</div>
-          </div>
-          <div class="form-group full-width">
-            <div class="checkbox-group">
-              <input type="checkbox" id="set-fill-correction" ${s.science.enableFillCorrection !== false ? 'checked' : ''} />
-              <label for="set-fill-correction">${t('settings.fill_correction')}</label>
+            <div class="form-group">
+              <label>${t('settings.dmi_method')}</label>
+              <select id="set-dmi-method">
+                <option value="auto" ${s.science.dmiMethod === 'auto' ? 'selected' : ''}>${t('settings.dmi_auto')}</option>
+                <option value="NRC2001" ${s.science.dmiMethod === 'NRC2001' ? 'selected' : ''}>NRC 2001</option>
+                <option value="deSouza2019" ${s.science.dmiMethod === 'deSouza2019' ? 'selected' : ''}>de Souza 2019</option>
+              </select>
+              <span class="hint">${t('settings.dmi_hint')}</span>
             </div>
-            <div class="hint" style="margin-top:0.4rem">${t('settings.fill_correction_hint')}</div>
+            <div class="form-group">
+              <label>${t('settings.calc_mode')}</label>
+              <select id="set-calc-mode">
+                <option value="nrc" ${(s.science.calcMode || 'nrc') === 'nrc' ? 'selected' : ''}>${t('settings.calc_mode_nrc')}</option>
+                <option value="cncps" ${s.science.calcMode === 'cncps' ? 'selected' : ''}>${t('settings.calc_mode_cncps')}</option>
+              </select>
+              <span class="hint">${t('settings.calc_mode_hint')}</span>
+            </div>
+            <div class="form-group full-width">
+              <div class="checkbox-group">
+                <input type="checkbox" id="set-energy-discount" ${s.science.autoEnergyDiscount !== false ? 'checked' : ''} />
+                <label for="set-energy-discount">${t('settings.energy_discount')}</label>
+              </div>
+              <div class="hint" style="margin-top:0.35rem">${t('settings.energy_discount_hint')}</div>
+            </div>
+            <div class="form-group full-width">
+              <div class="checkbox-group">
+                <input type="checkbox" id="set-fill-correction" ${s.science.enableFillCorrection !== false ? 'checked' : ''} />
+                <label for="set-fill-correction">${t('settings.fill_correction')}</label>
+              </div>
+              <div class="hint" style="margin-top:0.35rem">${t('settings.fill_correction_hint')}</div>
+            </div>
           </div>
         </div>
         <div id="system-desc" class="system-desc-box"></div>
@@ -141,34 +143,36 @@ export async function renderSettingsPanel(container, state, options = {}) {
       <div class="card mt-2">
         <div class="card-title">${t('settings.farm_profile')}</div>
         <div class="info-box">${t('settings.farm_profile_hint')}</div>
-        <div class="form-grid">
-          <div class="form-group">
-            <label>${t('settings.farm_name')}</label>
-            <input type="text" id="set-farm-name" maxlength="80"
-              value="${escHtml(farmProfile.name || '')}" />
-          </div>
-          <div class="form-group">
-            <label>${t('settings.farm_advisor')}</label>
-            <input type="text" id="set-farm-advisor" maxlength="80"
-              value="${escHtml(farmProfile.advisor || '')}" />
-          </div>
-          <div class="form-group full-width">
-            <label>${t('settings.farm_address')}</label>
-            <input type="text" id="set-farm-address" maxlength="160"
-              value="${escHtml(farmProfile.address || '')}" />
-          </div>
-          <div class="form-group">
-            <label>${t('settings.latitude')}</label>
-            <input type="number" id="set-farm-lat" step="0.000001" value="${farmProfile.latitude !== null && farmProfile.latitude !== undefined ? farmProfile.latitude : ''}" placeholder="39.92077" />
-          </div>
-          <div class="form-group">
-            <label>${t('settings.longitude')}</label>
-            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
-              <input type="number" id="set-farm-lon" step="0.000001" value="${farmProfile.longitude !== null && farmProfile.longitude !== undefined ? farmProfile.longitude : ''}" placeholder="32.85411" style="flex: 1; min-width: 130px;" />
-              <button type="button" id="btn-locate-me" class="btn btn-sm btn-secondary" style="flex-shrink: 0;"><i class="ti ti-map-pin"></i> ${t('settings.locate_me')}</button>
+        <div class="form-section form-section-amber">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>${t('settings.farm_name')}</label>
+              <input type="text" id="set-farm-name" maxlength="80"
+                value="${escHtml(farmProfile.name || '')}" />
             </div>
-            <span class="hint">${t('settings.location_hint')}</span>
-            <div id="farm-place-name" class="hint" style="margin-top:2px; font-weight:600; color:var(--primary)"></div>
+            <div class="form-group">
+              <label>${t('settings.farm_advisor')}</label>
+              <input type="text" id="set-farm-advisor" maxlength="80"
+                value="${escHtml(farmProfile.advisor || '')}" />
+            </div>
+            <div class="form-group full-width">
+              <label>${t('settings.farm_address')}</label>
+              <input type="text" id="set-farm-address" maxlength="160"
+                value="${escHtml(farmProfile.address || '')}" />
+            </div>
+            <div class="form-group">
+              <label>${t('settings.latitude')}</label>
+              <input type="number" id="set-farm-lat" step="0.000001" value="${farmProfile.latitude !== null && farmProfile.latitude !== undefined ? farmProfile.latitude : ''}" placeholder="39.92077" />
+            </div>
+            <div class="form-group">
+              <label>${t('settings.longitude')}</label>
+              <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+                <input type="number" id="set-farm-lon" step="0.000001" value="${farmProfile.longitude !== null && farmProfile.longitude !== undefined ? farmProfile.longitude : ''}" placeholder="32.85411" style="flex: 1; min-width: 130px;" />
+                <button type="button" id="btn-locate-me" class="btn btn-sm btn-secondary" style="flex-shrink: 0;"><i class="ti ti-map-pin"></i> ${t('settings.locate_me')}</button>
+              </div>
+              <span class="hint">${t('settings.location_hint')}</span>
+              <div id="farm-place-name" class="hint" style="margin-top:2px; font-weight:600; color:var(--primary)"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -177,28 +181,42 @@ export async function renderSettingsPanel(container, state, options = {}) {
       <div class="card mt-2">
         <div class="card-title">${t('settings.default_values')}</div>
         <div class="info-box">${t('settings.default_hint')}</div>
-        <div class="form-grid">
-          <div class="form-group">
-            <label>${t('settings.ambient_temp')}</label>
-            <input type="number" id="set-def-temp" min="-20" max="50" step="1" value="${num(s.defaults.ambientTemp)}" />
-          </div>
-          <div class="form-group">
-            <label>${t('settings.humidity')}</label>
-            <input type="number" id="set-def-humidity" min="0" max="100" step="1" value="${num(s.defaults.humidity)}" />
-          </div>
-          <div class="form-group">
-            <label>${t('settings.default_parity')}</label>
-            <select id="set-def-parity">
-              ${[1, 2, 3, 4, 5].map(p => `<option value="${p}" ${s.defaults.parity === p ? 'selected' : ''}>${p}</option>`).join('')}
-            </select>
-          </div>
-          <div class="form-group">
-            <label>${t('settings.default_bcs')}</label>
-            <input type="number" id="set-def-bcs" min="1" max="5" step="0.25" value="${num(s.defaults.bcs)}" />
-          </div>
-          <div class="form-group">
-            <label>${t('settings.milk_price')}</label>
-            <input type="number" id="set-def-milkprice" min="0" step="0.5" value="${num(s.defaults.milkPrice_tl)}" />
+        <div class="form-section">
+          <div class="form-grid-5">
+            <div class="form-group">
+              <label>${t('settings.ambient_temp')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" id="set-def-temp" min="-20" max="50" step="1" value="${num(s.defaults.ambientTemp)}" />
+                <span class="input-unit">°C</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('settings.humidity')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" id="set-def-humidity" min="0" max="100" step="1" value="${num(s.defaults.humidity)}" />
+                <span class="input-unit">%</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('settings.default_parity')}</label>
+              <select id="set-def-parity">
+                ${[1, 2, 3, 4, 5].map(p => `<option value="${p}" ${s.defaults.parity === p ? 'selected' : ''}>${p}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group">
+              <label>${t('settings.default_bcs')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" id="set-def-bcs" min="1" max="5" step="0.25" value="${num(s.defaults.bcs)}" />
+                <span class="input-unit">/ 5</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('settings.milk_price')}</label>
+              <div class="input-unit-wrap" data-unit-size="md">
+                <input type="number" class="has-unit" id="set-def-milkprice" min="0" step="0.5" value="${num(s.defaults.milkPrice_tl)}" />
+                <span class="input-unit">₺/L</span>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -206,30 +224,32 @@ export async function renderSettingsPanel(container, state, options = {}) {
       <!-- 4. Birim, Dil & Tema -->
       <div class="card mt-2">
         <div class="card-title">${t('settings.units_lang_theme')}</div>
-        <div class="form-grid">
-          <div class="form-group">
-            <label>${t('settings.units')}</label>
-            <select id="set-units">
-              <option value="metric" ${s.units === 'metric' ? 'selected' : ''}>${t('settings.metric')}</option>
-              <option value="imperial" ${s.units === 'imperial' ? 'selected' : ''}>${t('settings.imperial')}</option>
-            </select>
-            <span class="hint">${t('settings.units_hint')}</span>
-          </div>
-          <div class="form-group">
-            <label>${t('settings.language')}</label>
-            <select id="set-language">
-              <option value="tr" ${s.language === 'tr' ? 'selected' : ''}>Türkçe</option>
-              <option value="en" ${s.language === 'en' ? 'selected' : ''}>English</option>
-            </select>
-            <span class="hint">${t('settings.language_desc')}</span>
-          </div>
-          <div class="form-group">
-            <label>${t('settings.theme')}</label>
-            <select id="set-theme">
-              <option value="light" ${s.theme === 'light' ? 'selected' : ''}>${t('settings.theme_light')}</option>
-              <option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>${t('settings.theme_dark')}</option>
-            </select>
-            <span class="hint">${t('settings.theme_hint')}</span>
+        <div class="form-section form-section-amber">
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label>${t('settings.units')}</label>
+              <select id="set-units">
+                <option value="metric" ${s.units === 'metric' ? 'selected' : ''}>${t('settings.metric')}</option>
+                <option value="imperial" ${s.units === 'imperial' ? 'selected' : ''}>${t('settings.imperial')}</option>
+              </select>
+              <span class="hint">${t('settings.units_hint')}</span>
+            </div>
+            <div class="form-group">
+              <label>${t('settings.language')}</label>
+              <select id="set-language">
+                <option value="tr" ${s.language === 'tr' ? 'selected' : ''}>Türkçe</option>
+                <option value="en" ${s.language === 'en' ? 'selected' : ''}>English</option>
+              </select>
+              <span class="hint">${t('settings.language_desc')}</span>
+            </div>
+            <div class="form-group">
+              <label>${t('settings.theme')}</label>
+              <select id="set-theme">
+                <option value="light" ${s.theme === 'light' ? 'selected' : ''}>${t('settings.theme_light')}</option>
+                <option value="dark" ${s.theme === 'dark' ? 'selected' : ''}>${t('settings.theme_dark')}</option>
+              </select>
+              <span class="hint">${t('settings.theme_hint')}</span>
+            </div>
           </div>
         </div>
       </div>
@@ -344,7 +364,7 @@ export async function renderSettingsPanel(container, state, options = {}) {
       <!-- Kaydet / Genel -->
       <div class="card mt-2">
         <div class="btn-row" style="flex-wrap:wrap; gap:0.5rem;">
-          <button class="btn btn-primary" id="set-save"><i class="ti ti-device-floppy"></i> ${t('settings.save')}</button>
+          <button class="btn btn-accent" id="set-save"><i class="ti ti-device-floppy"></i> ${t('settings.save')}</button>
           <button class="btn btn-secondary" id="set-show-onboarding"><i class="ti ti-help-circle"></i> ${t('settings.show_onboarding')}</button>
           <button class="btn btn-secondary" id="set-reset"><i class="ti ti-arrow-back-up"></i> ${t('settings.reset')}</button>
         </div>

@@ -93,6 +93,7 @@ function presetDesc(key) {
 }
 
 let _allFeeds = [];
+let _quickCategory = '';
 
 export async function renderRationBuilder(container, state, { onOptimize }) {
   _allFeeds = await getAllFeeds();
@@ -223,11 +224,18 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
             ${t('ration.feed_info')}
           </div>
 
-          <!-- Hızlı ekleme arama -->
+          <!-- Hızlı ekleme arama + kategori filtre hapları -->
           <input class="search-input" id="quick-feed-search" type="search"
-            placeholder="${t('ration.quick_add_ph')}" style="width:100%; margin-bottom:0.75rem" />
+            placeholder="${t('ration.quick_add_ph')}" style="width:100%; margin-bottom:0.55rem" />
 
-          <div id="quick-feed-list" class="feed-selection-list" style="max-height:200px"></div>
+          <div class="quick-cat-pills" id="quick-cat-pills" role="group" aria-label="${t('feeds.col_category')}">
+            <button type="button" class="quick-cat-pill ${_quickCategory === '' ? 'active' : ''}" data-cat="">${t('feeds.all')}</button>
+            ${FEED_CATEGORIES.map(c => `
+              <button type="button" class="quick-cat-pill ${_quickCategory === c ? 'active' : ''}" data-cat="${c}">${catLabel(c)}</button>
+            `).join('')}
+          </div>
+
+          <div id="quick-feed-list" class="feed-selection-list" style="max-height:220px"></div>
 
           <hr class="divider" />
 
@@ -257,7 +265,7 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
 
           <!-- Aktif Bilim Sistemi Bilgisi (Ayarlar'dan yönetilir) -->
           <div style="margin:0.4rem 0 0.6rem; display:flex; align-items:center; gap:0.4rem; font-size:0.85rem; color:var(--text-muted,#6b7280)">
-            <i class="ti ti-flask" style="color:var(--primary,#2563eb)"></i>
+            <i class="ti ti-flask" style="color:var(--amber-dark, #d97706)"></i>
             <span>${t('settings.science_system')}: <strong style="color:var(--text,#1e293b)">${isINRA ? 'INRA 2018' : (activeSystem === 'NRC2001' ? 'NRC 2001' : 'NASEM 2021')}</strong></span>
           </div>
 
@@ -483,7 +491,7 @@ export async function renderRationBuilder(container, state, { onOptimize }) {
             </select>
           </div>
 
-          <button class="btn-large" id="optimize-btn">
+          <button class="btn btn-large btn-accent" id="optimize-btn">
             ${t('ration.optimize')}
           </button>
 
@@ -806,6 +814,18 @@ function setupQuickSearch(container, state) {
     clearTimeout(debounce);
     debounce = setTimeout(() => updateQuickList(container, state, input.value), 200);
   });
+
+  const catWrap = container.querySelector('#quick-cat-pills');
+  if (catWrap) {
+    catWrap.querySelectorAll('.quick-cat-pill').forEach(btn => {
+      btn.addEventListener('click', () => {
+        _quickCategory = btn.dataset.cat || '';
+        catWrap.querySelectorAll('.quick-cat-pill').forEach(b => b.classList.toggle('active', b === btn));
+        updateQuickList(container, state, input.value);
+      });
+    });
+  }
+
   updateQuickList(container, state, '');
 }
 
@@ -815,9 +835,12 @@ function updateQuickList(container, state, query) {
 
   // FAZ 15.10: Türkçe-duyarsız + typo toleranslı fuzzy arama (feedService ile tutarlı)
   let feeds = _allFeeds;
+  if (_quickCategory) {
+    feeds = feeds.filter(f => f.category === _quickCategory);
+  }
   if (query.trim()) {
     feeds = feeds.filter(f => feedMatchesQuery(f, query));
-  } else {
+  } else if (!_quickCategory) {
     // Arama boşken sık kullanılan yemleri en üste taşı
     const commonKeywords = ['yonca', 'mısır silajı', 'mısır tane', 'soya', 'süt yemi', 'premiks', 'saman', 'arpa'];
     const commonFeeds = [];

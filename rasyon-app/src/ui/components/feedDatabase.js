@@ -156,8 +156,8 @@ async function loadFeeds(container, state) {
     }
 
     tableContainer.innerHTML = `
-      <div class="feed-table-wrap">
-        <table class="feed-table">
+      <div class="feed-table-wrap sticky-table-wrap">
+        <table class="feed-table zebra-table">
           <thead>
             <tr>
               <th></th>

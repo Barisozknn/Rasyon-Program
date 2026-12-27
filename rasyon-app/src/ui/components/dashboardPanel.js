@@ -24,7 +24,7 @@ import { interpretDCAD } from '../../core/dcad.js';
 import { getSettings } from '../../data/settings.js';
 import { weightToDisplay, weightUnit, formatWeight } from '../unitFormat.js';
 import { escHtml, fmt } from '../utils.js';
-import { t, feedDisplayName } from '../i18n.js';
+import { t, feedDisplayName, getLanguage } from '../i18n.js';
 import { Chart, registerables } from 'chart.js';
 
 Chart.register(...registerables);
@@ -381,6 +381,11 @@ export async function renderDashboardPanel(container, state, options = {}) {
   const activeFarmId = getActiveFarmId();
   const activeFarm = activeFarmId ? await farmGetById(activeFarmId).catch(() => null) : null;
   const stockTracking = activeFarm?.stockTracking || {};
+  const settingsObj = getSettings();
+  const farmName = activeFarm?.name || settingsObj?.farm?.name || (getLanguage() === 'en' ? 'Default Farm' : 'Varsayılan Çiftlik');
+  const activeSysCode = activeFarm?.science || settingsObj?.science?.system || 'NASEM2021';
+  const activeSysLabel = activeSysCode === 'INRA2018' ? 'INRA 2018' : (activeSysCode === 'NRC2001' ? 'NRC 2001' : 'NASEM 2021');
+  const isEn = getLanguage() === 'en';
 
   // Hatırlatıcılar
   const reminders = buildReminders({ lastResult, observations, profiles, animal: lastAnimal, stockTracking, groups, rations, feedCostMap });
@@ -388,7 +393,7 @@ export async function renderDashboardPanel(container, state, options = {}) {
   container.innerHTML = `
     <div class="dashboard">
       <!-- 📖 Sekme Yardımı -->
-      <details class="tab-help-accordion" style="margin-bottom:0.75rem; grid-column: 1/-1">
+      <details class="tab-help-accordion" style="margin-bottom:0.25rem; grid-column: 1/-1">
         <summary style="cursor:pointer; font-weight:600; color:var(--primary); display:flex; align-items:center; gap:0.4rem">
           <i class="ti ti-info-circle"></i> ${t('common.tab_help_title')} <span style="font-size:0.75rem; font-weight:400; color:var(--text-muted); margin-left:auto">▾</span>
         </summary>
@@ -397,15 +402,83 @@ export async function renderDashboardPanel(container, state, options = {}) {
         </div>
       </details>
 
-      <!-- Hızlı İşlemler -->
+      <!-- Üst Çiftlik Özet Bandı (Compact Hero) -->
+      <div class="dash-hero">
+        <div class="dash-hero-left">
+          <div class="dash-hero-badges">
+            <span class="dash-hero-pill dash-hero-pill-sys" data-nav="settings" title="${isEn ? 'Change scientific system' : 'Bilim sistemini değiştir'}">
+              <i class="ti ti-flask"></i> ${escHtml(activeSysLabel)}
+            </span>
+            <span class="dash-hero-pill dash-hero-pill-herd">
+              <i class="ti ti-users"></i> ${totalAnimals.toLocaleString()} ${t('dashboard.head_unit')}
+            </span>
+            ${iofcEstimate ? `
+              <span class="dash-hero-pill dash-hero-pill-iofc">
+                <i class="ti ti-coins"></i> ${iofcEstimate.herd.toLocaleString(undefined, { maximumFractionDigits: 0 })} ₺/${isEn ? 'day' : 'gün'} IOFC
+              </span>
+            ` : ''}
+          </div>
+          <h2 class="dash-hero-title">
+            <i class="ti ti-building-warehouse"></i> ${escHtml(farmName)}
+          </h2>
+          <p class="dash-hero-sub">
+            ${profiles.length} ${t('dashboard.stat_profiles')} · ${groups.length} ${t('dashboard.stat_herd_groups')} · ${rations.length} ${t('dashboard.stat_saved_rations')}
+          </p>
+        </div>
+        <div class="dash-hero-actions">
+          <button type="button" class="btn btn-accent" data-nav="ration">
+            <i class="ti ti-scale"></i> ${t('dashboard.new_ration')}
+          </button>
+          <button type="button" class="btn btn-primary" data-nav="animal">
+            <i class="ti ti-clipboard-plus"></i> ${t('dashboard.new_profile')}
+          </button>
+        </div>
+      </div>
+
+      <!-- İkonlu Hızlı Aksiyon Kutuları -->
       <div class="card">
         <div class="card-title"><i class="ti ti-bolt"></i> ${t('dashboard.quick_actions')}</div>
-        <div class="dash-quick-actions">
-          <button class="btn btn-primary" data-nav="animal"><i class="ti ti-clipboard-plus"></i> ${t('dashboard.new_profile')} / ${t('dashboard.edit_profile')}</button>
-          <button class="btn btn-primary" data-nav="ration"><i class="ti ti-scale"></i> ${t('dashboard.new_ration')}</button>
-          <button class="btn btn-secondary" data-nav="herd"><i class="ti ti-users"></i> ${t('dashboard.herd_mode')}</button>
-          <button class="btn btn-secondary" data-nav="prices"><i class="ti ti-coins"></i> ${t('dashboard.update_prices')}</button>
-          <button class="btn btn-secondary" data-nav="observations"><i class="ti ti-report-analytics"></i> ${t('dashboard.new_observation')}</button>
+        <div class="dash-action-tiles">
+          <button type="button" class="dash-action-tile tile-emerald" data-nav="animal">
+            <span class="dash-tile-icon"><i class="ti ti-clipboard-plus"></i></span>
+            <span class="dash-tile-copy">
+              <strong>${t('dashboard.new_profile')} / ${t('dashboard.edit_profile')}</strong>
+              <small>${isEn ? 'Weight, yield, stage & BCS' : 'Canlı ağırlık, süt, dönem ve BCS'}</small>
+            </span>
+            <i class="ti ti-chevron-right dash-tile-arrow"></i>
+          </button>
+          <button type="button" class="dash-action-tile tile-amber" data-nav="ration">
+            <span class="dash-tile-icon"><i class="ti ti-scale"></i></span>
+            <span class="dash-tile-copy">
+              <strong>${t('dashboard.new_ration')}</strong>
+              <small>${isEn ? 'Pick feeds & solve least-cost TMR' : 'Yem seç ve en ekonomik rasyonu çöz'}</small>
+            </span>
+            <i class="ti ti-chevron-right dash-tile-arrow"></i>
+          </button>
+          <button type="button" class="dash-action-tile tile-emerald" data-nav="herd">
+            <span class="dash-tile-icon"><i class="ti ti-users"></i></span>
+            <span class="dash-tile-copy">
+              <strong>${t('dashboard.herd_mode')}</strong>
+              <small>${isEn ? 'Farm-wide TMR, IOFC & stock' : 'Tüm gruplar için TMR ve stok hesabı'}</small>
+            </span>
+            <i class="ti ti-chevron-right dash-tile-arrow"></i>
+          </button>
+          <button type="button" class="dash-action-tile tile-amber" data-nav="prices">
+            <span class="dash-tile-icon"><i class="ti ti-coins"></i></span>
+            <span class="dash-tile-copy">
+              <strong>${t('dashboard.update_prices')}</strong>
+              <small>${isEn ? 'Edit current feed ton prices' : 'Güncel yem ton fiyatlarını düzenle'}</small>
+            </span>
+            <i class="ti ti-chevron-right dash-tile-arrow"></i>
+          </button>
+          <button type="button" class="dash-action-tile tile-emerald" data-nav="observations">
+            <span class="dash-tile-icon"><i class="ti ti-report-analytics"></i></span>
+            <span class="dash-tile-copy">
+              <strong>${t('dashboard.new_observation')}</strong>
+              <small>${isEn ? 'Track milk, BCS & field trends' : 'Süt, BCS ve performans kaydı ekle'}</small>
+            </span>
+            <i class="ti ti-chevron-right dash-tile-arrow"></i>
+          </button>
         </div>
       </div>
 
@@ -494,6 +567,10 @@ export async function renderDashboardPanel(container, state, options = {}) {
       localStorage.setItem('dashIncludeDryInIofc', includeDry ? 'true' : 'false');
 
       // 1. Kayar animasyonu ve buton durumlarını anında tetikle
+      const scopeBar = container.querySelector('.dash-scope-bar');
+      if (scopeBar) {
+        scopeBar.setAttribute('data-scope-state', includeDry ? 'all' : 'lactating');
+      }
       const pillsContainer = container.querySelector('.dash-scope-pills');
       if (pillsContainer) {
         pillsContainer.setAttribute('data-active', includeDry ? 'all' : 'lactating');
@@ -531,7 +608,7 @@ export async function renderDashboardPanel(container, state, options = {}) {
 
 function renderScopeBar(includeDry, lactatingCount, totalCount) {
   return `
-    <div class="dash-scope-bar">
+    <div class="dash-scope-bar" data-scope-state="${includeDry ? 'all' : 'lactating'}">
       <div class="dash-scope-info">
         <i class="ti ti-adjustments-horizontal"></i>
         <span class="dash-scope-title">${t('dashboard.herd_calc_scope') || 'Sürü Hesaplama Kapsamı:'}</span>
@@ -1200,11 +1277,11 @@ function drawTrendChart(canvas, observations) {
         {
           label: t('dashboard.chart_milk'),
           data: myData,
-          borderColor: 'rgba(29,78,216,1)',
-          backgroundColor: 'rgba(29,78,216,0.14)',
-          borderWidth: 2,
+          borderColor: 'rgba(16,185,129,1)',
+          backgroundColor: 'rgba(16,185,129,0.16)',
+          borderWidth: 2.5,
           tension: 0.3,
-          pointRadius: 3,
+          pointRadius: 3.5,
           fill: true,
           yAxisID: 'y',
           spanGaps: true,
@@ -1212,11 +1289,11 @@ function drawTrendChart(canvas, observations) {
         {
           label: 'BCS',
           data: bcsData,
-          borderColor: 'rgba(217,119,6,1)',
-          backgroundColor: 'rgba(217,119,6,0.1)',
-          borderWidth: 2,
+          borderColor: 'rgba(245,158,11,1)',
+          backgroundColor: 'rgba(245,158,11,0.14)',
+          borderWidth: 2.5,
           tension: 0.3,
-          pointRadius: 3,
+          pointRadius: 3.5,
           fill: false,
           yAxisID: 'y1',
           spanGaps: true,
@@ -1224,8 +1301,8 @@ function drawTrendChart(canvas, observations) {
         {
           label: t('obs.col_dmi') || 'KMT (kg/g�n)',
           data: dmiData,
-          borderColor: 'rgba(16,185,129,1)',
-          backgroundColor: 'rgba(16,185,129,0.1)',
+          borderColor: 'rgba(14,165,233,1)',
+          backgroundColor: 'rgba(14,165,233,0.12)',
           borderWidth: 2,
           tension: 0.3,
           pointRadius: 3,
@@ -1368,11 +1445,11 @@ function renderFeedIntakeCard(intake, totalAnimals) {
 
       <!-- Kaba / Kesif Görsel Segment Çubuğu -->
       <div style="margin: 0.55rem 0 0.4rem 0;">
-        <div style="height: 16px; border-radius: 8px; overflow: hidden; display: flex; box-shadow: inset 0 1px 2px rgba(0,0,0,0.12); font-size: 0.65rem; font-weight: 700; color: #fff; line-height: 16px; text-align: center;">
-          <div style="width: ${intake.foragePct}%; background: #10b981; display: flex; align-items: center; justify-content: center; min-width: ${intake.foragePct > 0 ? '20px' : '0'}; transition: width 0.3s ease;" title="Kaba Yem: %${foragePctFormatted} (${forageTon} Ton/Gün)">
+        <div style="height: 18px; border-radius: 9px; overflow: hidden; display: flex; box-shadow: inset 0 1px 2px rgba(0,0,0,0.12); font-size: 0.67rem; font-weight: 700; line-height: 18px; text-align: center;">
+          <div style="width: ${intake.foragePct}%; background: linear-gradient(90deg, #10b981, #059669); color: #ffffff; display: flex; align-items: center; justify-content: center; min-width: ${intake.foragePct > 0 ? '20px' : '0'}; transition: width 0.3s ease;" title="Kaba Yem: %${foragePctFormatted} (${forageTon} Ton/Gün)">
             ${intake.foragePct >= 18 ? `%${Math.round(intake.foragePct)} Kaba` : ''}
           </div>
-          <div style="width: ${intake.concentratePct}%; background: #3b82f6; display: flex; align-items: center; justify-content: center; min-width: ${intake.concentratePct > 0 ? '20px' : '0'}; transition: width 0.3s ease;" title="Kesif Yem & Katkılar: %${concPctFormatted} (${concTon} Ton/Gün)">
+          <div style="width: ${intake.concentratePct}%; background: linear-gradient(90deg, #fbbf24, #f59e0b); color: #0a1322; display: flex; align-items: center; justify-content: center; min-width: ${intake.concentratePct > 0 ? '20px' : '0'}; transition: width 0.3s ease;" title="Kesif Yem & Katkılar: %${concPctFormatted} (${concTon} Ton/Gün)">
             ${intake.concentratePct >= 18 ? `%${Math.round(intake.concentratePct)} Kesif & Katkı` : ''}
           </div>
         </div>
@@ -1410,7 +1487,7 @@ function renderFeedCostCard(feedCostMap, forageCost, concentrateCost, otherCost)
         labels: [t('dashboard.forage_cost') || 'Kaba Yem', t('dashboard.conc_cost') || 'Kesif Yem', t('dashboard.other_cost') || 'Katkı/Diğer'],
         datasets: [{
           data: [forageCost, concentrateCost, otherCost],
-          backgroundColor: ['#10b981', '#3b82f6', '#f59e0b'],
+          backgroundColor: ['#10b981', '#f59e0b', '#38bdf8'],
           borderWidth: 0,
           cutout: '70%'
         }]
@@ -1430,10 +1507,14 @@ function renderFeedCostCard(feedCostMap, forageCost, concentrateCost, otherCost)
     });
   }, 100);
 
+  const foragePct = totalCost > 0 ? Math.round((forageCost / totalCost) * 100) : 0;
+  const concPct = totalCost > 0 ? Math.round((concentrateCost / totalCost) * 100) : 0;
+  const otherPct = totalCost > 0 ? Math.max(0, 100 - foragePct - concPct) : 0;
+
   return `
     <div class="dash-card">
       <div class="dash-card-title"><i class="ti ti-chart-pie"></i> ${t('dashboard.cost_breakdown') || 'Maliyet Dağılımı'}</div>
-      <div style="display:flex; gap:0.75rem; align-items:center; margin-top:0.5rem; min-width:0; overflow:hidden;">
+      <div style="display:flex; gap:0.75rem; align-items:center; margin-top:0.4rem; min-width:0; overflow:hidden;">
         <div style="width: 95px; height: 95px; position:relative; flex-shrink:0;">
           <canvas id="dash-feed-cost-chart"></canvas>
           <div style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); text-align:center; color:var(--text-main); line-height: 1.2; width: 100%;">
@@ -1453,7 +1534,12 @@ function renderFeedCostCard(feedCostMap, forageCost, concentrateCost, otherCost)
           </ul>
         </div>
       </div>
-      <div class="text-small text-muted mt-2" style="line-height:1.4; padding-top: 0.5rem; border-top: 1px solid var(--border-light, #eee);">
+      <div class="dash-cost-legend">
+        <span class="dash-cost-legend-item"><i class="dash-legend-dot" style="background:#10b981"></i>${t('dashboard.forage_cost') || 'Kaba Yem'} <b>%${foragePct}</b></span>
+        <span class="dash-cost-legend-item"><i class="dash-legend-dot" style="background:#f59e0b"></i>${t('dashboard.conc_cost') || 'Kesif Yem'} <b>%${concPct}</b></span>
+        <span class="dash-cost-legend-item"><i class="dash-legend-dot" style="background:#38bdf8"></i>${t('dashboard.other_cost') || 'Katkı/Diğer'} <b>%${otherPct}</b></span>
+      </div>
+      <div class="text-small text-muted mt-1" style="line-height:1.4; padding-top: 0.45rem; border-top: 1px solid var(--border);">
         ${t('dashboard.cost_note') || 'ⓘ Hesaplama: Sürü gruplarına atanan rasyonlar ile güncel yem fiyatları çaprazlanarak günlük toplam maliyet tahmin edilmiştir.'}
       </div>
     </div>`;

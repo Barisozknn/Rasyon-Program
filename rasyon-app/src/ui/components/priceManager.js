@@ -12,7 +12,7 @@ import { FEED_CATEGORIES, CATEGORY_LABELS_TR } from '../../data/feedService.js';
 import { TR_REGIONS, TR_REGION_IDS, adjustPriceForRegion, regionFlagshipFeeds } from '../../data/regionTemplates.js';
 import { feedBulkPut, priceHistorySnapshot, priceHistoryGetByFeed, priceHistoryDeleteByFeed } from '../../data/db.js';
 import { showToast, escHtml, fmt } from '../utils.js';
-import { t } from '../i18n.js';
+import { t, getLanguage } from '../i18n.js';
 import { isNativeApp, saveOrShareBlobNative } from '../../utils/nativePlatform.js';
 
 const catLabel = (cat) => { const k = `categories.${cat}`; const v = t(k); return v === k ? (CATEGORY_LABELS_TR[cat] || cat) : v; };
@@ -577,7 +577,7 @@ export async function renderPriceManager(container, state = null) {
           <button class="btn btn-secondary btn-sm" id="btn-clear-prices">
             ${t('pm.reset')}
           </button>
-          <button class="btn btn-primary btn-sm" id="btn-save-prices">
+          <button class="btn btn-accent btn-sm" id="btn-save-prices">
             ${t('pm.save')}
           </button>
         </div>
@@ -596,6 +596,24 @@ export async function renderPriceManager(container, state = null) {
       <div class="flex-between mt-2" style="font-size:13px;color:var(--text-muted)">
         <span id="pm-count"></span>
         <span id="pm-total-value"></span>
+      </div>
+    </div>
+
+    <!-- Yüzen Kaydet Çubuğu (Fiyat değişince alttan belirir) -->
+    <div id="pm-floating-bar" class="pm-floating-bar" aria-live="polite">
+      <div class="pm-floating-inner">
+        <div class="pm-floating-info">
+          <span class="pm-floating-badge" id="pm-floating-count">0</span>
+          <span class="pm-floating-label" id="pm-floating-label"></span>
+        </div>
+        <div class="pm-floating-actions">
+          <button type="button" class="btn btn-sm pm-floating-discard" id="pm-floating-discard">
+            <i class="ti ti-arrow-back-up"></i> ${getLanguage() === 'en' ? 'Discard' : 'Vazgeç'}
+          </button>
+          <button type="button" class="btn btn-sm btn-accent" id="pm-floating-save">
+            <i class="ti ti-device-floppy"></i> ${t('pm.save')}
+          </button>
+        </div>
       </div>
     </div>
 
@@ -631,10 +649,23 @@ export async function renderPriceManager(container, state = null) {
     const id = e.target.dataset.id;
     const val = parseFloat(e.target.value) || 0;
     _pendingChanges[id] = val;
-    e.target.style.borderColor = '#f9a825';
-    e.target.closest('tr').style.background = '#fffde7';
+    e.target.classList.add('pm-input-dirty');
+    e.target.closest('tr')?.classList.add('pm-row-dirty');
     container.querySelector('#pm-pending-notice').style.display = 'block';
     updateTotalValue(container);
+    updateFloatingSaveBar(container);
+  });
+
+  container.querySelector('#pm-floating-save')?.addEventListener('click', async () => {
+    await savePrices(container);
+  });
+
+  container.querySelector('#pm-floating-discard')?.addEventListener('click', () => {
+    _pendingChanges = {};
+    container.querySelector('#pm-pending-notice').style.display = 'none';
+    renderTable(container);
+    updateFloatingSaveBar(container);
+    showToast(getLanguage() === 'en' ? 'Unsaved price changes discarded.' : 'Kaydedilmemiş fiyat değişiklikleri geri alındı.', 'info');
   });
 
   let _searchDebounce = null;
@@ -981,6 +1012,7 @@ async function importPricesExcel(container) {
             container.querySelector('#pm-pending-notice').style.display = 'block';
             renderTable(container);
             updateTotalValue(container);
+            updateFloatingSaveBar(container);
           } else {
             showToast('Geçerli fiyat veya eşleşen ID bulunamadı.', 'warn');
           }
@@ -1018,8 +1050,8 @@ function renderTable(container) {
   }
 
   let html = `
-    <div style="overflow-x:auto">
-    <table class="data-table" style="width:100%">
+    <div class="feed-table-wrap sticky-table-wrap">
+    <table class="data-table feed-table zebra-table" style="width:100%">
       <thead>
         <tr>
           <th style="text-align:left;min-width:200px">${t('pm.col_name')}</th>
@@ -1038,9 +1070,9 @@ function renderTable(container) {
     const list = groups[cat];
     if (!list) continue;
     html += `
-      <tr style="background:var(--primary-light)">
-        <td colspan="7" style="font-weight:700;padding:6px 8px;font-size:13px;color:var(--primary)">
-          ${escHtml(catLabel(cat))} (${list.length})
+      <tr class="pm-cat-header-row">
+        <td colspan="7">
+          ${escHtml(catLabel(cat))} <span class="pm-cat-count">(${list.length})</span>
         </td>
       </tr>
     `;
@@ -1050,28 +1082,27 @@ function renderTable(container) {
         : (f.pricePerTon || 0);
       const hasPending = _pendingChanges[f.id] !== undefined;
       html += `
-        <tr data-feed-id="${escHtml(f.id)}" ${hasPending ? 'style="background:var(--below-bg)"' : ''}>
+        <tr data-feed-id="${escHtml(f.id)}" class="${hasPending ? 'pm-row-dirty' : ''}">
           <td>
             <div style="font-weight:500">${escHtml(f.name)}</div>
             ${f.nameEn ? `<div style="font-size:11px;color:var(--text-light)">${escHtml(f.nameEn)}</div>` : ''}
           </td>
           <td style="font-size:12px;color:var(--text-muted)">${escHtml(catLabel(f.category))}</td>
-          <td style="text-align:right">${fmt(f.dm, 0)}%</td>
-          <td style="text-align:right">${fmt(f.nel, 2)}</td>
-          <td style="text-align:right">${fmt(f.cp, 1)}%</td>
+          <td class="num">${fmt(f.dm, 0)}%</td>
+          <td class="num">${fmt(f.nel, 2)}</td>
+          <td class="num">${fmt(f.cp, 1)}%</td>
           <td>
             <div class="flex" style="justify-content:flex-end;align-items:center;gap:4px">
-              <input type="number" class="price-input" data-id="${escHtml(f.id)}"
+              <input type="number" class="price-input ${hasPending ? 'pm-input-dirty' : ''}" data-id="${escHtml(f.id)}"
                 value="${currentPrice}"
                 min="0" max="5000000" step="100"
-                style="width:90px;text-align:right;padding:3px 6px;border:1px solid ${hasPending ? '#f9a825' : '#ddd'};border-radius:4px;font-size:13px"
               />
               <span style="font-size:12px;color:var(--text-muted)">₺</span>
             </div>
           </td>
           <td style="text-align:center">
             <a href="#" class="pm-history-link" data-id="${escHtml(f.id)}" data-name="${escHtml(f.name)}"
-               style="color:var(--primary,#2d5f4a);text-decoration:underline;font-size:12px"
+               style="color:var(--primary);text-decoration:underline;font-size:12px"
                title="${t('pm.view_title')}">${t('pm.view')}</a>
           </td>
         </tr>
@@ -1084,6 +1115,22 @@ function renderTable(container) {
 
   container.querySelector('#pm-count').textContent = t('pm.n_shown', { n: feeds.length });
   updateTotalValue(container);
+  updateFloatingSaveBar(container);
+}
+
+function updateFloatingSaveBar(container) {
+  const bar = container.querySelector('#pm-floating-bar');
+  if (!bar) return;
+  const count = Object.keys(_pendingChanges).length;
+  const countEl = bar.querySelector('#pm-floating-count');
+  const labelEl = bar.querySelector('#pm-floating-label');
+  if (countEl) countEl.textContent = String(count);
+  if (labelEl) {
+    labelEl.textContent = getLanguage() === 'en'
+      ? `${count} feed price${count === 1 ? '' : 's'} modified`
+      : `${count} yem fiyatı güncellendi`;
+  }
+  bar.classList.toggle('visible', count > 0);
 }
 
 function updateTotalValue(container) {
@@ -1114,6 +1161,7 @@ function applyPreset(container) {
   showToast(t('pm.preset_applied', { n: applied, region: regionTxt }), 'info');
   renderTable(container);
   container.querySelector('#pm-pending-notice').style.display = 'block';
+  updateFloatingSaveBar(container);
 }
 
 function clearAllPrices(container) {
@@ -1124,6 +1172,7 @@ function clearAllPrices(container) {
   showToast(t('pm.all_reset'), 'info');
   renderTable(container);
   container.querySelector('#pm-pending-notice').style.display = 'block';
+  updateFloatingSaveBar(container);
 }
 
 async function savePrices(container) {
@@ -1160,6 +1209,7 @@ async function savePrices(container) {
     container.querySelector('#pm-pending-notice').style.display = 'none';
     showToast(t('pm.n_saved', { n: saved }), 'success');
     renderTable(container);
+    updateFloatingSaveBar(container);
   } catch (err) {
     showToast(t('pm.save_err') + err.message, 'error');
   } finally {

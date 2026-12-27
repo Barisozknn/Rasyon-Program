@@ -33,34 +33,37 @@
   <div class="status-bar-scrim" aria-hidden="true"></div>
   <div id="app">
     <!-- FAZ 21: Sol kenar menü (Veri Terminali) — masaüstü ana navigasyon -->
-    <aside class="app-sidebar">
+    <aside class="app-sidebar" id="app-sidebar">
       <div class="sidebar-brand">
         <span class="brand-icon"><i class="ti ti-leaf"></i></span>
         <span class="brand-text">RasyoMetri<small>NRC · NASEM · CNCPS v6.5</small></span>
+        <button type="button" class="sidebar-collapse-btn" id="sidebar-collapse-btn" title="Menüyü daralt / genişlet" aria-label="Menüyü daralt / genişlet">
+          <i class="ti ti-layout-sidebar-left-collapse"></i>
+        </button>
       </div>
       <nav class="sidebar-nav" aria-label="Ana navigasyon">
-        <button class="tab-btn active" data-tab="dashboard"><i class="ti ti-layout-dashboard tab-icon"></i><span
+        <button class="tab-btn active" data-tab="dashboard" title="Ana Sayfa"><i class="ti ti-layout-dashboard tab-icon"></i><span
             class="tab-label" data-i18n="tabs.dashboard">Ana Sayfa</span></button>
-        <button class="tab-btn" data-tab="animal"><i class="ti ti-clipboard-list tab-icon"></i><span
+        <button class="tab-btn" data-tab="animal" title="Hayvan Profili"><i class="ti ti-clipboard-list tab-icon"></i><span
             class="tab-label" data-i18n="tabs.animal">Hayvan Profili</span></button>
-        <button class="tab-btn" data-tab="feeds"><i class="ti ti-leaf tab-icon"></i><span class="tab-label" data-i18n="tabs.feeds">Yem
+        <button class="tab-btn" data-tab="feeds" title="Yem Veritabanı"><i class="ti ti-leaf tab-icon"></i><span class="tab-label" data-i18n="tabs.feeds">Yem
             Veritabanı</span></button>
-        <button class="tab-btn" data-tab="ration"><i class="ti ti-scale tab-icon"></i><span class="tab-label" data-i18n="tabs.ration">Rasyon
+        <button class="tab-btn" data-tab="ration" title="Rasyon Kurucu"><i class="ti ti-scale tab-icon"></i><span class="tab-label" data-i18n="tabs.ration">Rasyon
             Kurucu</span></button>
-        <button class="tab-btn" data-tab="results"><i class="ti ti-chart-bar tab-icon"></i><span
+        <button class="tab-btn" data-tab="results" title="Sonuçlar"><i class="ti ti-chart-bar tab-icon"></i><span
             class="tab-label" data-i18n="tabs.results">Sonuçlar</span><span class="results-badge" id="results-badge" style="display:none"><i
               class="ti ti-check"></i></span></button>
-        <button class="tab-btn" data-tab="herd"><i class="ti ti-users tab-icon"></i><span class="tab-label" data-i18n="tabs.herd">Çiftlik
+        <button class="tab-btn" data-tab="herd" title="Çiftlik Paneli"><i class="ti ti-users tab-icon"></i><span class="tab-label" data-i18n="tabs.herd">Çiftlik
             Paneli</span></button>
-        <button class="tab-btn" data-tab="prices"><i class="ti ti-coins tab-icon"></i><span class="tab-label" data-i18n="tabs.prices">Fiyat
+        <button class="tab-btn" data-tab="prices" title="Fiyat Yöneticisi"><i class="ti ti-coins tab-icon"></i><span class="tab-label" data-i18n="tabs.prices">Fiyat
             Yöneticisi</span></button>
-        <button class="tab-btn" data-tab="observations"><i class="ti ti-report-analytics tab-icon"></i><span
+        <button class="tab-btn" data-tab="observations" title="Saha Gözlem"><i class="ti ti-report-analytics tab-icon"></i><span
             class="tab-label" data-i18n="tabs.observations">Saha Gözlem</span></button>
-        <button class="tab-btn" data-tab="ai"><i class="ti ti-sparkles tab-icon"></i><span class="tab-label" data-i18n="tabs.ai">AI
+        <button class="tab-btn" data-tab="ai" title="AI Asistan"><i class="ti ti-sparkles tab-icon"></i><span class="tab-label" data-i18n="tabs.ai">AI
             Asistan</span></button>
-        <button class="tab-btn" data-tab="recommendations"><i class="ti ti-bulb tab-icon"></i><span
+        <button class="tab-btn" data-tab="recommendations" title="Tavsiyeler"><i class="ti ti-bulb tab-icon"></i><span
             class="tab-label" data-i18n="tabs.recommendations">Tavsiyeler</span></button>
-        <button class="tab-btn" data-tab="settings"><i class="ti ti-settings tab-icon"></i><span
+        <button class="tab-btn" data-tab="settings" title="Ayarlar"><i class="ti ti-settings tab-icon"></i><span
             class="tab-label" data-i18n="tabs.settings">Ayarlar</span></button>
       </nav>
       <div class="sidebar-footer">
@@ -79,6 +82,62 @@
       <header class="app-header safe-area-top">
         <div class="header-content">
           <h1 class="app-title"><span class="page-title">Ana Sayfa</span></h1>
+          <div class="topbar-weather-thi" id="topbar-weather-thi" data-thi-level="none">
+            <button type="button" class="tw-main-btn" id="tw-info-btn" aria-expanded="false" aria-haspopup="dialog" title="Canlı Hava Durumu &amp; THI">
+              <span class="tw-icon-wrap" aria-hidden="true">
+                <i class="ti ti-sun" id="tw-weather-icon"></i>
+                <span class="tw-live-dot" id="tw-live-dot"></span>
+              </span>
+              <span class="tw-metrics" id="tw-temp-hum">20°C · %50</span>
+              <span class="tw-sep" aria-hidden="true"></span>
+              <span class="tw-thi-badge" id="tw-thi-badge">THI 65.3 · Stres Yok</span>
+            </button>
+            <button type="button" class="tw-refresh-btn" id="tw-refresh-btn" title="Canlı hava durumunu güncelle" aria-label="Canlı hava durumunu güncelle">
+              <i class="ti ti-refresh"></i>
+            </button>
+
+            <div class="tw-popover hidden" id="tw-popover" role="dialog" aria-label="Hava Durumu ve THI">
+              <div class="tw-pop-head">
+                <div class="tw-pop-title">
+                  <i class="ti ti-temperature-sun"></i>
+                  <span id="tw-pop-heading">Hava Durumu &amp; THI</span>
+                </div>
+                <span class="tw-pop-source" id="tw-pop-source" data-source="manual">Manuel</span>
+              </div>
+              <div class="tw-pop-hero">
+                <div class="tw-pop-thi-num" id="tw-pop-thi-num">65.3</div>
+                <div class="tw-pop-thi-meta">
+                  <strong id="tw-pop-thi-label">Stres Yok</strong>
+                  <small id="tw-pop-impact">Konfor bölgesinde — KMT ve enerji kaybı yok</small>
+                </div>
+              </div>
+              <div class="tw-pop-tip hidden" id="tw-pop-tip"></div>
+              <div class="tw-pop-inputs">
+                <label class="tw-pop-field">
+                  <span id="tw-lbl-temp">Sıcaklık</span>
+                  <div class="tw-pop-input-wrap">
+                    <input type="number" id="tw-pop-temp" step="0.5" min="-30" max="55" value="20" />
+                    <span>°C</span>
+                  </div>
+                </label>
+                <label class="tw-pop-field">
+                  <span id="tw-lbl-hum">Bağıl Nem</span>
+                  <div class="tw-pop-input-wrap">
+                    <input type="number" id="tw-pop-hum" step="1" min="0" max="100" value="50" />
+                    <span>%</span>
+                  </div>
+                </label>
+              </div>
+              <div class="tw-pop-actions">
+                <button type="button" class="btn btn-accent btn-sm" id="tw-pop-fetch">
+                  <i class="ti ti-cloud-download"></i> <span id="tw-pop-fetch-lbl">Canlı Hava Çek</span>
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="tw-pop-settings">
+                  <i class="ti ti-map-pin"></i> <span id="tw-pop-settings-lbl">Konum</span>
+                </button>
+              </div>
+            </div>
+          </div>
           <div class="topbar-actions">
             <button class="farm-btn" id="farm-btn" type="button" title="Çiftlik" aria-label="Aktif çiftlik">
               <span class="farm-btn-icon"><i class="ti ti-building-warehouse"></i></span>
@@ -209,7 +268,7 @@
         <i class="ti ti-download"></i> <span data-i18n="pwa.new_version">Yeni bir sürüm hazır!</span>
       </div>
       <div class="pwa-actions">
-        <button id="pwa-refresh" class="btn btn-primary btn-sm" data-i18n="pwa.refresh">Yenile</button>
+        <button id="pwa-refresh" class="btn btn-accent btn-sm" data-i18n="pwa.refresh">Yenile</button>
         <button id="pwa-close" class="btn btn-secondary btn-sm" data-i18n="pwa.close">Kapat</button>
       </div>
     </div>

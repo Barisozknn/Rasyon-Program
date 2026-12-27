@@ -71,19 +71,19 @@ function drawObservationCharts(observations, analysis) {
           {
             label: t('obs.chart_milk'), yAxisID: 'y',
             data: series.map(o => Number.isFinite(o.milkYield) ? o.milkYield : null),
-            borderColor: 'rgba(29,78,216,1)', backgroundColor: 'rgba(29,78,216,0.12)',
-            borderWidth: 2, tension: 0.3, pointRadius: 3, fill: true, spanGaps: true,
+            borderColor: 'rgba(16,185,129,1)', backgroundColor: 'rgba(16,185,129,0.14)',
+            borderWidth: 2.5, tension: 0.3, pointRadius: 3.5, fill: true, spanGaps: true,
           },
           {
             label: t('obs.chart_real_dmi'), yAxisID: 'y',
             data: series.map(o => Number.isFinite(o.dmiActual) ? o.dmiActual : null),
-            borderColor: 'rgba(240,165,0,1)', backgroundColor: 'rgba(240,165,0,0.10)',
-            borderWidth: 2, tension: 0.3, pointRadius: 3, borderDash: [5, 4], fill: false, spanGaps: true,
+            borderColor: 'rgba(245,158,11,1)', backgroundColor: 'rgba(245,158,11,0.12)',
+            borderWidth: 2.5, tension: 0.3, pointRadius: 3.5, borderDash: [5, 4], fill: false, spanGaps: true,
           },
           {
             label: t('obs.chart_bcs'), yAxisID: 'y1',
             data: series.map(o => Number.isFinite(o.bcs) ? o.bcs : null),
-            borderColor: 'rgba(58,134,208,1)', backgroundColor: 'rgba(58,134,208,0.10)',
+            borderColor: 'rgba(14,165,233,1)', backgroundColor: 'rgba(14,165,233,0.10)',
             borderWidth: 2, tension: 0.3, pointRadius: 3, fill: false, spanGaps: true,
           },
         ],
@@ -116,8 +116,8 @@ function drawObservationCharts(observations, analysis) {
       data: {
         labels: cats,
         datasets: [
-          { label: t('obs.chart_pred'), data: predicted, backgroundColor: 'rgba(58,134,208,0.7)', borderRadius: 3 },
-          { label: t('obs.chart_actual'), data: actual, backgroundColor: 'rgba(29,78,216,0.75)', borderRadius: 3 },
+          { label: t('obs.chart_pred'), data: predicted, backgroundColor: 'rgba(245,158,11,0.82)', borderRadius: 5 },
+          { label: t('obs.chart_actual'), data: actual, backgroundColor: 'rgba(16,185,129,0.85)', borderRadius: 5 },
         ],
       },
       options: {
@@ -215,58 +215,87 @@ export async function renderObservationsPanel(container, state, navParams = null
         <input type="file" id="obs-csv-upload" accept=".csv,.json" style="display:none;" />
       </div>
       <form id="obs-form" novalidate>
-        <div class="form-grid">
-          <div class="form-group">
-            <label>${t('obs.date')}</label>
-            <input type="date" name="date" value="${new Date().toISOString().slice(0, 10)}" required />
+        <div class="form-section">
+          <div class="form-grid-5">
+            <div class="form-group">
+              <label>${t('obs.date')}</label>
+              <input type="date" name="date" value="${new Date().toISOString().slice(0, 10)}" required />
+            </div>
+            <div class="form-group">
+              <label>${t('obs.milk')}</label>
+              <div class="input-unit-wrap" data-unit-size="lg">
+                <input type="number" class="has-unit" name="milkYield" min="0" max="80" step="0.5" placeholder="${t('obs.milk_ph')}" required />
+                <span class="input-unit">${t('ration.kg_per_day')}</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('obs.fat')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" name="milkFat" min="2" max="6" step="0.1" placeholder="${t('obs.fat_ph')}" />
+                <span class="input-unit">%</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('obs.protein')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" name="milkProtein" min="2" max="4.5" step="0.1" placeholder="${t('obs.protein_ph')}" />
+                <span class="input-unit">%</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('obs.bcs')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" name="bcs" min="1" max="5" step="0.25" placeholder="${t('obs.bcs_ph')}" />
+                <span class="input-unit">/ 5</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('obs.dmi')}</label>
+              <div class="input-unit-wrap" data-unit-size="lg">
+                <input type="number" class="has-unit" name="dmiActual" min="5" max="40" step="0.5" placeholder="${t('obs.dmi_ph')}" />
+                <span class="input-unit">${t('ration.kg_per_day')}</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('obs.methane')}</label>
+              <div class="input-unit-wrap" data-unit-size="lg">
+                <input type="number" class="has-unit" name="methane" min="0" max="1000" step="1" placeholder="${t('obs.methane_ph')}" />
+                <span class="input-unit">g${t('common.per_day')}</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('obs.rumen_ph')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" name="rumenPh" min="4" max="7.5" step="0.01" placeholder="${t('obs.rumen_ph_ph')}" />
+                <span class="input-unit">pH</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('obs.mun') || 'MUN (mg/dL)'}</label>
+              <div class="input-unit-wrap" data-unit-size="lg">
+                <input type="number" class="has-unit" name="mun" min="0" max="40" step="0.1" placeholder="10-16" />
+                <span class="input-unit">mg/dL</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label style="display:flex; align-items:center; gap:0.25rem;">
+                ${t('obs.manure_score') || 'Dışkı Skoru'}
+                <i class="ti ti-info-circle text-primary" style="cursor:pointer;" title="Skor detaylarını görmek için tıklayın" onclick="alert('Dışkı Skoru (1-5)\\n\\n1: Çok cıvık, su gibi (Asidoz/İshal)\\n2: İnce, cıvık, vıcık vıcık (Hızlı rumen geçişi, taze bahar otu)\\n3: İDEAL. Lapa gibi, ortası hafif çukur, yavaşça yayılır (Sağlıklı rumen)\\n4: Koyu ve kuru, üst üste katmanlanır (Geç laktasyon, yüksek kaba yem)\\n5: Çok sert ve kuru topaklar (Susuzluk, tıkanıklık, aşırı düşük kalite kaba yem)')"></i>
+              </label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" name="manureScore" min="1" max="5" step="0.25" placeholder="1-5" />
+                <span class="input-unit">/ 5</span>
+              </div>
+            </div>
+            <div class="form-group full-width">
+              <label>${t('obs.notes')}</label>
+              <input type="text" name="notes" placeholder="${t('obs.notes_ph')}" />
+            </div>
           </div>
-          <div class="form-group">
-            <label>${t('obs.milk')}</label>
-            <input type="number" name="milkYield" min="0" max="80" step="0.5" placeholder="${t('obs.milk_ph')}" required />
+          <div class="flex gap-1 mt-2">
+            <button type="submit" class="btn btn-accent btn-sm"><i class="ti ti-device-floppy"></i> ${t('obs.save_obs')}</button>
+            <button type="button" class="btn btn-danger btn-sm" id="btn-clear-obs">${t('obs.clear_obs')}</button>
           </div>
-          <div class="form-group">
-            <label>${t('obs.fat')}</label>
-            <input type="number" name="milkFat" min="2" max="6" step="0.1" placeholder="${t('obs.fat_ph')}" />
-          </div>
-          <div class="form-group">
-            <label>${t('obs.protein')}</label>
-            <input type="number" name="milkProtein" min="2" max="4.5" step="0.1" placeholder="${t('obs.protein_ph')}" />
-          </div>
-          <div class="form-group">
-            <label>${t('obs.bcs')}</label>
-            <input type="number" name="bcs" min="1" max="5" step="0.25" placeholder="${t('obs.bcs_ph')}" />
-          </div>
-          <div class="form-group">
-            <label>${t('obs.dmi')}</label>
-            <input type="number" name="dmiActual" min="5" max="40" step="0.5" placeholder="${t('obs.dmi_ph')}" />
-          </div>
-          <div class="form-group">
-            <label>${t('obs.methane')}</label>
-            <input type="number" name="methane" min="0" max="1000" step="1" placeholder="${t('obs.methane_ph')}" />
-          </div>
-          <div class="form-group">
-            <label>${t('obs.rumen_ph')}</label>
-            <input type="number" name="rumenPh" min="4" max="7.5" step="0.01" placeholder="${t('obs.rumen_ph_ph')}" />
-          </div>
-          <div class="form-group">
-            <label>${t('obs.mun') || 'MUN (mg/dL)'}</label>
-            <input type="number" name="mun" min="0" max="40" step="0.1" placeholder="10-16" />
-          </div>
-          <div class="form-group">
-            <label style="display:flex; align-items:center; gap:0.25rem;">
-              ${t('obs.manure_score') || 'Dışkı Skoru'}
-              <i class="ti ti-info-circle text-primary" style="cursor:pointer;" title="Skor detaylarını görmek için tıklayın" onclick="alert('Dışkı Skoru (1-5)\\n\\n1: Çok cıvık, su gibi (Asidoz/İshal)\\n2: İnce, cıvık, vıcık vıcık (Hızlı rumen geçişi, taze bahar otu)\\n3: İDEAL. Lapa gibi, ortası hafif çukur, yavaşça yayılır (Sağlıklı rumen)\\n4: Koyu ve kuru, üst üste katmanlanır (Geç laktasyon, yüksek kaba yem)\\n5: Çok sert ve kuru topaklar (Susuzluk, tıkanıklık, aşırı düşük kalite kaba yem)')"></i>
-            </label>
-            <input type="number" name="manureScore" min="1" max="5" step="0.25" placeholder="1-5" />
-          </div>
-          <div class="form-group full-width">
-            <label>${t('obs.notes')}</label>
-            <input type="text" name="notes" placeholder="${t('obs.notes_ph')}" />
-          </div>
-        </div>
-        <div class="flex gap-1 mt-1">
-          <button type="submit" class="btn btn-primary btn-sm">${t('obs.save_obs')}</button>
-          <button type="button" class="btn btn-danger btn-sm" id="btn-clear-obs">${t('obs.clear_obs')}</button>
         </div>
       </form>
     </div>

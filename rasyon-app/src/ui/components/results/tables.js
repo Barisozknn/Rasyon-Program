@@ -75,6 +75,53 @@ export function renderRationItemsTable(items, dmi) {
     </div>`;
 }
 
+/** Diagnostik satırı için mini hedef çubuğu (zümrüt / turuncu / kırmızı) üretir. */
+function renderDiagGauge(d) {
+  const val = Number(d.value);
+  const hasMin = Number.isFinite(d.min);
+  const hasMax = Number.isFinite(d.max);
+  if (!Number.isFinite(val) || (!hasMin && !hasMax)) return '';
+
+  const clamp = (x) => Math.max(4, Math.min(96, x));
+  let zoneLeft = 0;
+  let zoneWidth = 100;
+  let markerPct = 50;
+
+  if (hasMin && hasMax && d.max > d.min) {
+    const span = d.max - d.min;
+    const lo = d.min - span * 0.45;
+    const hi = d.max + span * 0.45;
+    const total = hi - lo || 1;
+    zoneLeft = ((d.min - lo) / total) * 100;
+    zoneWidth = ((d.max - d.min) / total) * 100;
+    markerPct = clamp(((val - lo) / total) * 100);
+  } else if (hasMin) {
+    const ref = Math.max(Math.abs(d.min), 1);
+    const lo = d.min >= 0 ? 0 : d.min - ref * 0.5;
+    const hi = d.min + ref * 0.45;
+    const total = hi - lo || 1;
+    zoneLeft = clamp(((d.min - lo) / total) * 100);
+    zoneWidth = 100 - zoneLeft;
+    markerPct = clamp(((val - lo) / total) * 100);
+  } else if (hasMax) {
+    const ref = Math.max(Math.abs(d.max), 1);
+    const lo = d.max >= 0 ? 0 : d.max - ref * 0.5;
+    const hi = d.max + ref * 0.35;
+    const total = hi - lo || 1;
+    zoneLeft = 0;
+    zoneWidth = clamp(((d.max - lo) / total) * 100);
+    markerPct = clamp(((val - lo) / total) * 100);
+  }
+
+  const st = d.status === 'below' ? 'below' : (d.status === 'above' ? 'above' : 'ok');
+  return `
+    <span class="diag-gauge diag-gauge-${st}" aria-hidden="true">
+      <span class="diag-gauge-zone" style="left:${zoneLeft.toFixed(1)}%; width:${zoneWidth.toFixed(1)}%"></span>
+      <span class="diag-gauge-fill" style="width:${markerPct.toFixed(1)}%"></span>
+      <span class="diag-gauge-dot" style="left:${markerPct.toFixed(1)}%"></span>
+    </span>`;
+}
+
 export function renderDiagnostics(diagnostics, requirements) {
   if (!diagnostics || diagnostics.length === 0) return `<p class="text-muted">${t('results.no_data')}</p>`;
 
@@ -99,7 +146,12 @@ export function renderDiagnostics(diagnostics, requirements) {
               <td class="num">${fmt(d.value)}</td>
               <td class="num">${d.min !== undefined ? fmt(d.min) : '—'}</td>
               <td class="num">${d.max !== undefined ? fmt(d.max) : '—'}</td>
-              <td><span class="status-${d.status}">${statusLabel[d.status] ?? d.status}</span></td>
+              <td>
+                <div class="diag-status-cell">
+                  ${renderDiagGauge(d)}
+                  <span class="status-${d.status}">${statusLabel[d.status] ?? d.status}</span>
+                </div>
+              </td>
             </tr>`).join('')}
         </tbody>
       </table>

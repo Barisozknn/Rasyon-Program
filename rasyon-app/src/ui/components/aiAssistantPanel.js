@@ -1,4 +1,4 @@
-import { t } from '../i18n.js';
+import { t, getLanguage } from '../i18n.js';
 import { askGemini, fetchAiQuota, DAILY_AI_LIMIT } from '../../core/aiService.js';
 import { showToast, escHtml } from '../utils.js';
 import { marked } from 'marked';
@@ -159,7 +159,7 @@ export async function renderAiAssistantPanel(container) {
         <p style="color: var(--text-secondary); max-width: 400px; margin-bottom: 2rem; line-height: 1.6;">
           Yapay zeka asistanını kullanabilmek ve günlük soru hakkınızı yönetebilmek için lütfen hesabınıza giriş yapın.
         </p>
-        <button class="btn btn-primary" id="ai-login-btn" style="padding: 0.75rem 2rem; font-size: 1.1rem; border-radius: 2rem; cursor: pointer;">
+        <button class="btn btn-accent" id="ai-login-btn" style="padding: 0.75rem 2rem; font-size: 1.05rem; border-radius: 2rem; cursor: pointer;">
           <i class="ti ti-login"></i> Giriş Yap / Kayıt Ol
         </button>
       </div>
@@ -201,7 +201,7 @@ export async function renderAiAssistantPanel(container) {
       .custom-toggle-switch input[type="checkbox"] { display: none; }
       .custom-toggle-switch-bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: #e8e8e8; border-radius: 20px; transition: all 0.3s ease-in-out; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1); }
       .custom-toggle-switch-handle { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; background-color: #fff; border-radius: 50%; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2); transition: transform 0.3s cubic-bezier(0.4, 0.0, 0.2, 1); }
-      .custom-toggle-switch input[type="checkbox"]:checked ~ .custom-toggle-switch-bg { background-color: #0d6efd; }
+      .custom-toggle-switch input[type="checkbox"]:checked ~ .custom-toggle-switch-bg { background-color: var(--emerald, #10b981); }
       .custom-toggle-switch input[type="checkbox"]:checked ~ .custom-toggle-switch-bg .custom-toggle-switch-handle { transform: translateX(20px); }
       @keyframes mic-pulse { 0% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.2); opacity: 0.7; } 100% { transform: scale(1); opacity: 1; } }
       .mic-recording i { animation: mic-pulse 1.5s infinite; color: #fff; }
@@ -214,7 +214,7 @@ export async function renderAiAssistantPanel(container) {
           <h4 class="m-0 d-flex align-items-center gap-2" style="font-weight: bold;"><i class="ti ti-message-circle-2"></i> ${t('ai.chats_title')}</h4>
           <button id="aiCloseSidebarBtn" class="btn btn-icon p-0" style="background: transparent; border:none; color: var(--text-primary);"><i class="ti ti-x" style="font-size: 1.5rem;"></i></button>
         </div>
-        <button id="aiNewChatBtn" class="btn btn-primary w-100 mb-3" style="margin-bottom: 1rem; background-color: #1c5237; border-color: #1c5237; border-radius: 1rem; padding: 0.75rem;">
+        <button id="aiNewChatBtn" class="btn btn-primary w-100 mb-3" style="margin-bottom: 1rem; border-radius: 1rem; padding: 0.75rem;">
           <i class="ti ti-plus"></i> ${t('ai.new_chat')}
         </button>
         <div id="aiChatList" class="ai-chat-list">
@@ -251,7 +251,7 @@ export async function renderAiAssistantPanel(container) {
               <i class="ti ti-microphone" style="font-size: 1.25rem;"></i>
             </button>
             
-            <button id="aiSendBtn" class="btn btn-primary" title="${t('ai.send')}" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 50%; padding: 0; flex-shrink: 0;">
+            <button id="aiSendBtn" class="btn btn-accent" title="${t('ai.send')}" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 50%; padding: 0; flex-shrink: 0;">
               <i class="ti ti-send" style="font-size: 1.25rem;"></i>
             </button>
           </div>
@@ -370,13 +370,46 @@ export async function renderAiAssistantPanel(container) {
     const messages = activeChat ? (activeChat.messages || []) : [];
 
     if (messages.length === 0) {
+      const isEn = getLanguage() === 'en';
+      const prompts = isEn
+        ? [
+            { icon: 'ti-activity-heartbeat', tone: 'amber',   q: 'Is there an acidosis (SARA) risk in my latest ration?' },
+            { icon: 'ti-coins',              tone: 'emerald', q: 'How can I reduce my daily feed cost safely?' },
+            { icon: 'ti-shield-check',       tone: 'amber',   q: 'Check dry-cow DCAD and milk fever risk in my herd' },
+            { icon: 'ti-chart-line',         tone: 'emerald', q: 'Summarize my herd performance and observation trends' },
+          ]
+        : [
+            { icon: 'ti-activity-heartbeat', tone: 'amber',   q: 'Son rasyonumda asidoz (SARA) riski var mı?' },
+            { icon: 'ti-coins',              tone: 'emerald', q: 'Yem maliyetini düşürmek için ne önerirsin?' },
+            { icon: 'ti-shield-check',       tone: 'amber',   q: 'Kuru dönem DCAD ve süt humması riskini kontrol et' },
+            { icon: 'ti-chart-line',         tone: 'emerald', q: 'Sürü performansımı ve gözlem trendlerimi özetle' },
+          ];
+
       chatHistoryEl.insertAdjacentHTML('beforeend', `
         <div class="ai-empty-state">
-          <i class="ti ti-sparkles"></i>
-          <p>${t('ai.welcome_title')}</p>
-          <p style="font-size:0.8rem; opacity:0.7;">${t('ai.welcome_subtitle')}</p>
+          <div class="ai-empty-orb"><i class="ti ti-sparkles"></i></div>
+          <p class="ai-empty-title">${t('ai.welcome_title')}</p>
+          <p class="ai-empty-sub">${t('ai.welcome_subtitle')}</p>
+          <div class="ai-prompt-chips">
+            ${prompts.map(p => `
+              <button type="button" class="ai-prompt-chip chip-${p.tone}" data-prompt="${escHtml(p.q)}">
+                <span class="ai-chip-icon"><i class="ti ${p.icon}"></i></span>
+                <span class="ai-chip-text">${escHtml(p.q)}</span>
+                <i class="ti ti-arrow-up-right ai-chip-arrow"></i>
+              </button>
+            `).join('')}
+          </div>
         </div>
       `);
+
+      chatHistoryEl.querySelectorAll('.ai-prompt-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          const q = chip.dataset.prompt;
+          if (!q || !chatInput) return;
+          chatInput.value = q;
+          sendMessage();
+        });
+      });
       return;
     }
 

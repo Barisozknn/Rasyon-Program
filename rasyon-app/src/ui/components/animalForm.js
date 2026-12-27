@@ -10,7 +10,7 @@ import { getSettings } from '../../data/settings.js';
 import { fetchCurrentWeather } from '../../core/weatherApi.js';
 import { showToast, escHtml } from '../utils.js';
 import { validateFormElement, attachLiveValidation, summarizeErrors } from '../validation.js';
-import { t } from '../i18n.js';
+import { t, getLanguage } from '../i18n.js';
 
 // FAZ 15.9 — Hayvan profili formu alan eşlemesi (input name → FIELD_RULES anahtarı)
 const ANIMAL_FIELD_BINDINGS = [
@@ -58,37 +58,39 @@ export async function renderAnimalForm(container, state) {
     <!-- Profil & Sürü Yönetimi Kartı -->
     <div class="card">
       <div class="card-title">${t('animal.profile_mgmt')}</div>
-      <div class="form-grid">
-        <div class="form-group">
-          <label>${t('animal.load_profile')}</label>
-          <select id="profile-select">
-            <option value="">${t('animal.new_profile_opt')}</option>
-            ${profiles.map(p => `<option value="${escHtml(p.id)}" ${state.animal._profileId === p.id ? 'selected' : ''}>
-              ${escHtml(p.name)} ${p.groupId ? `[${escHtml(groupName(p.groupId, groups))}]` : ''}
-            </option>`).join('')}
-          </select>
-          <span class="hint">${t('animal.saved_profiles', { n: profiles.length })}</span>
+      <div class="form-section">
+        <div class="form-grid-3">
+          <div class="form-group">
+            <label>${t('animal.load_profile')}</label>
+            <select id="profile-select">
+              <option value="">${t('animal.new_profile_opt')}</option>
+              ${profiles.map(p => `<option value="${escHtml(p.id)}" ${state.animal._profileId === p.id ? 'selected' : ''}>
+                ${escHtml(p.name)} ${p.groupId ? `[${escHtml(groupName(p.groupId, groups))}]` : ''}
+              </option>`).join('')}
+            </select>
+            <span class="hint">${t('animal.saved_profiles', { n: profiles.length })}</span>
+          </div>
+          <div class="form-group">
+            <label>${t('animal.profile_name')}</label>
+            <input type="text" id="profile-name" value="${escHtml(state.animal.name || '')}" placeholder="${t('animal.profile_name_ph')}" />
+          </div>
+          <div class="form-group">
+            <label>${t('animal.herd_group')}</label>
+            <select id="profile-group">
+              <option value="">${t('animal.no_group')}</option>
+              ${groups.map(g => `<option value="${escHtml(g.id)}" ${state.animal.groupId === g.id ? 'selected' : ''}>
+                ${escHtml(g.name)} (${g.animalCount || 0} ${t('dashboard.head_unit')})
+              </option>`).join('')}
+            </select>
+          </div>
         </div>
-        <div class="form-group">
-          <label>${t('animal.profile_name')}</label>
-          <input type="text" id="profile-name" value="${escHtml(state.animal.name || '')}" placeholder="${t('animal.profile_name_ph')}" />
+        <div class="btn-row mt-2">
+          <button type="button" class="btn btn-primary btn-sm" id="profile-save"><i class="ti ti-device-floppy"></i> ${t('animal.save_profile')}</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="profile-new"><i class="ti ti-plus"></i> ${t('animal.new')}</button>
+          <button type="button" class="btn btn-danger btn-sm" id="profile-delete" ${state.animal._profileId ? '' : 'disabled'}><i class="ti ti-trash"></i> ${t('animal.delete')}</button>
+          <span class="spacer"></span>
+          <button type="button" class="btn btn-secondary btn-sm" id="herd-manage"><i class="ti ti-users"></i> ${t('animal.manage_herds')}</button>
         </div>
-        <div class="form-group">
-          <label>${t('animal.herd_group')}</label>
-          <select id="profile-group">
-            <option value="">${t('animal.no_group')}</option>
-            ${groups.map(g => `<option value="${escHtml(g.id)}" ${state.animal.groupId === g.id ? 'selected' : ''}>
-              ${escHtml(g.name)} (${g.animalCount || 0} ${t('dashboard.head_unit')})
-            </option>`).join('')}
-          </select>
-        </div>
-      </div>
-      <div class="btn-row mt-1">
-        <button type="button" class="btn btn-primary btn-sm" id="profile-save"><i class="ti ti-device-floppy"></i> ${t('animal.save_profile')}</button>
-        <button type="button" class="btn btn-secondary btn-sm" id="profile-new"><i class="ti ti-plus"></i> ${t('animal.new')}</button>
-        <button type="button" class="btn btn-danger btn-sm" id="profile-delete" ${state.animal._profileId ? '' : 'disabled'}><i class="ti ti-trash"></i> ${t('animal.delete')}</button>
-        <span class="spacer"></span>
-        <button type="button" class="btn btn-secondary btn-sm" id="herd-manage"><i class="ti ti-users"></i> ${t('animal.manage_herds')}</button>
       </div>
       <div id="herd-manager" style="display:none; margin-top:1rem"></div>
     </div>
@@ -96,95 +98,175 @@ export async function renderAnimalForm(container, state) {
     <div class="card mt-2">
       <div class="card-title">${t('animal.title')}</div>
       <form id="animal-form" novalidate>
-        <div class="form-subhead"><i class="ti ti-droplet"></i> ${t('animal.sec_basic')}</div>
-        <div class="form-grid">
-          <div class="form-group">
-            <label>${t('animal.bw')}</label>
-            <input type="number" name="bw" min="50" max="1500" step="5" value="${state.animal.bw}" required />
-            <span class="hint">${t('animal.bw_hint')}</span>
+        <!-- Bölüm 1: Temel & Süt Parametreleri -->
+        <div class="form-section">
+          <div class="form-section-head">
+            <span class="form-section-icon"><i class="ti ti-droplet"></i></span>
+            <span class="form-section-title">${t('animal.sec_basic')}</span>
           </div>
-          <div class="form-group">
-            <label>${t('animal.milk_yield')}</label>
-            <input type="number" name="milkYield" min="0" max="150" step="0.5" value="${state.animal.milkYield}" required />
-          </div>
-          <div class="form-group">
-            <label>${t('animal.milk_fat')}</label>
-            <input type="number" name="milkFat" min="0" max="15" step="0.05" value="${state.animal.milkFat}" required />
-          </div>
-          <div class="form-group">
-            <label>${t('animal.milk_protein')}</label>
-            <input type="number" name="milkProtein" min="0" max="10" step="0.05" value="${state.animal.milkProtein}" required />
-          </div>
-          <div class="form-group">
-            <label>${t('animal.milk_lactose')}</label>
-            <input type="number" name="milkLactose" min="0" max="10" step="0.05" value="${state.animal.milkLactose ?? ''}" placeholder="${t('animal.lactose_ph')}" />
-            <span class="hint">${t('animal.lactose_hint')}</span>
-          </div>
-        </div>
-
-        <div class="form-subhead"><i class="ti ti-clipboard-list"></i> ${t('animal.sec_animal')}</div>
-        <div class="form-grid">
-          <div class="form-group full-width">
-            <label>${t('animal.lactation_stage')}</label>
-            <select name="lactationStage">
-              <option value="early"      ${(state.animal.lactationStage ?? 'early') === 'early' ? 'selected' : ''}>${t('animal.stage_early_opt')}</option>
-              <option value="mid"        ${state.animal.lactationStage === 'mid' ? 'selected' : ''}>${t('animal.stage_mid_opt')}</option>
-              <option value="late"       ${state.animal.lactationStage === 'late' ? 'selected' : ''}>${t('animal.stage_late_opt')}</option>
-              <option value="far_off"    ${state.animal.lactationStage === 'far_off' ? 'selected' : ''}>${t('animal.stage_faroff_opt')}</option>
-              <option value="close_up"   ${state.animal.lactationStage === 'close_up' ? 'selected' : ''}>${t('animal.stage_closeup_opt')}</option>
-            </select>
-            <span class="hint" id="stage-hint">${t('animal.stage_hint')}</span>
-          </div>
-          <div class="form-group">
-            <label>${t('animal.breed')}</label>
-            <select name="breed">
-              <option value="Holstein"     ${(state.animal.breed ?? 'Holstein') === 'Holstein' ? 'selected' : ''}>${t('animal.breed_holstein')}</option>
-              <option value="Jersey"       ${state.animal.breed === 'Jersey' ? 'selected' : ''}>Jersey</option>
-              <option value="Simental"     ${state.animal.breed === 'Simental' ? 'selected' : ''}>Simental</option>
-              <option value="Montofon"     ${state.animal.breed === 'Montofon' ? 'selected' : ''}>Montofon (Braunvieh)</option>
-              <option value="BrownSwiss"   ${state.animal.breed === 'BrownSwiss' ? 'selected' : ''}>Brown Swiss</option>
-              <option value="Other"        ${state.animal.breed === 'Other' ? 'selected' : ''}>${t('animal.breed_other')}</option>
-            </select>
-            <span class="hint">${t('animal.breed_hint')}</span>
-          </div>
-          <div class="form-group">
-            <label>${t('animal.parity')}</label>
-            <select name="parity">
-              <option value="1" ${state.animal.parity === 1 ? 'selected' : ''}>${t('animal.parity_1')}</option>
-              <option value="2" ${state.animal.parity === 2 ? 'selected' : ''}>${t('animal.parity_2')}</option>
-              <option value="3" ${state.animal.parity >= 3 ? 'selected' : ''}>${t('animal.parity_3')}</option>
-            </select>
-            <span class="hint">${t('animal.parity_hint')}</span>
-          </div>
-          <div class="form-group" id="adg-group" style="${state.animal.parity === 1 ? '' : 'display:none'}">
-            <label>${t('animal.target_adg')}</label>
-            <input type="number" name="targetADG" min="0" max="3" step="0.05" value="${state.animal.targetADG ?? ''}" placeholder="${t('animal.adg_ph')}" />
-            <span class="hint">${t('animal.adg_hint')}</span>
-          </div>
-          <div class="form-group">
-            <label>${t('animal.dim')}</label>
-            <input type="number" name="dim" min="${DIM_RANGES[state.animal.lactationStage]?.min ?? 1}" max="${DIM_RANGES[state.animal.lactationStage]?.max ?? 500}" step="1" value="${state.animal.dim}" required />
-            <span class="hint" id="dim-hint">${t('animal.dim_hint', { min: DIM_RANGES[state.animal.lactationStage]?.min ?? 1, max: DIM_RANGES[state.animal.lactationStage]?.max ?? 500 })}</span>
-          </div>
-          <div class="form-group">
-            <label>${t('animal.bcs')}</label>
-            <input type="number" name="bcs" min="1" max="5" step="0.25" value="${state.animal.bcs}" required />
-            <span class="hint">${t('animal.bcs_hint')}</span>
-          </div>
-        </div>
-
-        <div class="form-subhead"><i class="ti ti-temperature"></i> ${t('animal.sec_env')}</div>
-        <div class="form-grid">
-          <div class="form-group full-width">
-            <label>${t('animal.thi')}</label>
-            <div class="thi-row">
-              <div class="thi-field">
-                <span class="sub-label">${t('animal.ambient_temp')}</span>
-                <input type="number" name="ambientTemp" min="-40" max="60" step="0.5" value="${state.animal.ambientTemp ?? ''}" placeholder="${t('animal.temp_ph')}" />
+          <div class="form-grid-5">
+            <div class="form-group">
+              <label>${t('animal.bw')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" name="bw" min="50" max="1500" step="5" value="${state.animal.bw}" required />
+                <span class="input-unit">kg</span>
               </div>
-              <div class="thi-field">
+              <span class="hint">${t('animal.bw_hint')}</span>
+            </div>
+            <div class="form-group">
+              <label>${t('animal.milk_yield')}</label>
+              <div class="input-unit-wrap" data-unit-size="lg">
+                <input type="number" class="has-unit" name="milkYield" min="0" max="150" step="0.5" value="${state.animal.milkYield}" required />
+                <span class="input-unit">${t('ration.kg_per_day')}</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('animal.milk_fat')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" name="milkFat" min="0" max="15" step="0.05" value="${state.animal.milkFat}" required />
+                <span class="input-unit">%</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('animal.milk_protein')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" name="milkProtein" min="0" max="10" step="0.05" value="${state.animal.milkProtein}" required />
+                <span class="input-unit">%</span>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>${t('animal.milk_lactose')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" name="milkLactose" min="0" max="10" step="0.05" value="${state.animal.milkLactose ?? ''}" placeholder="${t('animal.lactose_ph')}" />
+                <span class="input-unit">%</span>
+              </div>
+              <span class="hint">${t('animal.lactose_hint')}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bölüm 2: Laktasyon Dönemi & Genetik -->
+        <div class="form-section form-section-amber">
+          <div class="form-section-head">
+            <span class="form-section-icon"><i class="ti ti-clipboard-list"></i></span>
+            <span class="form-section-title">${t('animal.sec_animal')}</span>
+          </div>
+          <div class="form-grid-4">
+            <div class="form-group full-width">
+              <label>${t('animal.lactation_stage')}</label>
+              <select name="lactationStage" class="sr-only" tabindex="-1" aria-hidden="true">
+                <option value="early"      ${(state.animal.lactationStage ?? 'early') === 'early' ? 'selected' : ''}>${t('animal.stage_early_opt')}</option>
+                <option value="mid"        ${state.animal.lactationStage === 'mid' ? 'selected' : ''}>${t('animal.stage_mid_opt')}</option>
+                <option value="late"       ${state.animal.lactationStage === 'late' ? 'selected' : ''}>${t('animal.stage_late_opt')}</option>
+                <option value="far_off"    ${state.animal.lactationStage === 'far_off' ? 'selected' : ''}>${t('animal.stage_faroff_opt')}</option>
+                <option value="close_up"   ${state.animal.lactationStage === 'close_up' ? 'selected' : ''}>${t('animal.stage_closeup_opt')}</option>
+              </select>
+              <div class="stage-pills" id="stage-pills" role="radiogroup" aria-label="${t('animal.lactation_stage')}">
+                ${[
+                  { id: 'early',    icon: 'ti-flame',      title: getLanguage() === 'en' ? 'Early' : 'Erken',      sub: getLanguage() === 'en' ? '0–100 d' : '0–100 gün',    dry: false },
+                  { id: 'mid',      icon: 'ti-droplet',    title: getLanguage() === 'en' ? 'Mid' : 'Orta',         sub: getLanguage() === 'en' ? '101–200 d' : '101–200 gün', dry: false },
+                  { id: 'late',     icon: 'ti-chart-line', title: getLanguage() === 'en' ? 'Late' : 'Geç',         sub: getLanguage() === 'en' ? '201+ d' : '201+ gün',       dry: false },
+                  { id: 'far_off',  icon: 'ti-leaf',       title: getLanguage() === 'en' ? 'Far-Off' : 'Uzak Kuru',sub: getLanguage() === 'en' ? '60–21 d' : '60–21 gün',     dry: true  },
+                  { id: 'close_up', icon: 'ti-shield-check',title: getLanguage() === 'en' ? 'Close-Up' : 'Yakın Kuru', sub: getLanguage() === 'en' ? 'Last 21 d' : 'Son 21 gün', dry: true },
+                ].map(st => {
+                  const active = (state.animal.lactationStage ?? 'early') === st.id;
+                  return `
+                    <button type="button" class="stage-pill ${st.dry ? 'stage-pill-dry' : 'stage-pill-lac'} ${active ? 'active' : ''}" data-stage="${st.id}" role="radio" aria-checked="${active ? 'true' : 'false'}">
+                      <span class="stage-pill-icon"><i class="ti ${st.icon}"></i></span>
+                      <span class="stage-pill-copy">
+                        <strong>${st.title}</strong>
+                        <small>${st.sub}</small>
+                      </span>
+                    </button>`;
+                }).join('')}
+              </div>
+              <span class="hint" id="stage-hint">${t('animal.stage_hint')}</span>
+            </div>
+            <div class="form-group">
+              <label>${t('animal.breed')}</label>
+              <select name="breed">
+                <option value="Holstein"     ${(state.animal.breed ?? 'Holstein') === 'Holstein' ? 'selected' : ''}>${t('animal.breed_holstein')}</option>
+                <option value="Jersey"       ${state.animal.breed === 'Jersey' ? 'selected' : ''}>Jersey</option>
+                <option value="Simental"     ${state.animal.breed === 'Simental' ? 'selected' : ''}>Simental</option>
+                <option value="Montofon"     ${state.animal.breed === 'Montofon' ? 'selected' : ''}>Montofon (Braunvieh)</option>
+                <option value="BrownSwiss"   ${state.animal.breed === 'BrownSwiss' ? 'selected' : ''}>Brown Swiss</option>
+                <option value="Other"        ${state.animal.breed === 'Other' ? 'selected' : ''}>${t('animal.breed_other')}</option>
+              </select>
+              <span class="hint">${t('animal.breed_hint')}</span>
+            </div>
+            <div class="form-group">
+              <label>${t('animal.parity')}</label>
+              <select name="parity">
+                <option value="1" ${state.animal.parity === 1 ? 'selected' : ''}>${t('animal.parity_1')}</option>
+                <option value="2" ${state.animal.parity === 2 ? 'selected' : ''}>${t('animal.parity_2')}</option>
+                <option value="3" ${state.animal.parity >= 3 ? 'selected' : ''}>${t('animal.parity_3')}</option>
+              </select>
+              <span class="hint">${t('animal.parity_hint')}</span>
+            </div>
+            <div class="form-group">
+              <label>${t('animal.dim')}</label>
+              <div class="input-unit-wrap" data-unit-size="md">
+                <input type="number" class="has-unit" name="dim" min="${DIM_RANGES[state.animal.lactationStage]?.min ?? 1}" max="${DIM_RANGES[state.animal.lactationStage]?.max ?? 500}" step="1" value="${state.animal.dim}" required />
+                <span class="input-unit">${t('ration.sum_days')}</span>
+              </div>
+              <span class="hint" id="dim-hint">${t('animal.dim_hint', { min: DIM_RANGES[state.animal.lactationStage]?.min ?? 1, max: DIM_RANGES[state.animal.lactationStage]?.max ?? 500 })}</span>
+            </div>
+            <div class="form-group">
+              <label>${t('animal.bcs')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" name="bcs" min="1" max="5" step="0.25" value="${state.animal.bcs}" required />
+                <span class="input-unit">/ 5</span>
+              </div>
+              <div class="bcs-scale" id="bcs-scale" aria-hidden="true">
+                <div class="bcs-track">
+                  <div class="bcs-ideal-zone" id="bcs-ideal-zone"></div>
+                  <div class="bcs-marker" id="bcs-marker"></div>
+                </div>
+                <div class="bcs-scale-foot">
+                  <span>1.0</span>
+                  <span class="bcs-status-pill" id="bcs-status-pill">İdeal</span>
+                  <span>5.0</span>
+                </div>
+              </div>
+              <span class="hint">${t('animal.bcs_hint')}</span>
+            </div>
+            <div class="form-group" id="adg-group" style="${state.animal.parity === 1 ? '' : 'display:none'}">
+              <label>${t('animal.target_adg')}</label>
+              <div class="input-unit-wrap" data-unit-size="lg">
+                <input type="number" class="has-unit" name="targetADG" min="0" max="3" step="0.05" value="${state.animal.targetADG ?? ''}" placeholder="${t('animal.adg_ph')}" />
+                <span class="input-unit">${t('ration.kg_per_day')}</span>
+              </div>
+              <span class="hint">${t('animal.adg_hint')}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bölüm 3: Çevre & Sağlık -->
+        <div class="form-section">
+          <div class="form-section-head">
+            <span class="form-section-icon"><i class="ti ti-temperature"></i></span>
+            <span class="form-section-title">${t('animal.sec_env')}</span>
+          </div>
+
+          <!-- Kompakt THI / İklim Şeridi -->
+          <div class="thi-panel">
+            <div class="thi-panel-head">
+              <span class="thi-panel-label"><i class="ti ti-sun-wind"></i> ${t('animal.thi')}</span>
+            </div>
+            <div class="thi-row">
+              <div class="thi-field form-group">
+                <span class="sub-label">${t('animal.ambient_temp')}</span>
+                <div class="input-unit-wrap" data-unit-size="sm">
+                  <input type="number" class="has-unit" name="ambientTemp" min="-40" max="60" step="0.5" value="${state.animal.ambientTemp ?? ''}" placeholder="${t('animal.temp_ph')}" />
+                  <span class="input-unit">°C</span>
+                </div>
+              </div>
+              <div class="thi-field form-group">
                 <span class="sub-label">${t('animal.humidity')}</span>
-                <input type="number" name="humidity" min="0" max="100" step="1" value="${state.animal.humidity ?? ''}" placeholder="${t('animal.humidity_ph')}" />
+                <div class="input-unit-wrap" data-unit-size="sm">
+                  <input type="number" class="has-unit" name="humidity" min="0" max="100" step="1" value="${state.animal.humidity ?? ''}" placeholder="${t('animal.humidity_ph')}" />
+                  <span class="input-unit">%</span>
+                </div>
               </div>
               <div id="thi-display" class="thi-box" style="display:${(state.animal.ambientTemp != null && state.animal.humidity != null) ? 'flex' : 'none'}">
                 <div id="thi-value" class="thi-value">—</div>
@@ -192,34 +274,50 @@ export async function renderAnimalForm(container, state) {
               </div>
               <button type="button" id="btn-fetch-weather" class="btn btn-sm btn-secondary thi-weather-btn" title="${t('animal.fetch_weather_title')}"><i class="ti ti-cloud-download"></i> ${t('animal.fetch_weather')}</button>
             </div>
-            <span class="hint">${t('animal.thi_hint')}</span>
+            <span class="hint" style="font-size:0.72rem; color:var(--text-muted)">${t('animal.thi_hint')}</span>
           </div>
-          <div class="form-group">
-            <label>${t('animal.urine_ph')}</label>
-            <input type="number" name="urinePH" min="0" max="14" step="0.1" value="${state.animal.urinePH ?? ''}" placeholder="${t('animal.urine_ph_ph')}" />
-            <span class="hint">${t('animal.urine_ph_hint')}</span>
-          </div>
-          <div class="form-group">
-            <label>${t('animal.daily_walk')}</label>
-            <input type="number" name="dailyWalkKm" min="0" max="50" step="0.1" value="${state.animal.dailyWalkKm ?? 0}" placeholder="0" />
-            <span class="hint">${t('animal.daily_walk_hint')}</span>
-          </div>
-          <div class="form-group checkbox-group">
-            <input type="checkbox" name="pregnant" id="chk-pregnant" ${state.animal.pregnant ? 'checked' : ''} />
-            <label for="chk-pregnant">${t('animal.pregnant')}</label>
-          </div>
-          <div class="form-group" id="pregnancy-month-group" style="display:${state.animal.pregnant ? 'flex' : 'none'}">
-            <label>${t('animal.pregnancy_month')}</label>
-            <input type="number" name="pregnancyMonth" min="1" max="12" step="1" value="${state.animal.pregnancyMonth || 5}" />
+
+          <!-- Aktivite, Gebelik & İdrar pH -->
+          <div class="form-grid-4">
+            <div class="form-group">
+              <label>${t('animal.daily_walk')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" name="dailyWalkKm" min="0" max="50" step="0.1" value="${state.animal.dailyWalkKm ?? 0}" placeholder="0" />
+                <span class="input-unit">km</span>
+              </div>
+              <span class="hint">${t('animal.daily_walk_hint')}</span>
+            </div>
+            <div class="form-group">
+              <label>${t('animal.urine_ph')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" name="urinePH" min="0" max="14" step="0.1" value="${state.animal.urinePH ?? ''}" placeholder="${t('animal.urine_ph_ph')}" />
+                <span class="input-unit">pH</span>
+              </div>
+              <span class="hint">${t('animal.urine_ph_hint')}</span>
+            </div>
+            <div class="form-group" style="justify-content:flex-start;">
+              <label class="preg-align-spacer" style="opacity:0; pointer-events:none; user-select:none;">&nbsp;</label>
+              <label class="preg-toggle-card" for="chk-pregnant">
+                <span class="preg-toggle-label"><i class="ti ti-heart-check"></i> ${t('animal.pregnant')}</span>
+                <span class="preg-switch">
+                  <input type="checkbox" name="pregnant" id="chk-pregnant" ${state.animal.pregnant ? 'checked' : ''} />
+                </span>
+              </label>
+            </div>
+            <div class="form-group" id="pregnancy-month-group" style="display:${state.animal.pregnant ? 'flex' : 'none'}">
+              <label>${t('animal.pregnancy_month')}</label>
+              <div class="input-unit-wrap" data-unit-size="sm">
+                <input type="number" class="has-unit" name="pregnancyMonth" min="1" max="12" step="1" value="${state.animal.pregnancyMonth || 5}" />
+                <span class="input-unit">${t('common.per_day') === '/day' ? 'mo' : 'ay'}</span>
+              </div>
+            </div>
           </div>
         </div>
 
-        <hr class="divider" />
-
-        <div id="animal-summary"></div>
+        <div id="animal-summary" class="mt-2"></div>
 
         <div class="mt-2">
-          <button type="button" id="go-to-ration" class="btn btn-large">
+          <button type="button" id="go-to-ration" class="btn btn-large btn-accent">
             <i class="ti ti-arrow-right"></i> ${t('animal.go_to_ration')}
           </button>
         </div>
@@ -243,8 +341,66 @@ export async function renderAnimalForm(container, state) {
   // Laktasyon evresi değişince DIM aralığını güncelle + süt alanlarını kilitle (FAZ 12 Madde 3)
   const stageSelect = form.querySelector('[name="lactationStage"]');
   const dimInput = form.querySelector('[name="dim"]');
+  const bcsInput = form.querySelector('[name="bcs"]');
+
+  const syncStagePills = (stage) => {
+    container.querySelectorAll('.stage-pill').forEach(pill => {
+      const isAct = pill.dataset.stage === stage;
+      pill.classList.toggle('active', isAct);
+      pill.setAttribute('aria-checked', isAct ? 'true' : 'false');
+    });
+  };
+
+  const updateBcsScale = () => {
+    const marker = container.querySelector('#bcs-marker');
+    const zone = container.querySelector('#bcs-ideal-zone');
+    const pill = container.querySelector('#bcs-status-pill');
+    if (!marker || !zone || !pill || !bcsInput) return;
+
+    const val = Math.min(5, Math.max(1, parseFloat(bcsInput.value) || 3));
+    const st = stageSelect?.value || 'early';
+    const isDry = st === 'far_off' || st === 'close_up';
+    const idealMin = isDry ? 3.25 : 2.75;
+    const idealMax = isDry ? 3.75 : 3.25;
+    const toPct = (v) => ((v - 1) / 4) * 100;
+
+    zone.style.left = `${toPct(idealMin)}%`;
+    zone.style.width = `${toPct(idealMax) - toPct(idealMin)}%`;
+    marker.style.left = `${toPct(val)}%`;
+
+    const isEn = getLanguage() === 'en';
+    let lvl = 'ok';
+    let text = isEn ? `Ideal (${idealMin}–${idealMax})` : `İdeal (${idealMin}–${idealMax})`;
+    if (val < idealMin - 0.5) {
+      lvl = 'danger';
+      text = isEn ? 'Too Thin' : 'Çok Zayıf';
+    } else if (val < idealMin) {
+      lvl = 'warn';
+      text = isEn ? 'Low' : 'Düşük';
+    } else if (val > idealMax + 0.5) {
+      lvl = 'danger';
+      text = isEn ? 'Overconditioned' : 'Aşırı Yağlı';
+    } else if (val > idealMax) {
+      lvl = 'warn';
+      text = isEn ? 'High' : 'Yüksek';
+    }
+    marker.dataset.level = lvl;
+    pill.dataset.level = lvl;
+    pill.textContent = text;
+  };
+
+  container.querySelectorAll('.stage-pill').forEach(pill => {
+    pill.addEventListener('click', () => {
+      const nextStage = pill.dataset.stage;
+      if (!stageSelect || stageSelect.value === nextStage) return;
+      stageSelect.value = nextStage;
+      stageSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  });
+
   stageSelect.addEventListener('change', () => {
     const stage = stageSelect.value;
+    syncStagePills(stage);
     const range = DIM_RANGES[stage] || { min: 1, max: 500 };
     dimInput.min = range.min;
     dimInput.max = range.max;
@@ -255,12 +411,16 @@ export async function renderAnimalForm(container, state) {
     const dimHint = container.querySelector('#dim-hint');
     if (dimHint) dimHint.textContent = t('animal.dim_hint', { min: range.min, max: range.max });
     applyStageLocking(form, container, state, stage);
+    updateBcsScale();
     // Kullanıcı manuel değiştirdi → state güncelle ve calc yenile
     Object.assign(state.animal, readForm(form));
     updateCalc(form, state, container);
+    window.dispatchEvent(new CustomEvent('rasyon:animal-updated'));
   });
   // İlk render'da da uygula
   applyStageLocking(form, container, state, state.animal.lactationStage || 'early');
+  bcsInput?.addEventListener('input', updateBcsScale);
+  updateBcsScale();
 
   // FAZ 13.10: Parite 1 (primipar) → "Hedef ADG" alanını göster/gizle
   const paritySelect = form.querySelector('[name="parity"]');
@@ -283,18 +443,43 @@ export async function renderAnimalForm(container, state) {
     if (temp !== null && hum !== null && Number.isFinite(temp) && Number.isFinite(hum)) {
       const thi = calcTHI(temp, hum);
       const thiClass = classifyTHI(thi);
-      if (thiDisplay) thiDisplay.style.display = 'flex';
+      if (thiDisplay) {
+        thiDisplay.style.display = 'flex';
+        thiDisplay.setAttribute('data-thi-level', thiClass.level || 'none');
+      }
       if (thiValEl) {
         thiValEl.textContent = `THI: ${thi.toFixed(1)}`;
-        thiValEl.style.color = thiClass.color === 'green' ? 'var(--primary)' : thiClass.color;
+        thiValEl.style.color = thiClass.color === 'green' ? 'var(--emerald-deep)' : thiClass.color;
       }
       if (thiHintEl) thiHintEl.textContent = thiClass.label;
     } else {
       if (thiDisplay) thiDisplay.style.display = 'none';
     }
   };
-  tempInput.addEventListener('input', updateTHIDisplay);
-  humInput.addEventListener('input', updateTHIDisplay);
+  tempInput.addEventListener('input', (e) => {
+    updateTHIDisplay();
+    const v = tempInput.value !== '' ? +tempInput.value : null;
+    if (v === null || Number.isFinite(v)) {
+      state.animal.ambientTemp = v;
+      if (e.isTrusted) {
+        window.dispatchEvent(new CustomEvent('rasyon:animal-updated', { detail: { weatherManual: true } }));
+      } else {
+        updateCalc(form, state, container);
+      }
+    }
+  });
+  humInput.addEventListener('input', (e) => {
+    updateTHIDisplay();
+    const v = humInput.value !== '' ? +humInput.value : null;
+    if (v === null || Number.isFinite(v)) {
+      state.animal.humidity = v;
+      if (e.isTrusted) {
+        window.dispatchEvent(new CustomEvent('rasyon:animal-updated', { detail: { weatherManual: true } }));
+      } else {
+        updateCalc(form, state, container);
+      }
+    }
+  });
   updateTHIDisplay();
 
   // FAZ 16.9: Hava durumu API entegrasyonu
@@ -315,6 +500,7 @@ export async function renderAnimalForm(container, state) {
         updateTHIDisplay();
         Object.assign(state.animal, readForm(form));
         updateCalc(form, state, container);
+        window.dispatchEvent(new CustomEvent('rasyon:animal-updated', { detail: { weatherLive: true } }));
         showToast(t('acalc.weather_done'), 'success');
       } catch (err) {
         showToast(err.message, 'error');
@@ -328,6 +514,7 @@ export async function renderAnimalForm(container, state) {
   form.addEventListener('change', () => {
     Object.assign(state.animal, readForm(form));
     updateCalc(form, state, container);
+    window.dispatchEvent(new CustomEvent('rasyon:animal-updated'));
   });
 
   container.querySelector('#go-to-ration').addEventListener('click', () => {
@@ -383,6 +570,7 @@ function setupProfileHandlers(container, state, profiles, groups) {
     }
     state.animal._profileId = p.id;
     syncHerdSize(state.animal.groupId);
+    window.dispatchEvent(new CustomEvent('rasyon:animal-updated'));
     showToast(t('acalc.profile_loaded', { name: p.name }), 'success');
     renderAnimalForm(container, state); // tam re-render
   });
@@ -411,6 +599,7 @@ function setupProfileHandlers(container, state, profiles, groups) {
       state.animal.name = name;
       state.animal.groupId = groupId;
       syncHerdSize(groupId);
+      window.dispatchEvent(new CustomEvent('rasyon:animal-updated'));
       showToast(t('acalc.profile_saved', { name }), 'success');
       renderAnimalForm(container, state);
     } catch (err) {
@@ -429,6 +618,7 @@ function setupProfileHandlers(container, state, profiles, groups) {
     if (Number.isFinite(d.ambientTemp)) state.animal.ambientTemp = d.ambientTemp;
     if (Number.isFinite(d.humidity)) state.animal.humidity = d.humidity;
     syncHerdSize('');
+    window.dispatchEvent(new CustomEvent('rasyon:animal-updated'));
     showToast(t('acalc.profile_new'), 'info');
     renderAnimalForm(container, state);
   });
@@ -442,6 +632,7 @@ function setupProfileHandlers(container, state, profiles, groups) {
       delete state.animal._profileId;
       state.animal.name = '';
       syncHerdSize(state.animal.groupId);
+      window.dispatchEvent(new CustomEvent('rasyon:animal-updated'));
       showToast(t('acalc.profile_deleted'), 'success');
       renderAnimalForm(container, state);
     } catch (err) {

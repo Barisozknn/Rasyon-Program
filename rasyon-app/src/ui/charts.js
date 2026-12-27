@@ -112,21 +112,21 @@ export function renderRumenPHChart(rumenSim, targetCanvas = null) {
         {
           label: 'Rumen pH',
           data: rumenSim.ph,
-          borderColor: 'rgba(29,78,216,1)',
-          backgroundColor: 'rgba(29,78,216,0.15)',
+          borderColor: 'rgba(16,185,129,1)',
+          backgroundColor: 'rgba(16,185,129,0.16)',
           borderWidth: 3,
           fill: true,
           tension: 0.35,
-          pointRadius: 3,
+          pointRadius: 3.5,
           pointBackgroundColor: rumenSim.ph.map(p =>
-            p < 5.5 ? '#7f1d1d' : p < 5.8 ? '#dc2626' : p < 6.2 ? '#d97706' : '#0f9d6b'
+            p < 5.5 ? '#7f1d1d' : p < 5.8 ? '#dc2626' : p < 6.2 ? '#f59e0b' : '#10b981'
           ),
         },
         {
           label: t('charts.safe_threshold'),
           data: safeLine,
-          borderColor: 'rgba(29,78,216,0.5)',
-          borderWidth: 1,
+          borderColor: 'rgba(16,185,129,0.6)',
+          borderWidth: 1.5,
           borderDash: [5, 5],
           pointRadius: 0,
           fill: false,
@@ -134,8 +134,8 @@ export function renderRumenPHChart(rumenSim, targetCanvas = null) {
         {
           label: t('charts.sara_threshold'),
           data: saraLine,
-          borderColor: 'rgba(240,165,0,0.7)',
-          borderWidth: 1,
+          borderColor: 'rgba(245,158,11,0.8)',
+          borderWidth: 1.5,
           borderDash: [5, 5],
           pointRadius: 0,
           fill: false,
@@ -227,9 +227,9 @@ function renderNutrientBar(result, targetCanvas = null) {
   const barColors = achieved.map((v, i) => {
     const mn = minimum[i];
     const mx = maximum[i];
-    if (mn !== null && v < mn) return 'rgba(240,165,0,0.75)';
-    if (mx !== null && v > mx) return 'rgba(217,83,79,0.75)';
-    return 'rgba(29,78,216,0.75)';
+    if (mn !== null && v < mn) return 'rgba(245,158,11,0.85)';
+    if (mx !== null && v > mx) return 'rgba(220,38,38,0.80)';
+    return 'rgba(16,185,129,0.82)';
   });
 
   const chartKey = targetCanvas ? (targetCanvas.id || `hist-nutrients-${Math.random()}`) : 'nutrients';
@@ -242,9 +242,9 @@ function renderNutrientBar(result, targetCanvas = null) {
           label: t('charts.ration_value'),
           data: achieved,
           backgroundColor: barColors,
-          borderColor: barColors.map(c => c.replace('0.75', '1')),
+          borderColor: barColors.map(c => c.replace(/0\.\d+\)$/, '1)')),
           borderWidth: 1,
-          borderRadius: 3,
+          borderRadius: 5,
         },
         {
           label: t('charts.minimum'),
@@ -252,8 +252,8 @@ function renderNutrientBar(result, targetCanvas = null) {
           type: 'scatter',
           pointStyle: 'line',
           pointRadius: 10,
-          pointBorderWidth: 2,
-          pointBorderColor: 'rgba(58,134,208,0.9)',
+          pointBorderWidth: 2.5,
+          pointBorderColor: 'rgba(245,158,11,0.95)',
           backgroundColor: 'transparent',
           showLine: false,
         },
@@ -309,18 +309,18 @@ function renderMineralBar(result, targetCanvas = null) {
         {
           label: t('charts.ration_g_day'),
           data: achieved,
-          backgroundColor: 'rgba(29,78,216,0.7)',
-          borderColor: 'rgba(29,78,216,1)',
+          backgroundColor: 'rgba(16,185,129,0.82)',
+          borderColor: 'rgba(16,185,129,1)',
           borderWidth: 1,
-          borderRadius: 3,
+          borderRadius: 5,
         },
         {
           label: t('charts.req_g_day'),
           data: required,
-          backgroundColor: 'rgba(58,134,208,0.6)',
-          borderColor: 'rgba(58,134,208,1)',
+          backgroundColor: 'rgba(245,158,11,0.78)',
+          borderColor: 'rgba(245,158,11,1)',
           borderWidth: 1,
-          borderRadius: 3,
+          borderRadius: 5,
         },
       ],
     },
@@ -348,9 +348,9 @@ function renderPieChart(result, targetCanvas = null) {
   if (!items || items.length === 0) return;
 
   const COLORS = [
-    '#1d4ed8', '#0d9488', '#d97706', '#dc2626', '#7c3aed',
-    '#17a2b8', '#e67e22', '#27ae60', '#e91e63', '#795548',
-    '#607d8b', '#ff5722', '#009688', '#673ab7', '#cddc39',
+    '#10b981', '#f59e0b', '#0ea5e9', '#059669', '#d97706',
+    '#14b8a6', '#fb923c', '#6366f1', '#ec4899', '#84cc16',
+    '#64748b', '#ef4444', '#0284c7', '#8b5cf6', '#eab308',
   ];
 
   const chartKey = targetCanvas ? (targetCanvas.id || `hist-pie-${Math.random()}`) : 'pie';
