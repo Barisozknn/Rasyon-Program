@@ -413,6 +413,7 @@ body {
   align-items: center;
   justify-content: center;
   padding: 1.25rem;
+  padding-top: calc(1.25rem + env(safe-area-inset-top, 0px));
   animation: authModalFadeIn 0.25s ease-out;
 }
 
@@ -6062,6 +6063,7 @@ body[data-active-tab="results"] .chart-wrap {
   justify-content: center;
   z-index: 2000000 !important;
   padding: 1.25rem;
+  padding-top: calc(1.25rem + env(safe-area-inset-top, 0px));
   animation: legalModalFadeIn 0.25s ease-out forwards;
 }
 
@@ -6600,6 +6602,22 @@ body[data-active-tab="results"] .chart-wrap {
 }
 
 /* ─── Safe-Area & Native Android APK / OTA UI ─────────────────────────────── */
+/* Sayfa aşağı kaydırıldığında telefonun saat/wifi/pil göstergeleri altında
+   yalnızca durum çubuğu yüksekliğinde sabit lacivert arka plan şeridi korur.
+   Masaüstü ve çentiksiz tarayıcılarda height: 0px (görünmez). */
+.status-bar-scrim {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: env(safe-area-inset-top, 0px);
+  background: var(--sidebar-bg);
+  z-index: 2500000;
+  pointer-events: none;
+  transform: translateZ(0);
+  -webkit-transform: translateZ(0);
+}
+
 .safe-area-top {
   padding-top: env(safe-area-inset-top, 0px);
 }

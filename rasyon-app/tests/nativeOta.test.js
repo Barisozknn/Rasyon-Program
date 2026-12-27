@@ -195,4 +195,13 @@ describe('Capacitor 9 & Vercel OTA Yapılandırma Bütünlüğü', () => {
     expect(src).toContain('"https://localhost"');
     expect(src).toContain('"capacitor://localhost"');
   });
+
+  it('index.html ve styles.css kaydırma sırasında sabit durum çubuğu lacivert şeridini (status-bar-scrim) içerir', () => {
+    const html = readFileSync(resolve(APP_ROOT, 'index.html'), 'utf8');
+    const css = readFileSync(resolve(APP_ROOT, 'src/ui/styles.css'), 'utf8');
+    expect(html).toContain('class="status-bar-scrim"');
+    expect(css).toContain('.status-bar-scrim');
+    expect(css).toContain('height: env(safe-area-inset-top, 0px);');
+    expect(css).toContain('background: var(--sidebar-bg);');
+  });
 });
