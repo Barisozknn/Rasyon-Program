@@ -601,7 +601,8 @@ export async function renderSettingsPanel(container, state, options = {}) {
     try {
       const data = await exportAllData();
       data.settings = getSettings();   // ayarları da yedeğe dahil et
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      // Kompakt JSON: girintili formata göre ~%35-45 daha küçük dosya (yüksek rasyon sayısında güvenli geri yükleme)
+      const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
       const stamp = new Date().toISOString().slice(0, 10);
       const fileName = `rasyon-yedek-${stamp}.json`;
       if (await saveOrShareBlobNative(blob, fileName, 'Yedek Dosyasını Paylaş veya Kaydet')) {
@@ -629,8 +630,8 @@ export async function renderSettingsPanel(container, state, options = {}) {
   fileInput.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 20 * 1024 * 1024) {
-      showToast('Yedek dosyası çok büyük (maksimum 20 MB).', 'error');
+    if (file.size > 50 * 1024 * 1024) {
+      showToast('Yedek dosyası çok büyük (maksimum 50 MB).', 'error');
       fileInput.value = '';
       return;
     }

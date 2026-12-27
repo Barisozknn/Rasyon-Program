@@ -8,6 +8,7 @@ export const DEFAULT_ANDROID_APK_URL =
 
 const ALLOWED_OTA_HOSTS = new Set(['rasyometri.com', 'www.rasyometri.com']);
 const SHA256_HEX_RE = /^[a-f0-9]{64}$/i;
+export const OTA_FETCH_TIMEOUT_MS = 10000;
 
 export function getBundledWebVersion() {
   return typeof __RASYOMETRI_BUNDLE_VERSION__ === 'string' &&
@@ -76,6 +77,21 @@ function isTrustedHttpsUrl(rawUrl, manifestUrl) {
   }
 }
 
+function isTrustedApkUrl(rawUrl, manifestUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    if (isTrustedHttpsUrl(rawUrl, manifestUrl)) return true;
+    // GitHub Releases üzerindeki resmi depo APK'sı
+    return (
+      parsed.hostname === 'github.com' &&
+      parsed.pathname.toLowerCase().startsWith('/barisozknn/')
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function parseOtaManifest(raw, manifestUrl = DEFAULT_OTA_MANIFEST_URL) {
   if (!raw || typeof raw !== 'object') return null;
   const version = typeof raw.version === 'string' ? raw.version.trim() : '';
@@ -85,10 +101,11 @@ export function parseOtaManifest(raw, manifestUrl = DEFAULT_OTA_MANIFEST_URL) {
     typeof raw.minNativeVersion === 'string'
       ? raw.minNativeVersion.trim()
       : undefined;
+  const rawApkUrl =
+    typeof raw.apkDownloadUrl === 'string' ? raw.apkDownloadUrl.trim() : '';
   const apkDownloadUrl =
-    typeof raw.apkDownloadUrl === 'string' &&
-    /^https:\/\//i.test(raw.apkDownloadUrl.trim())
-      ? raw.apkDownloadUrl.trim()
+    rawApkUrl && isTrustedApkUrl(rawApkUrl, manifestUrl)
+      ? rawApkUrl
       : undefined;
   const builtAt =
     typeof raw.builtAt === 'string' ? raw.builtAt.trim() : undefined;
@@ -203,9 +220,19 @@ export function checkAndDownloadNativeOtaUpdate() {
       await markNativeAppReady();
       const manifestUrl = getOtaManifestUrl();
       const separator = manifestUrl.includes('?') ? '&' : '?';
-      const response = await fetch(`${manifestUrl}${separator}t=${Date.now()}`, {
-        cache: 'no-store',
-      });
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = controller
+        ? setTimeout(() => controller.abort(), OTA_FETCH_TIMEOUT_MS)
+        : null;
+      let response;
+      try {
+        response = await fetch(`${manifestUrl}${separator}t=${Date.now()}`, {
+          cache: 'no-store',
+          ...(controller ? { signal: controller.signal } : {}),
+        });
+      } finally {
+        if (timer != null) clearTimeout(timer);
+      }
       if (!response.ok) {
         return {
           status: 'error',

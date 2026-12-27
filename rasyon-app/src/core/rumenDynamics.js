@@ -31,10 +31,19 @@
  *   @returns {object} { hours, ph, saraHours, minPH, meanPH, riskLevel, riskFlags }
  */
 export function simulateRumenPH24h(ration, options = {}) {
-  const {
-    nfcPct = 0, peNDFPct = 0, starchPct = 0, sugarPct = 0, forageRatio = 0, fatPct = 0,
-  } = ration;
-  const { feedings = 2 } = options;
+  const safePos = (v, max = 100) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(max, Math.max(0, n)) : 0;
+  };
+  const r = ration || {};
+  const nfcPct      = safePos(r.nfcPct, 100);
+  const peNDFPct    = safePos(r.peNDFPct, 100);
+  const starchPct   = safePos(r.starchPct, 100);
+  const sugarPct    = safePos(r.sugarPct, 100);
+  const forageRatio = safePos(r.forageRatio, 100);
+  const fatPct      = safePos(r.fatPct, 100);
+  const rawFeedings = Number(options.feedings);
+  const feedings    = Number.isFinite(rawFeedings) && rawFeedings >= 1 ? Math.min(24, Math.floor(rawFeedings)) : 2;
 
   // ─── Statik baseline pH (öğün öncesi denge) ────────────────────────
   // Allen 1997 + estimateRumenPH bench ile uyumlu

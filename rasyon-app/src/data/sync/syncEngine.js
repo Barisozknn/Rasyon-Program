@@ -29,7 +29,8 @@ export const SYNCABLE_STORES = [
   'animalProfiles',    // farms'a bağımlı
   'herdGroups',        // farms ve rations'a bağımlı
   'fieldObservations', // farms ve animalProfiles'a bağımlı
-  'feedPriceHistory'   // farms ve userFeeds'e bağımlı
+  'feedPriceHistory',  // farms ve userFeeds'e bağımlı
+  'aiChats',           // AI sohbet geçmişi (public.ai_chats tablosu aktif)
 ];
 
 // ─── lastPull durumu (store başına son çekilen zaman damgası) ─────────────────

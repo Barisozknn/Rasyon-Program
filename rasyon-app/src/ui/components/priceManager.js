@@ -7,10 +7,10 @@
  * Türkiye 2026 referans fiyatları bir preset olarak sunulur.
  */
 
-import { getAllFeeds, updateFeed, feedMatchesQuery } from '../../data/feedService.js';
+import { getAllFeeds, feedMatchesQuery } from '../../data/feedService.js';
 import { FEED_CATEGORIES, CATEGORY_LABELS_TR } from '../../data/feedService.js';
 import { TR_REGIONS, TR_REGION_IDS, adjustPriceForRegion, regionFlagshipFeeds } from '../../data/regionTemplates.js';
-import { priceHistorySnapshot, priceHistoryGetByFeed, priceHistoryDeleteByFeed } from '../../data/db.js';
+import { feedBulkPut, priceHistorySnapshot, priceHistoryGetByFeed, priceHistoryDeleteByFeed } from '../../data/db.js';
 import { showToast, escHtml, fmt } from '../utils.js';
 import { t } from '../i18n.js';
 import { isNativeApp, saveOrShareBlobNative } from '../../utils/nativePlatform.js';
@@ -637,9 +637,11 @@ export async function renderPriceManager(container, state = null) {
     updateTotalValue(container);
   });
 
+  let _searchDebounce = null;
   container.querySelector('#pm-search').addEventListener('input', (e) => {
     _filterSearch = e.target.value;   // FAZ 15.10: ham değer; feedMatchesQuery normalize eder
-    renderTable(container);
+    clearTimeout(_searchDebounce);
+    _searchDebounce = setTimeout(() => renderTable(container), 200);
   });
   container.querySelector('#pm-cat').addEventListener('change', (e) => {
     _filterCat = e.target.value;
@@ -1061,7 +1063,7 @@ function renderTable(container) {
             <div class="flex" style="justify-content:flex-end;align-items:center;gap:4px">
               <input type="number" class="price-input" data-id="${escHtml(f.id)}"
                 value="${currentPrice}"
-                min="0" max="999999" step="100"
+                min="0" max="5000000" step="100"
                 style="width:90px;text-align:right;padding:3px 6px;border:1px solid ${hasPending ? '#f9a825' : '#ddd'};border-radius:4px;font-size:13px"
               />
               <span style="font-size:12px;color:var(--text-muted)">₺</span>
@@ -1136,14 +1138,24 @@ async function savePrices(container) {
   btn.textContent = t('pm.saving');
 
   try {
-    let saved = 0;
+    const byId = new Map(_allFeeds.map(f => [f.id, f]));
+    const toSave = [];
     for (const id of ids) {
-      const feed = _allFeeds.find(f => f.id === id);
+      const feed = byId.get(id);
       if (!feed) continue;
-      await updateFeed(id, { pricePerTon: _pendingChanges[id] });
-      feed.pricePerTon = _pendingChanges[id];
-      saved++;
+      const cleanPrice = Math.max(0, Number(_pendingChanges[id]) || 0);
+      const updated = { ...feed, pricePerTon: cleanPrice };
+      toSave.push(updated);
     }
+    // Tek toplu IndexedDB transaction'ı (501 ayrı transaction yerine ~200x daha hızlı)
+    if (toSave.length > 0) {
+      await feedBulkPut(toSave, { markUserFeedsDirty: true });
+      for (const u of toSave) {
+        const orig = byId.get(u.id);
+        if (orig) orig.pricePerTon = u.pricePerTon;
+      }
+    }
+    const saved = toSave.length;
     _pendingChanges = {};
     container.querySelector('#pm-pending-notice').style.display = 'none';
     showToast(t('pm.n_saved', { n: saved }), 'success');

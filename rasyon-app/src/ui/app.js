@@ -9,14 +9,6 @@ import '@fontsource-variable/jetbrains-mono';
 import '@tabler/icons-webfont/dist/tabler-icons.min.css';
 
 import { seedFeedLibrary, feedDelete, getFeedById, updateFeed, getAllFeeds } from '../data/feedService.js';
-import feedLibraryJSON from '../data/feedLibrary.json';
-import feedLibraryExtJSON from '../data/feedLibraryExt.json';
-import feedLibraryExt2JSON from '../data/feedLibraryExt2.json';
-import feedLibraryExt3JSON from '../data/feedLibraryExt3.json';
-import feedLibraryExt4JSON from '../data/feedLibraryExt4.json';  // FAZ 16.5: kaba yem + tahıl
-import feedLibraryExt5JSON from '../data/feedLibraryExt5.json';  // FAZ 16.5: protein + yağ
-import feedLibraryExt6JSON from '../data/feedLibraryExt6.json';  // FAZ 16.5: yan ürünler
-import feedLibraryExt7JSON from '../data/feedLibraryExt7.json';  // FAZ 16.5: mineral + katkı + TR
 import { optimizeViaWorker } from '../solver/glpkWorker.js';
 import { renderDashboardPanel } from './components/dashboardPanel.js';
 import { renderAnimalForm } from './components/animalForm.js';
@@ -32,7 +24,7 @@ import { renderRecommendationsPanel } from './components/recommendationsPanel.js
 import { renderSettingsPanel } from './components/settingsPanel.js';
 import { shouldShowOnboarding, showOnboarding } from './components/onboarding.js';
 import { getSettings, saveSettings, migrateDmiMethodToAuto } from '../data/settings.js';
-import { ensureDefaultFarm, farmGetById, farmPut, getActiveFarm, setActiveFarmId, backfillFarmId, feedBulkPut } from '../data/db.js';
+import { ensureDefaultFarm, farmGetById, farmPut, getActiveFarm, setActiveFarmId, backfillFarmId, feedBulkPut, dbStats } from '../data/db.js';
 import { openAuthModal, isGuestModeDismissed, clearGuestModeDismissed } from './components/authPanel.js';
 import { initFarmSwitcher, refreshFarmButton } from './components/farmSwitcher.js';
 import { startSync, stopSync, onSyncStatus, syncNow, getSyncState } from '../data/sync/syncManager.js';
@@ -850,61 +842,60 @@ async function init() {
 
 
   try {
-    // Dört kütüphaneyi birleştir; sürüm farklı → yeniden seed
-    // FAZ 16.5: 8 dosya birleştirilir; ID çakışmasında sonraki dosya kazanır (feedBulkPut upsert).
-    const allFeeds = [
-      ...feedLibraryJSON.feeds,
-      ...feedLibraryExtJSON.feeds,
-      ...feedLibraryExt2JSON.feeds,
-      ...feedLibraryExt3JSON.feeds,
-      ...feedLibraryExt4JSON.feeds,
-      ...feedLibraryExt5JSON.feeds,
-      ...feedLibraryExt6JSON.feeds,
-      ...feedLibraryExt7JSON.feeds,
-    ];
-    // version yem SAYISINDAN türetilir → her yem eklemesinde otomatik değişir →
-    // mevcut kullanıcılarda reseed tetiklenir (yoksa sabit version'da yeni yemler yüklenmez).
-    const merged = {
-      version: `1.x-merged-${allFeeds.length}`,
-      source: [
-        feedLibraryJSON.source,
-        feedLibraryExtJSON.source,
-        feedLibraryExt2JSON.source,
-        feedLibraryExt3JSON.source,
-        feedLibraryExt4JSON.source,
-        feedLibraryExt5JSON.source,
-        feedLibraryExt6JSON.source,
-        feedLibraryExt7JSON.source,
-      ].join(' + '),
-      updatedAt: feedLibraryExt7JSON.updatedAt,
-      feeds: allFeeds,
-    };
-    await seedFeedLibrary(merged);
-
-    // Faz 1–3 CNCPS v6.5 + Faz A/B/C Tam Besin Kütüphanesi güncellemesi
-    // (RP-AA, organik şelat Zn/Se, NH4Cl %163.7 CP, güvenli premiksler, 26 yağ faProfile,
-    // temel yem TDN/NEL, INRA 2018 yonca/üre PDIN, proximate kütle dengesi, 360 organik
-    // yemde tam iz mineral [Fe/Zn/Cu/Mn/Se], Vit E ve 10 esansiyel amino asit kapsaması):
-    // Mevcut kullanıcıların IndexedDB kopyasını kullanıcı fiyatlarına ve özel yemlerine
-    // dokunmadan tek seferlik güncelle.
+    // 8 adet feedLibrary*.json (~519 KB) ana açılış paketinden ayrılır:
+    // yalnızca ilk kurulumda, sürüm değiştiğinde veya IndexedDB boşsa tembel yüklenir.
+    const EXPECTED_SEED_VERSION = '1.x-merged-501';
     const LIBRARY_PATCH_KEY = 'feedLibrary_fazC_nutrients_v1';
-    if (!localStorage.getItem(LIBRARY_PATCH_KEY)) {
-      const existingFeeds = await getAllFeeds().catch(() => []);
-      const existingById = new Map(existingFeeds.map(f => [f.id, f]));
-      const toUpdate = [];
-      for (const fresh of allFeeds) {
-        const cur = existingById.get(fresh.id);
-        if (!cur || cur.source === 'user' || cur.source === 'custom') continue;
-        toUpdate.push({
-          ...fresh,
-          ...(cur.pricePerTon !== undefined ? { pricePerTon: cur.pricePerTon } : {}),
-          ...(cur.createdAt !== undefined ? { createdAt: cur.createdAt } : {}),
-        });
+    let needsLoadLibrary = true;
+    try {
+      const curSeedVer = localStorage.getItem('feedLibrary_seedVersion');
+      const patchDone = !!localStorage.getItem(LIBRARY_PATCH_KEY);
+      if (curSeedVer === EXPECTED_SEED_VERSION && patchDone) {
+        const stats = await dbStats().catch(() => ({ feeds: 0 }));
+        if ((stats?.feeds || 0) > 0) needsLoadLibrary = false;
       }
-      if (toUpdate.length > 0) {
-        await feedBulkPut(toUpdate).catch(() => {});
+    } catch { /* localStorage kapalıysa güvenli yoldan yükle */ }
+
+    if (needsLoadLibrary) {
+      const libs = await Promise.all([
+        import('../data/feedLibrary.json').then(m => m.default || m),
+        import('../data/feedLibraryExt.json').then(m => m.default || m),
+        import('../data/feedLibraryExt2.json').then(m => m.default || m),
+        import('../data/feedLibraryExt3.json').then(m => m.default || m),
+        import('../data/feedLibraryExt4.json').then(m => m.default || m),
+        import('../data/feedLibraryExt5.json').then(m => m.default || m),
+        import('../data/feedLibraryExt6.json').then(m => m.default || m),
+        import('../data/feedLibraryExt7.json').then(m => m.default || m),
+      ]);
+      const allFeeds = libs.flatMap(lib => lib.feeds || []);
+      const merged = {
+        version: `1.x-merged-${allFeeds.length}`,
+        source: libs.map(lib => lib.source).filter(Boolean).join(' + '),
+        updatedAt: libs[libs.length - 1]?.updatedAt,
+        feeds: allFeeds,
+      };
+      await seedFeedLibrary(merged);
+
+      // Mevcut kullanıcıların IndexedDB kopyasını kullanıcı fiyatlarına ve özel yemlerine
+      // dokunmadan tek seferlik güncelle.
+      if (!localStorage.getItem(LIBRARY_PATCH_KEY)) {
+        const existingFeeds = await getAllFeeds().catch(() => []);
+        const existingById = new Map(existingFeeds.map(f => [f.id, f]));
+        const toUpdate = [];
+        for (const fresh of allFeeds) {
+          const cur = existingById.get(fresh.id);
+          if (!cur || cur.source === 'user' || cur.source === 'custom') continue;
+          toUpdate.push({
+            ...fresh,
+            ...(cur.pricePerTon !== undefined ? { pricePerTon: cur.pricePerTon } : {}),
+            ...(cur.createdAt !== undefined ? { createdAt: cur.createdAt } : {}),
+          });
+        }
+        if (toUpdate.length > 0) {
+          await feedBulkPut(toUpdate).catch(() => {});
+        }
+        localStorage.setItem(LIBRARY_PATCH_KEY, '1');
       }
-      localStorage.setItem(LIBRARY_PATCH_KEY, '1');
     }
 
     // Mevcut kullanıcıların IndexedDB kopyasında hatalı Vit A / β-karoten girilmiş 3 yem kaydını

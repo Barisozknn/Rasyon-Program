@@ -85,12 +85,17 @@ function isPlainObject(v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
+const FORBIDDEN_MERGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 /** Düz veri (nesne/dizi/ilkel) için derin kopya — referans paylaşımını keser. */
 function deepClone(v) {
   if (Array.isArray(v)) return v.map(deepClone);
   if (isPlainObject(v)) {
     const o = {};
-    for (const k of Object.keys(v)) o[k] = deepClone(v[k]);
+    for (const k of Object.keys(v)) {
+      if (FORBIDDEN_MERGE_KEYS.has(k)) continue;
+      o[k] = deepClone(v[k]);
+    }
     return o;
   }
   return v;
@@ -101,11 +106,13 @@ function deepClone(v) {
  * `base` mutasyona uğramaz ve dönen nesne `base`/`source` ile referans paylaşmaz
  * (nested objeler de klonlanır → donmuş DEFAULT_SETTINGS güvenle birleştirilebilir).
  * Yalnızca düz nesneler iç içe birleşir; ilkel/dizi değerler üzerine yazılır.
+ * Prototype pollution önlemi: __proto__ / constructor / prototype anahtarları yok sayılır.
  */
 export function deepMerge(base, source) {
   const out = deepClone(base);
   if (!isPlainObject(source)) return out;
   for (const key of Object.keys(source)) {
+    if (FORBIDDEN_MERGE_KEYS.has(key)) continue;
     const sv = source[key];
     if (isPlainObject(sv) && isPlainObject(out[key])) {
       out[key] = deepMerge(out[key], sv);

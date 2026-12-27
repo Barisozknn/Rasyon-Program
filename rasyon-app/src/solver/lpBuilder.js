@@ -122,9 +122,31 @@ function pushConstraint(subjectTo, { name, vars, lb, ub }) {
  *   Tam eşitlik LP'yi sık infeasible yapıyordu; ±%3 slack ~%30 azaltır.
  * @returns {object} glpk.solve() ile uyumlu LP problem objesi
  */
+/**
+ * Yem listesini `id` bazında tekilleştirir (null/boş girdileri eler; ilk kayıt korunur).
+ * ID'si olmayan (minimal test objeleri) kayıtlar sırasıyla korunur.
+ * @param {Array} feeds
+ * @returns {Array}
+ */
+export function dedupeFeeds(feeds) {
+  if (!Array.isArray(feeds)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const f of feeds) {
+    if (!f || typeof f !== 'object') continue;
+    const key = f.id != null ? String(f.id) : null;
+    if (key !== null) {
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
+    out.push(f);
+  }
+  return out;
+}
+
 export function buildRationLP(input) {
   const {
-    feeds,
+    feeds: rawFeeds,
     dmi_kg,
     requirements = {},
     feedLimits = {},
@@ -137,7 +159,8 @@ export function buildRationLP(input) {
     cncpsCoef = null,       // FAZ 19.1b: CNCPS hesap modu — per-feed MP havuz katsayıları (feed.id → {mpEnergyPool,mpRdpPool,mpRUP,mpTotal}); yoksa NRC sabit mpComponentsPerKgDM
   } = input;
 
-  if (!Array.isArray(feeds) || feeds.length === 0) {
+  const feeds = dedupeFeeds(rawFeeds);
+  if (feeds.length === 0) {
     throw new Error('buildRationLP: feeds dizisi boş olamaz');
   }
   if (!dmi_kg || dmi_kg <= 0) {
@@ -146,8 +169,21 @@ export function buildRationLP(input) {
 
   // ─── Karar değişkenleri ────────────────────────────────────────────────
   // xi : yem i için KM miktarı (kg/gün)
-  // Her yemin değişken adı yem ID'sinden türetilir (glpk için güvenli isim)
-  const varNames = feeds.map(f => `x_${sanitizeId(f.id)}`);
+  // Her yemin değişken adı yem ID'sinden türetilir; farklı ID'ler aynı sanitize
+  // ada düşerse (ör. user-1 / user_1 veya çayır / şayır) benzersiz sonek eklenir
+  // (GLPK glp_set_mat_row Aborted() çökmesi kesin önlenir).
+  const usedTokens = new Set();
+  const feedTokens = feeds.map((f, i) => {
+    const base = sanitizeId(f.id ?? `feed_${i}`) || `feed_${i}`;
+    let tok = base;
+    let suffix = 1;
+    while (usedTokens.has(tok)) {
+      tok = `${base}_${suffix++}`;
+    }
+    usedTokens.add(tok);
+    return tok;
+  });
+  const varNames = feedTokens.map(tok => `x_${tok}`);
 
   // ─── Amaç fonksiyonu ───────────────────────────────────────────────────
   // FAZ 14.12: çok amaçlı (weighted sum). objectives verilirse normalize edilmiş
@@ -813,23 +849,24 @@ export function buildRationLP(input) {
     const lim = feedLimits[f.id];
     if (!lim) return;
     const varName = varNames[i];
+    const tok = feedTokens[i];
 
     let lb, ub;
 
-    // 1) kg KM bazlı limitler (öncelikli)
-    const minKg = num(lim.min, NaN);
-    const maxKg = num(lim.max, NaN);
+    // 1) kg KM bazlı limitler (öncelikli; null/'' boş kabul edilir, 0 geçerli üst sınırdır)
+    const minKg = optNum(lim.min);
+    const maxKg = optNum(lim.max);
     if (Number.isFinite(minKg) && minKg > 0) lb = minKg;
-    if (Number.isFinite(maxKg) && maxKg > 0) ub = maxKg;
+    if (Number.isFinite(maxKg) && maxKg >= 0) ub = maxKg;
 
     // 2) Yüzde bazlı limitler (geriye uyumluluk — kg yoksa kullan)
     if (lb === undefined) {
-      const minPct = num(lim.minPct, NaN);
+      const minPct = optNum(lim.minPct);
       if (Number.isFinite(minPct) && minPct > 0) lb = (minPct / 100) * dmi_kg;
     }
     if (ub === undefined) {
-      const maxPct = num(lim.maxPct, NaN);
-      if (Number.isFinite(maxPct) && maxPct < 100) ub = (maxPct / 100) * dmi_kg;
+      const maxPct = optNum(lim.maxPct);
+      if (Number.isFinite(maxPct) && maxPct >= 0 && maxPct < 100) ub = (maxPct / 100) * dmi_kg;
     }
 
     // FAZ 14.11: MILP değişken türleri — semi-continuous & integer.
@@ -843,7 +880,7 @@ export function buildRationLP(input) {
       bounds.push({ name: targetVar, type: GLP.LO, lb: 0, ub: 0 });
       // x_dm - x_af * dmRatio = 0
       pushConstraint(subjectTo, {
-        name: `link_af_${sanitizeId(f.id)}`,
+        name: `link_af_${tok}`,
         vars: [{ name: varName, coef: 1 }, { name: targetVar, coef: -dmRatio }],
         lb: 0, ub: 0
       });
@@ -852,16 +889,16 @@ export function buildRationLP(input) {
     // glpk semi-continuous tipini exposed etmediği için binary "big-M" formülasyonu:
     //   y ∈ {0,1};  x ≤ ub·y  (y=0 → x=0);  x ≥ lb·y  (y=1 → x≥lb)
     // Standart limit kısıtı eklenmez (yerini bu iki kısıt alır).
-    if (lim.type === 'semicontinuous' && lb !== undefined && ub !== undefined && lb > 0) {
-      const yName = `y_${sanitizeId(f.id)}`;
+    if (lim.type === 'semicontinuous' && lb !== undefined && ub !== undefined && lb > 0 && lb <= ub) {
+      const yName = `y_${tok}`;
       binaries.push(yName);
       pushConstraint(subjectTo, {
-        name: `sc_max_${sanitizeId(f.id)}`,
+        name: `sc_max_${tok}`,
         vars: [{ name: targetVar, coef: 1 }, { name: yName, coef: -ub }],
         ub: 0,  // x − ub·y ≤ 0
       });
       pushConstraint(subjectTo, {
-        name: `sc_min_${sanitizeId(f.id)}`,
+        name: `sc_min_${tok}`,
         vars: [{ name: targetVar, coef: 1 }, { name: yName, coef: -lb }],
         lb: 0,  // x − lb·y ≥ 0
       });
@@ -875,7 +912,7 @@ export function buildRationLP(input) {
 
     if (lb === undefined && ub === undefined) return;
     pushConstraint(subjectTo, {
-      name: `limit_${sanitizeId(f.id)}`,
+      name: `limit_${tok}`,
       vars: [{ name: targetVar, coef: 1 }],
       lb,
       ub,
@@ -889,10 +926,10 @@ export function buildRationLP(input) {
   // Birim doğrudan kg KM (LP değişken birimiyle eşleşir; % değil).
   for (const [category, lim] of Object.entries(groupLimits)) {
     if (!lim) continue;
-    const min = num(lim.min, NaN);
-    const max = num(lim.max, NaN);
+    const min = optNum(lim.min);
+    const max = optNum(lim.max);
     const hasMin = Number.isFinite(min) && min > 0;
-    const hasMax = Number.isFinite(max) && max > 0;
+    const hasMax = Number.isFinite(max) && max >= 0;
     if (!hasMin && !hasMax) continue;
     pushConstraint(subjectTo, {
       name: `group_${sanitizeId(category)}`,
@@ -937,6 +974,13 @@ export function buildRationLP(input) {
 function num(v, fallback = 0) {
   const n = Number(v);
   return Number.isFinite(n) ? n : fallback;
+}
+
+/** Opsiyonel sayısal sınır ayrıştırıcı: null/undefined/'' → NaN; '0' / 0 → 0. */
+function optNum(v) {
+  if (v === undefined || v === null || v === '') return NaN;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : NaN;
 }
 
 /**
@@ -1027,7 +1071,7 @@ function pef(feedOrCategory) {
 function objectiveCoef(feed, type, system = 'NASEM2021') {
   switch (type) {
     case 'cost': {
-      const price = num(feed.pricePerTon);
+      const price = Math.max(0, num(feed.pricePerTon));
       const dmFraction = (num(feed.dm) || 90) / 100;
       return (price / 1000) / dmFraction;
     }

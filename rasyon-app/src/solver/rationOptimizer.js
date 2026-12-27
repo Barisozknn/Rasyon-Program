@@ -25,7 +25,7 @@ import { adjustDMIForFill } from '../core/dmi.js';  // FAZ 18.2: tüketim-duyarl
 import { getIntakeMultiple, feedIntakeDiscountFactor } from '../core/nrc2001.js';  // FAZ 18.4 + 24.3: tüketim-düzeyi enerji iskontosu
 import { milkFeverRisk, calcDCAD } from '../core/dcad.js';  // FAZ 13.8: sütt humması risk skoru + DCAD hesap fonksiyonu
 import { methaneMoraes2014, methaneNiu2018, methaneIntensity, methaneCO2eq, interpretMethane, CH4_ENERGY_MCAL_PER_KG } from '../core/methane.js';  // FAZ 16.2: enterik metan emisyonu
-import { buildRationLP, mpPerKgDM, mpComponentsPerKgDM, aaPerKgDM, isDirectAAFeed, effectiveNel, TRACE_MINERAL_KEYS, VITAMIN_KEYS, BCAROTENE_TO_VITA_IU_PER_MG, GLP } from './lpBuilder.js';
+import { buildRationLP, dedupeFeeds, mpPerKgDM, mpComponentsPerKgDM, aaPerKgDM, isDirectAAFeed, effectiveNel, TRACE_MINERAL_KEYS, VITAMIN_KEYS, BCAROTENE_TO_VITA_IU_PER_MG, GLP } from './lpBuilder.js';
 import { solveLP } from './glpkSolver.js';
 import { relaxLP, extractViolations, describeViolations, isRelaxableConstraint } from './softConstraints.js';  // FAZ 14.8
 import { findIIS, describeIIS } from './infeasibilityDiagnosis.js';  // FAZ 14.9
@@ -65,7 +65,7 @@ const MINERAL_GROUP_DEFAULT_MAX_PCT = 6.0; // toplam mineral kategorisi ≤ %6.0
 export async function optimizeRation(input) {
   const {
     animal,
-    feeds,
+    feeds: rawFeeds,
     composition = {},
     feedLimits = {},
     groupLimits = {},           // FAZ 14.7: kategori-bazlı kümülatif kg KM limitleri
@@ -86,7 +86,8 @@ export async function optimizeRation(input) {
   } = input;
 
   if (!animal) throw new Error('optimizeRation: animal zorunlu');
-  if (!Array.isArray(feeds) || feeds.length === 0) {
+  const feeds = dedupeFeeds(rawFeeds);
+  if (feeds.length === 0) {
     throw new Error('optimizeRation: feeds dizisi gerekli');
   }
 
@@ -523,7 +524,7 @@ function composeResult({ feeds, solution, dmi, dmi_kg, nel, mp, minerals, traceM
       dmKg,
       asFedKg: round(dmKg / dmFraction, 3),
       pctDm: round(dmKg / dmi_kg * 100, 2),
-      costPerDay: round(dmKg * (num(feed.pricePerTon) / 1000) / dmFraction, 2),
+      costPerDay: round(dmKg * (Math.max(0, num(feed.pricePerTon)) / 1000) / dmFraction, 2),
     });
   }
 

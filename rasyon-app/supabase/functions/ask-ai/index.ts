@@ -52,9 +52,17 @@ const DEFAULT_ALLOWED_ORIGINS = new Set([
 
 // İzolat içi kayan pencere hız sınırlayıcı (kötüye kullanım koruması)
 const burstHits = new Map<string, number[]>();
+const BURST_MAP_PRUNE_THRESHOLD = 2000;
 
 function isRateLimited(userId: string): boolean {
   const now = Date.now();
+  if (burstHits.size > BURST_MAP_PRUNE_THRESHOLD) {
+    for (const [uid, times] of burstHits.entries()) {
+      const fresh = times.filter((ts) => now - ts < BURST_WINDOW_MS);
+      if (fresh.length === 0) burstHits.delete(uid);
+      else burstHits.set(uid, fresh);
+    }
+  }
   const prev = (burstHits.get(userId) || []).filter((ts) => now - ts < BURST_WINDOW_MS);
   if (prev.length >= MAX_REQUESTS_PER_MINUTE) {
     burstHits.set(userId, prev);

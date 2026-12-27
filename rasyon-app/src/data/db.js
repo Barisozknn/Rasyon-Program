@@ -225,10 +225,7 @@ async function softDelete(storeName, id) {
   rec.updatedAt = now();
   rec._dirty = true;
   await db.put(storeName, rec);
-  notifyLocalChange();   // silme de debounce'lu push tetikler
-  if (typeof window !== 'undefined') {
-    import('./sync/syncManager.js').then(m => m.syncNow().catch(() => {}));
-  }
+  notifyLocalChange();   // silme debounce'lu push tetikler (autoSync ayarına saygılı)
 }
 
 /**
@@ -342,11 +339,7 @@ export async function feedAdd(feed) {
   const rec = isUserFeed(feed)
     ? withSyncMeta({ ...feed, _createdAt: now() }, { scoped: false })
     : { ...feed, _createdAt: now() };
-  const res = await db.add('feeds', rec);
-  if (typeof window !== 'undefined' && isUserFeed(feed)) {
-    import('./sync/syncManager.js').then(m => m.syncNow().catch(() => {}));
-  }
-  return res;
+  return db.add('feeds', rec);
 }
 
 /**
@@ -360,11 +353,7 @@ export async function feedPut(feed) {
   const rec = isUserFeed(feed)
     ? withSyncMeta({ ...feed, _updatedAt: now() }, { scoped: false })
     : { ...feed, _updatedAt: now() };
-  const res = await db.put('feeds', rec);
-  if (typeof window !== 'undefined' && isUserFeed(feed)) {
-    import('./sync/syncManager.js').then(m => m.syncNow().catch(() => {}));
-  }
-  return res;
+  return db.put('feeds', rec);
 }
 
 /**
@@ -394,14 +383,29 @@ export async function feedClear() {
  * @param {FeedIngredient[]} feeds
  * @returns {Promise<void>}
  */
-export async function feedBulkPut(feeds) {
+export async function feedBulkPut(feeds, { markUserFeedsDirty = false } = {}) {
+  if (!Array.isArray(feeds) || feeds.length === 0) return;
   const db = await getDB();
   const tx = db.transaction('feeds', 'readwrite');
   const ts = now();
+  let dirtyUserFeed = false;
   await Promise.all([
-    ...feeds.map(f => tx.store.put({ ...f, _updatedAt: ts })),
+    ...feeds.map(f => {
+      if (markUserFeedsDirty && isUserFeed(f)) {
+        dirtyUserFeed = true;
+        return tx.store.put({
+          ...f,
+          deletedAt: f.deletedAt ?? null,
+          updatedAt: ts,
+          _updatedAt: ts,
+          _dirty: true,
+        });
+      }
+      return tx.store.put({ ...f, _updatedAt: ts });
+    }),
     tx.done,
   ]);
+  if (dirtyUserFeed) notifyLocalChange();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -423,9 +427,6 @@ export async function animalProfileAdd(profile) {
   const db = await getDB();
   const rec = withSyncMeta({ ...profile, _createdAt: now() });
   await db.add('animalProfiles', rec);
-  if (typeof window !== 'undefined') {
-    import('./sync/syncManager.js').then(m => m.syncNow().catch(() => {}));
-  }
   return rec.id;
 }
 
@@ -433,9 +434,6 @@ export async function animalProfilePut(profile) {
   const db = await getDB();
   const rec = withSyncMeta({ ...profile, _updatedAt: now() });
   await db.put('animalProfiles', rec);
-  if (typeof window !== 'undefined') {
-    import('./sync/syncManager.js').then(m => m.syncNow().catch(() => {}));
-  }
   return rec.id;
 }
 
@@ -462,9 +460,6 @@ export async function rationAdd(ration) {
   const db = await getDB();
   const rec = withSyncMeta({ ...ration, createdAt: ration.createdAt || now() });
   await db.add('rations', rec);
-  if (typeof window !== 'undefined') {
-    import('./sync/syncManager.js').then(m => m.syncNow().catch(() => {}));
-  }
   return rec.id;
 }
 
@@ -472,9 +467,6 @@ export async function rationPut(ration) {
   const db = await getDB();
   const rec = withSyncMeta({ ...ration });
   await db.put('rations', rec);
-  if (typeof window !== 'undefined') {
-    import('./sync/syncManager.js').then(m => m.syncNow().catch(() => {}));
-  }
   return rec.id;
 }
 
@@ -501,9 +493,6 @@ export async function herdGroupAdd(group) {
   const db = await getDB();
   const rec = withSyncMeta({ ...group, _createdAt: now() });
   await db.add('herdGroups', rec);
-  if (typeof window !== 'undefined') {
-    import('./sync/syncManager.js').then(m => m.syncNow().catch(() => {}));
-  }
   return rec.id;
 }
 
@@ -511,9 +500,6 @@ export async function herdGroupPut(group) {
   const db = await getDB();
   const rec = withSyncMeta({ ...group, _updatedAt: now() });
   await db.put('herdGroups', rec);
-  if (typeof window !== 'undefined') {
-    import('./sync/syncManager.js').then(m => m.syncNow().catch(() => {}));
-  }
   return rec.id;
 }
 
@@ -541,9 +527,6 @@ export async function farmAdd(farm) {
   const db = await getDB();
   const rec = withSyncMeta({ ...farm, _createdAt: now() }, { scoped: false });
   await db.add('farms', rec);
-  if (typeof window !== 'undefined') {
-    import('./sync/syncManager.js').then(m => m.syncNow().catch(() => {}));
-  }
   return rec;
 }
 
@@ -551,9 +534,6 @@ export async function farmPut(farm) {
   const db = await getDB();
   const rec = withSyncMeta({ ...farm, _updatedAt: now() }, { scoped: false });
   await db.put('farms', rec);
-  if (typeof window !== 'undefined') {
-    import('./sync/syncManager.js').then(m => m.syncNow().catch(() => {}));
-  }
   return rec;
 }
 
@@ -562,21 +542,46 @@ export async function farmDelete(id) {
 }
 
 /**
- * Çiftliği VE ona ait tüm kayıtları (profil/rasyon/grup/gözlem/fiyat) soft-delete
- * eder (tombstone → senkronla diğer cihazlara yayılır). Yem kütüphanesi etkilenmez.
+ * Çiftliği VE ona ait tüm kayıtları (profil/rasyon/grup/gözlem/fiyat/sohbet)
+ * store başına TEK toplu IndexedDB transaction'ında soft-delete eder.
  * @param {string} farmId
  * @returns {Promise<number>} silinen veri kaydı sayısı
  */
 export async function farmDeleteCascade(farmId) {
   const db = await getDB();
+  const ts = now();
   let count = 0;
+
   for (const name of SYNC_STORES) {
-    const all = await db.getAll(name);
+    if (!db.objectStoreNames.contains(name)) continue;
+    const tx = db.transaction(name, 'readwrite');
+    const all = await tx.store.getAll();
+    const puts = [];
     for (const r of all) {
-      if (r.farmId === farmId && !r.deletedAt) { await softDelete(name, r.id); count++; }
+      if (r && r.farmId === farmId && !r.deletedAt) {
+        r.deletedAt = ts;
+        r.updatedAt = ts;
+        r._dirty = true;
+        puts.push(tx.store.put(r));
+        count++;
+      }
     }
+    await Promise.all([...puts, tx.done]);
   }
-  await softDelete('farms', farmId);
+
+  // Çiftlik kaydının kendisini de tombstone'la
+  const farmTx = db.transaction('farms', 'readwrite');
+  const farmRec = await farmTx.store.get(farmId);
+  if (farmRec && !farmRec.deletedAt) {
+    farmRec.deletedAt = ts;
+    farmRec.updatedAt = ts;
+    farmRec._dirty = true;
+    await Promise.all([farmTx.store.put(farmRec), farmTx.done]);
+  } else {
+    await farmTx.done;
+  }
+
+  if (count > 0 || farmRec) notifyLocalChange();
   return count;
 }
 
@@ -665,11 +670,23 @@ export async function priceHistoryDelete(id) {
   return softDelete('feedPriceHistory', id);
 }
 
-/** Bir yemin tüm geçmişini sil (soft) */
+/** Bir yemin tüm geçmişini tek transaction'da sil (soft) */
 export async function priceHistoryDeleteByFeed(feedId) {
   const db = await getDB();
-  const all = await db.getAllFromIndex('feedPriceHistory', 'by_feedId', feedId);
-  for (const r of all.filter(notDeleted)) await softDelete('feedPriceHistory', r.id);
+  const tx = db.transaction('feedPriceHistory', 'readwrite');
+  const all = await tx.store.index('by_feedId').getAll(feedId);
+  const ts = now();
+  const puts = [];
+  for (const r of all) {
+    if (notDeleted(r)) {
+      r.deletedAt = ts;
+      r.updatedAt = ts;
+      r._dirty = true;
+      puts.push(tx.store.put(r));
+    }
+  }
+  await Promise.all([...puts, tx.done]);
+  if (puts.length > 0) notifyLocalChange();
 }
 
 /**
@@ -733,9 +750,6 @@ export async function observationAdd(obs) {
   const db = await getDB();
   const rec = withSyncMeta({ ...obs, date: obs.date || now(), _createdAt: now() });
   await db.add('fieldObservations', rec);
-  if (typeof window !== 'undefined') {
-    import('./sync/syncManager.js').then(m => m.syncNow().catch(() => {}));
-  }
   return rec.id;
 }
 
@@ -779,8 +793,20 @@ export async function observationDelete(id) {
 
 export async function observationDeleteByProfile(profileId) {
   const db = await getDB();
-  const all = await db.getAllFromIndex('fieldObservations', 'by_profileId', profileId);
-  for (const r of all.filter(notDeleted)) await softDelete('fieldObservations', r.id);
+  const tx = db.transaction('fieldObservations', 'readwrite');
+  const all = await tx.store.index('by_profileId').getAll(profileId);
+  const ts = now();
+  const puts = [];
+  for (const r of all) {
+    if (notDeleted(r)) {
+      r.deletedAt = ts;
+      r.updatedAt = ts;
+      r._dirty = true;
+      puts.push(tx.store.put(r));
+    }
+  }
+  await Promise.all([...puts, tx.done]);
+  if (puts.length > 0) notifyLocalChange();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -823,16 +849,34 @@ export async function markRecordsSynced(storeName, pushed) {
     clearSettingsDirty();
     return pushed.length;
   }
+  if (!Array.isArray(pushed) || pushed.length === 0) return 0;
   const db = await getDB();
   const tx = db.transaction(physStore(storeName), 'readwrite');
-  for (const { id, updatedAt } of pushed) {
-    const r = await tx.store.get(id);
-    if (r && r._dirty && (!updatedAt || r.updatedAt === updatedAt)) {
-      r._dirty = false;
-      await tx.store.put(r);
+  const puts = [];
+  if (pushed.length >= 25) {
+    // Büyük toplu push sonrası tek tarama + paralel put (N ayrı get darboğazını giderir)
+    const pushedMap = new Map(pushed.map(p => [p.id, p.updatedAt]));
+    const all = await tx.store.getAll();
+    for (const r of all) {
+      if (!r || !r._dirty || !pushedMap.has(r.id)) continue;
+      const expectedTs = pushedMap.get(r.id);
+      if (!expectedTs || r.updatedAt === expectedTs) {
+        r._dirty = false;
+        puts.push(tx.store.put(r));
+      }
+    }
+  } else {
+    const fetched = await Promise.all(pushed.map(({ id }) => tx.store.get(id)));
+    for (let i = 0; i < pushed.length; i++) {
+      const r = fetched[i];
+      const { updatedAt } = pushed[i];
+      if (r && r._dirty && (!updatedAt || r.updatedAt === updatedAt)) {
+        r._dirty = false;
+        puts.push(tx.store.put(r));
+      }
     }
   }
-  await tx.done;
+  await Promise.all([...puts, tx.done]);
   return pushed.length;
 }
 
@@ -1064,15 +1108,16 @@ export async function pruneOldTombstones(maxAgeDays = 90) {
     if (!db.objectStoreNames.contains(name)) continue;
     const tx = db.transaction(name, 'readwrite');
     const all = await tx.store.getAll();
+    const deletes = [];
     for (const rec of all) {
       if (!rec || !rec.deletedAt || rec._dirty) continue;
       if (name === 'feeds' && !isUserFeed(rec)) continue;
       if (String(rec.deletedAt) < cutoffIso) {
-        await tx.store.delete(rec.id);
+        deletes.push(tx.store.delete(rec.id));
         pruned++;
       }
     }
-    await tx.done;
+    await Promise.all([...deletes, tx.done]);
   }
   return { pruned };
 }

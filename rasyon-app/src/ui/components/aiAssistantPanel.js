@@ -10,20 +10,29 @@ import { getSyncState } from '../../data/sync/syncManager.js';
 import { getSupabaseClient } from '../../data/sync/supabaseClient.js';
 
 // ─── Sabit Limitler ───────────────────────────────────────────────────────────
-const MAX_HISTORY_MESSAGES = 10; // API'ya gönderilecek maksimum önceki mesaj sayısı
-const MAX_RATIONS = 5;           // Bağlama dahil edilecek son rasyon sayısı
-const MAX_OBSERVATIONS_PER_PROFILE = 3; // Her profil için maksimum son gözlem sayısı
+const MAX_HISTORY_MESSAGES = 10;     // API'ya gönderilecek maksimum önceki mesaj sayısı
+const MAX_CONTEXT_RATIONS = 30;      // Fihristte gönderilecek en güncel rasyon sayısı
+const MAX_CONTEXT_PROFILES = 30;     // Fihristte gönderilecek en güncel hayvan profili sayısı
+const MAX_CONTEXT_GROUPS = 20;       // Fihristte gönderilecek maksimum sürü grubu sayısı
+const MAX_SYSTEM_PROMPT_CHARS = 14_000; // ask-ai 16.000 karakter sınırı için güvenli tavan
+const MAX_NAME_CHARS = 80;
 
 let chats = [];
 let activeChatId = null;
+
+function clipStr(v, max = MAX_NAME_CHARS) {
+  const s = String(v ?? '');
+  return s.length > max ? s.slice(0, max - 1) + '…' : s;
+}
 
 // ─── Zengin Bağlam Verisi Oluşturucu ─────────────────────────────────────────
 
 /**
  * IndexedDB'den fihrist verilerini çekerek AI'ın kullanacağı özet (slim) bağlamı oluşturur.
- * Her mesaj gönderiminde çalışır — veriler her zaman güncel kalır.
+ * Yüksek veri hacminde ask-ai Edge Function'ının 16.000 karakter / 64 KB tavanını
+ * aşmamak için en güncel kayıtlarla sınırlandırılır.
  */
-async function buildContextData() {
+export async function buildContextData() {
   try {
     const [allRations, allProfiles, activeFarm, allHerdGroups] = await Promise.all([
       rationGetAll().catch(() => []),
@@ -34,43 +43,52 @@ async function buildContextData() {
 
     const settings = getSettings();
 
-    // Rasyon fihristi (İsim, ID ve Tarih) - Yeniden eskiye sıralı
-    const rationList = allRations
-      .sort((a, b) => new Date(b.createdAt || b._createdAt || 0) - new Date(a.createdAt || a._createdAt || 0))
+    // Rasyon fihristi (İsim, ID ve Tarih) - Yeniden eskiye sıralı, en güncel MAX_CONTEXT_RATIONS
+    const rationList = [...allRations]
+      .sort((a, b) => new Date(b.updatedAt || b.createdAt || b._createdAt || 0) - new Date(a.updatedAt || a.createdAt || a._createdAt || 0))
+      .slice(0, MAX_CONTEXT_RATIONS)
       .map(r => {
-        const dateVal = r.createdAt || r._createdAt;
+        const dateVal = r.createdAt || r._createdAt || r.updatedAt;
         const dateStr = dateVal ? new Date(dateVal).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Bilinmiyor';
         return {
           id: r.id || null,
-          name: r.name || 'İsimsiz Rasyon',
+          name: clipStr(r.name || 'İsimsiz Rasyon'),
           date: dateStr
         };
       });
 
-    // Profil fihristi
-    const profileList = allProfiles
-      .sort((a, b) => new Date(b.createdAt || b._createdAt || 0) - new Date(a.createdAt || a._createdAt || 0))
+    // Profil fihristi - Yeniden eskiye sıralı, en güncel MAX_CONTEXT_PROFILES
+    const profileList = [...allProfiles]
+      .sort((a, b) => new Date(b.updatedAt || b.createdAt || b._createdAt || 0) - new Date(a.updatedAt || a.createdAt || a._createdAt || 0))
+      .slice(0, MAX_CONTEXT_PROFILES)
       .map(p => {
-        const dateVal = p.createdAt || p._createdAt;
+        const dateVal = p.createdAt || p._createdAt || p.updatedAt;
         const dateStr = dateVal ? new Date(dateVal).toLocaleDateString('tr-TR') : 'Bilinmiyor';
         return {
           id: p.id || null,
-          name: p.name || 'İsimsiz Profil',
+          name: clipStr(p.name || 'İsimsiz Profil'),
           date: dateStr
         };
       });
 
-    // Grup fihristi
-    const groupList = allHerdGroups.map(g => ({
+    // Grup fihristi - Maksimum MAX_CONTEXT_GROUPS
+    const groupList = allHerdGroups.slice(0, MAX_CONTEXT_GROUPS).map(g => ({
       id: g.id || null,
-      name: g.name || 'İsimsiz Grup'
+      name: clipStr(g.name || 'İsimsiz Grup')
     }));
+
+    const truncated =
+      allRations.length > rationList.length ||
+      allProfiles.length > profileList.length ||
+      allHerdGroups.length > groupList.length;
 
     return {
       farm: {
-        name: activeFarm?.name || settings.farm?.name || 'Bilinmiyor'
+        name: clipStr(activeFarm?.name || settings.farm?.name || 'Bilinmiyor')
       },
-      summary: `Sistemde ${allRations.length} rasyon, ${allProfiles.length} hayvan profili ve ${allHerdGroups.length} grup bulunmaktadır.`,
+      summary: `Sistemde ${allRations.length} rasyon, ${allProfiles.length} hayvan profili ve ${allHerdGroups.length} grup bulunmaktadır.` +
+        (truncated ? ` (Fihrist en güncel ${rationList.length} rasyon, ${profileList.length} profil, ${groupList.length} grup ile sınırlandı; diğer kayıtlar için ilgili araçları kullanın.)` : ''),
+      ...(truncated ? { truncated: true } : {}),
       fihrist: {
         rations: rationList,
         profiles: profileList,
@@ -81,6 +99,39 @@ async function buildContextData() {
     console.warn('buildContextData hatası (kısmi bağlam kullanılacak):', err);
     return { error: 'Veriler okunamadı' };
   }
+}
+
+/**
+ * Sistem istemini `ask-ai` 16.000 karakter sınırı altında kalacak biçimde derler.
+ * Gerekirse fihrist dizilerini kademeli daraltarak güvenli tavan (14.000 karakter) içine çeker.
+ */
+export function buildBoundedSystemPrompt(template, contextData, maxChars = MAX_SYSTEM_PROMPT_CHARS) {
+  const safeTemplate = String(template || '{{data}}');
+  const build = (ctx) => safeTemplate.replace('{{data}}', JSON.stringify(ctx));
+
+  let prompt = build(contextData);
+  if (prompt.length <= maxChars) return prompt;
+
+  // Kademeli fihrist daraltma
+  const ctx = {
+    ...contextData,
+    truncated: true,
+    fihrist: {
+      rations: Array.isArray(contextData?.fihrist?.rations) ? [...contextData.fihrist.rations] : [],
+      profiles: Array.isArray(contextData?.fihrist?.profiles) ? [...contextData.fihrist.profiles] : [],
+      groups: Array.isArray(contextData?.fihrist?.groups) ? [...contextData.fihrist.groups] : [],
+    },
+  };
+
+  for (const cap of [15, 8, 3, 0]) {
+    ctx.fihrist.rations = ctx.fihrist.rations.slice(0, cap);
+    ctx.fihrist.profiles = ctx.fihrist.profiles.slice(0, cap);
+    ctx.fihrist.groups = ctx.fihrist.groups.slice(0, cap);
+    prompt = build(ctx);
+    if (prompt.length <= maxChars) return prompt;
+  }
+
+  return prompt.slice(0, maxChars);
 }
 
 // ─── Ana Panel Renderlayıcı ───────────────────────────────────────────────────
@@ -421,12 +472,9 @@ export async function renderAiAssistantPanel(container) {
       // ── 1. Zengin bağlam verisini async olarak derle (Diyet Bağlam) ───────
       const contextData = await buildContextData();
 
-      // ── 2. System prompt'u bağlamla doldur ─────────────────────────────
+      // ── 2. System prompt'u bağlamla doldur (16.000 karakter sınırı korumalı) ──
       const systemPromptTemplate = t('ai.systemPrompt');
-      const systemPrompt = systemPromptTemplate.replace(
-        '{{data}}',
-        JSON.stringify(contextData, null, 2)
-      );
+      const systemPrompt = buildBoundedSystemPrompt(systemPromptTemplate, contextData);
 
       // ── 3. Konuşma geçmişini hazırla (son MAX_HISTORY_MESSAGES mesaj) ──
       // Yeni kullanıcı mesajı zaten activeChat.messages'e eklendi, onu dahil et

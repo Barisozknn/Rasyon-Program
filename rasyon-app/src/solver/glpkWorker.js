@@ -13,8 +13,12 @@
  */
 
 import { optimizeRation } from './rationOptimizer.js';
+import { optimizeHerd } from './herdOptimizer.js';
 import { buildRationLP } from './lpBuilder.js';
 import { solveLP } from './glpkSolver.js';
+
+/** Worker çağrısı için varsayılan zaman aşımı (ms) — donan WASM/MILP kurtarma tavanı. */
+export const DEFAULT_WORKER_TIMEOUT_MS = 25000;
 
 // ─── Worker context (self) tarafı ────────────────────────────────────────────
 // Bu blok sadece Worker içinde çalışır (importScripts veya module worker).
@@ -27,6 +31,9 @@ if (typeof self !== 'undefined' && typeof window === 'undefined' && typeof self.
       switch (type) {
         case 'optimize':
           result = await optimizeRation(payload);
+          break;
+        case 'optimizeHerd':
+          result = await optimizeHerd(payload);
           break;
         case 'solveLP':
           result = await solveLP(payload.lp, payload.opts);
@@ -70,24 +77,41 @@ export function createSolverWorker(opts) {
     if (typeof Worker === 'undefined') {
       throw new Error('Worker bu ortamda mevcut değil');
     }
-    const url = options.workerUrl ?? new URL('./glpkWorker.js', import.meta.url);
-    worker = new Worker(url, { type: 'module' });
+    // Vite'ın statik Worker derlemesi `new Worker(new URL('./glpkWorker.js', import.meta.url), ...)`
+    // kalıbını doğrudan AST'den tanır; değişken ara katmanı kullanılmamalıdır.
+    worker = options.workerUrl
+      ? new Worker(options.workerUrl, { type: 'module' })
+      : new Worker(new URL('./glpkWorker.js', import.meta.url), { type: 'module' });
   }
 
+  const defaultTimeoutMs = options.timeoutMs !== undefined
+    ? options.timeoutMs
+    : DEFAULT_WORKER_TIMEOUT_MS;
   const pending = new Map();
   let nextId = 1;
+
+  function clearPendingTimer(p) {
+    if (p && p.timer != null) {
+      clearTimeout(p.timer);
+      p.timer = null;
+    }
+  }
 
   worker.addEventListener('message', (ev) => {
     const { id, ok, result, error } = ev.data || {};
     const p = pending.get(id);
     if (!p) return;
     pending.delete(id);
+    clearPendingTimer(p);
     if (ok) p.resolve(result);
     else p.reject(Object.assign(new Error(error?.message || 'Worker hata'), { stack: error?.stack }));
   });
 
   function rejectAll(reason) {
-    for (const p of pending.values()) p.reject(reason);
+    for (const p of pending.values()) {
+      clearPendingTimer(p);
+      p.reject(reason);
+    }
     pending.clear();
   }
 
@@ -100,27 +124,44 @@ export function createSolverWorker(opts) {
     rejectAll(new Error('Worker mesaj seri.lizasyon hatası'));
   });
 
-  function send(type, payload) {
+  function terminateWith(reason) {
+    try { worker.terminate(); } catch { /* test stub'larda terminate olmayabilir */ }
+    rejectAll(reason);
+  }
+
+  function send(type, payload, timeoutOverride) {
     const id = nextId++;
+    const limitMs = timeoutOverride !== undefined ? timeoutOverride : defaultTimeoutMs;
     return new Promise((resolve, reject) => {
-      pending.set(id, { resolve, reject });
+      const entry = { resolve, reject, timer: null };
+      if (Number.isFinite(limitMs) && limitMs > 0) {
+        entry.timer = setTimeout(() => {
+          if (!pending.has(id)) return;
+          const err = Object.assign(
+            new Error(`Optimizasyon çözücüsü zaman aşımına uğradı (${Math.round(limitMs / 1000)} sn)`),
+            { isTimeout: true }
+          );
+          terminateWith(err);
+        }, limitMs);
+        if (typeof entry.timer?.unref === 'function') entry.timer.unref();
+      }
+      pending.set(id, entry);
       try {
         worker.postMessage({ id, type, payload });
       } catch (err) {
         pending.delete(id);
+        clearPendingTimer(entry);
         reject(err);
       }
     });
   }
 
   return {
-    optimize: (input) => send('optimize', input),
-    solveLP:  (lp, opts) => send('solveLP', { lp, opts }),
-    buildLP:  (input) => send('buildLP', input),
-    terminate: () => {
-      try { worker.terminate(); } catch { /* test stub'larda terminate olmayabilir */ }
-      rejectAll(new Error('Worker terminated'));
-    },
+    optimize:     (input, opts) => send('optimize', input, opts?.timeoutMs),
+    optimizeHerd: (input, opts) => send('optimizeHerd', input, opts?.timeoutMs),
+    solveLP:      (lp, opts)    => send('solveLP', { lp, opts }, opts?.timeoutMs),
+    buildLP:      (input, opts) => send('buildLP', input, opts?.timeoutMs),
+    terminate:    () => terminateWith(new Error('Worker terminated')),
   };
 }
 
@@ -174,35 +215,62 @@ export function getSharedSolverWorker() {
 }
 
 /**
- * Worker varsa onunla optimize eder, yoksa main thread'de çalışır.
- * Worker çağrısı runtime'da hata verirse fallback main thread denenir.
+ * Worker varsa onunla optimize eder (tarayıcı/WebView dahil — UI thread bloklanmaz),
+ * Worker yoksa main thread'de çalışır.
+ * Worker çağrısı runtime'da hata verirse fallback main thread denenir; ancak zaman aşımı
+ * durumunda kilitli işi ana iş parçacığına taşımaz, kontrollü hata fırlatır.
  *
  * @param {object} input — optimizeRation girdi objesi
+ * @param {object} [opts] — { timeoutMs?: number }
  * @returns {Promise<object>} RationResult
  */
-export async function optimizeViaWorker(input) {
-  // Seçenek 2 (Full Cloud Backend): Tarayıcı ortamında rasyon optimizasyonu
-  // Supabase Edge Function üzerinden asenkron olarak çözülür. Oturum ve JWT
-  // ana iş parçacığında bulunduğundan doğrudan optimizeRation çağrılır (UI donmaz).
-  if (typeof window !== 'undefined') {
-    return await optimizeRation(input);
-  }
-
+export async function optimizeViaWorker(input, opts = {}) {
   const worker = getSharedSolverWorker();
   if (worker) {
     try {
-      return await worker.optimize(input);
+      return await worker.optimize(input, opts);
     } catch (err) {
+      // Bozulmuş/zaman aşımına uğramış worker'ı sıfırla; bir sonraki çağrıda yeniden oluşturulur
+      try { worker.terminate(); } catch { /* yoksay */ }
+      _sharedWorker = null;
+      if (err?.isTimeout) {
+        throw err;
+      }
       if (typeof console !== 'undefined' && console.warn) {
         console.warn('[solver] Worker optimize hatası, main thread fallback:', err.message);
       }
-      // Bozulmuş worker'ı sıfırla; bir sonraki çağrıda yeniden oluşturulur
-      try { worker.terminate(); } catch { /* yoksay */ }
-      _sharedWorker = null;
       // Tek seferlik hata; flag set etmiyoruz, sonraki istekte Worker yeniden denenir
     }
   }
   return optimizeRation(input);
+}
+
+/**
+ * Sürü-geneli birleşik LP optimizasyonunu (optimizeHerd) Web Worker üzerinden çalıştırır.
+ * Worker yoksa veya tek seferlik runtime hatası verirse main thread'e düşer;
+ * zaman aşımında ana UI iş parçacığını kilitlememek için hata fırlatır.
+ *
+ * @param {object} input — optimizeHerd girdi objesi
+ * @param {object} [opts] — { timeoutMs?: number }
+ * @returns {Promise<object>}
+ */
+export async function optimizeHerdViaWorker(input, opts = {}) {
+  const worker = getSharedSolverWorker();
+  if (worker && typeof worker.optimizeHerd === 'function') {
+    try {
+      return await worker.optimizeHerd(input, opts);
+    } catch (err) {
+      try { worker.terminate(); } catch { /* yoksay */ }
+      _sharedWorker = null;
+      if (err?.isTimeout) {
+        throw err;
+      }
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn('[solver] Worker optimizeHerd hatası, main thread fallback:', err.message);
+      }
+    }
+  }
+  return optimizeHerd(input);
 }
 
 /**

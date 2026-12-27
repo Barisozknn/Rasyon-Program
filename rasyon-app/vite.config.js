@@ -58,9 +58,16 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Tüm uygulama varlıkları precache (çevrimdışı çalışma için WASM + font dahil)
-        globPatterns: ['**/*.{js,css,html,svg,wasm,woff,woff2,ttf,eot}'],
-        globIgnores: ['**/ota/**', '**/location-button-*.js'],
+        // Tüm uygulama varlıkları precache (modern woff2 fontlar + WASM dahil;
+        // 3,5 MB gereksiz eski .ttf/.woff/.eot ikon fontları hariç tutulur)
+        globPatterns: ['**/*.{js,css,html,svg,wasm,woff2}'],
+        globIgnores: [
+          '**/ota/**',
+          '**/location-button-*.js',
+          '**/tabler-icons-*.ttf',
+          '**/tabler-icons-*.woff',
+          '**/tabler-icons-*.eot',
+        ],
         // PDF/Excel dinamik chunk'ları büyük → precache limitini yükselt
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         cleanupOutdatedCaches: true,

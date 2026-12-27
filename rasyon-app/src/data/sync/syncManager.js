@@ -31,9 +31,12 @@ const _state = {
 const _listeners = new Set();
 let _adapter = null;
 let _syncing = false;
+let _activeSyncPromise = null; // zaman aşımı sonrası arka planda süren syncAll ile çakışmayı önler
 let _debounceTimer = null;
 let _autoSyncAttached = false;
 let _pendingSync = false; // sync sırasında değişiklik olursa sonrasında tekrar dene
+
+export const SYNC_TIMEOUT_MS = 45000; // Büyük kayıt / zayıf mobil ağ için 45 sn tavan
 
 // ─── Durum yayını ─────────────────────────────────────────────────────────────
 
@@ -128,6 +131,9 @@ export function stopSync() {
   _adapter = null;
   _state.user = null;
   _state.pending = 0;
+  clearTimeout(_debounceTimer);
+  _debounceTimer = null;
+  _pendingSync = false;
   resetSyncState();
   // KRİTİK: SYNC_USER_KEY KORUNUR (silinmez) — çıkıştan sonra FARKLI bir kullanıcı
   // giriş yaparsa hesap değişikliği tespit edilip yerel veri temizlensin (aksi halde
@@ -139,7 +145,12 @@ export function stopSync() {
 
 /** Şimdi senkronize et (manuel veya tetikleyici). Çakışmayı önler (tek seferde bir). */
 export async function syncNow() {
-  if (!_adapter || _syncing) return;
+  if (!_adapter) return;
+  if (_syncing || _activeSyncPromise) {
+    // Arka planda hâlâ süren bir senkron varsa yeni çakışan sync başlatma; bitince tekrar dene
+    _pendingSync = true;
+    return;
+  }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     setStatus('offline');
     return;
@@ -148,13 +159,27 @@ export async function syncNow() {
   _pendingSync = false; // bu sync alıyor, bekleyen bayrağı temizle
   setStatus('syncing', { error: null });
   const startMs = Date.now();
+  let timeoutId = null;
+
+  const runPromise = syncAll(_adapter);
+  _activeSyncPromise = runPromise;
+  // Zaman aşımından sonra arka planda tamamlanırsa kilidi güvenle bırak ve bekleyen varsa yeniden tetikle
+  runPromise.finally(() => {
+    if (_activeSyncPromise === runPromise) {
+      _activeSyncPromise = null;
+    }
+    if (!_syncing && _pendingSync && _adapter) {
+      _pendingSync = false;
+      clearTimeout(_debounceTimer);
+      _debounceTimer = setTimeout(() => syncNow(), 2000);
+    }
+  });
+
   try {
-    // Paralel senkronizasyon ile normalde <1.5s sürer; ağ gecikmeleri için 15s tavan
-    const TIMEOUT_MS = 15000;
-    const timeoutP = new Promise((_, reject) =>
-      setTimeout(() => reject(new Error('Senkronizasyon zaman aşımı (15s)')), TIMEOUT_MS)
-    );
-    const res = await Promise.race([syncAll(_adapter), timeoutP]);
+    const timeoutP = new Promise((_, reject) => {
+      timeoutId = setTimeout(() => reject(new Error(`Senkronizasyon zaman aşımı (${Math.round(SYNC_TIMEOUT_MS / 1000)}s)`)), SYNC_TIMEOUT_MS);
+    });
+    const res = await Promise.race([runPromise, timeoutP]);
     _state.lastSyncAt = res.at;
     _state.pending = await countPendingChanges();
     setStatus(_state.pending > 0 ? 'pending' : 'synced');
@@ -167,10 +192,12 @@ export async function syncNow() {
     console.warn('[cloud] Senkron hatası:', err);
     setStatus('error', { error: err.message });
   } finally {
+    if (timeoutId != null) clearTimeout(timeoutId);
     _syncing = false;
-    // Sync sırasında değişiklik olduysa 2 saniye sonra tekrar dene
-    if (_pendingSync && _adapter) {
+    // Sync sırasında değişiklik olduysa (ve arka planda kilitli sync kalmadıysa) 2 sn sonra tekrar dene
+    if (!_activeSyncPromise && _pendingSync && _adapter) {
       _pendingSync = false;
+      clearTimeout(_debounceTimer);
       _debounceTimer = setTimeout(() => syncNow(), 2000);
     }
   }

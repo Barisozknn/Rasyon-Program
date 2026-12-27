@@ -20,7 +20,7 @@
  *   (mevcut davranış: micros hariç → premikssiz hard-infeasible önlenir). MILP sürü-geneli
  *   kapsam dışı kalır (birleşik MILP boyut/performans riski → "saf-LP" etiketi korunur).
  */
-import { GLP } from './lpBuilder.js';
+import { GLP, dedupeFeeds } from './lpBuilder.js';
 import { solveLP } from './glpkSolver.js';
 import { optimizeRation } from './rationOptimizer.js';
 import { aggregateINRA, interpretINRABalance } from '../core/inra2018.js';
@@ -38,9 +38,10 @@ function r(v, d = 2) { const f = 10 ** d; return Math.round(num(v) * f) / f; }
  *   @param {boolean}[args.autoEnergyDiscount=false]
  * @returns {Promise<object>} { feasible, status, message, groups:[...], totalCost, stockUsage:[...] }
  */
-export async function optimizeHerd({ groups, feeds, sharedStock = {}, feedLimits = {}, groupLimits = {}, system, dmiMethod = 'auto', autoEnergyDiscount = false, budget = 0, includeMicros = false } = {}) {
+export async function optimizeHerd({ groups, feeds: rawFeeds, sharedStock = {}, feedLimits = {}, groupLimits = {}, system, dmiMethod = 'auto', autoEnergyDiscount = false, budget = 0, includeMicros = false } = {}) {
   if (!Array.isArray(groups) || groups.length === 0) throw new Error('optimizeHerd: groups gerekli');
-  if (!Array.isArray(feeds) || feeds.length === 0) throw new Error('optimizeHerd: feeds gerekli');
+  const feeds = dedupeFeeds(rawFeeds);
+  if (feeds.length === 0) throw new Error('optimizeHerd: feeds gerekli');
 
   const usable = groups.filter(g => g && g.profile && num(g.size, 0) > 0);
   if (usable.length === 0) throw new Error('optimizeHerd: geçerli grup (profil + hayvan sayısı) yok');
@@ -149,7 +150,7 @@ export async function optimizeHerd({ groups, feeds, sharedStock = {}, feedLimits
       const feed = feeds[k];
       const dmFrac = (num(feed.dm) || 90) / 100;
       const asFedKg = dmKg / dmFrac;
-      const itemCost = asFedKg * num(feed.pricePerTon) / 1000;   // TL/gün (hayvan başına)
+      const itemCost = asFedKg * Math.max(0, num(feed.pricePerTon)) / 1000;   // TL/gün (hayvan başına)
       costPerAnimal += itemCost;
       items.push({
         id: feed.id, name: feed.name, nameEn: feed.nameEn, category: feed.category,

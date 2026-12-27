@@ -18,6 +18,14 @@ import { calcAllRequirements } from './animalRequirements.js';
 import { recommendations } from '../data/recommendations.js';
 import { feedMatchesQuery } from '../data/feedService.js';
 
+// AI araç çıktıları için güvenli boyut tavanları (ask-ai 16.000 karakter limitini aşmamak için)
+const MAX_TOOL_PROFILES = 40;
+const MAX_TOOL_RATIONS = 30;
+const MAX_TOOL_GROUPS = 40;
+const MAX_TOOL_TMR_GROUPS = 20;
+const MAX_TOOL_OBSERVATIONS = 25;
+const MAX_OBS_NOTE_CHARS = 200;
+
 export const TAB_ALIASES = {
   dashboard: 'dashboard',
   ana_sayfa: 'dashboard',
@@ -187,7 +195,10 @@ export async function handleToolCall(toolName, argsStr) {
       // 2. HAYVAN PROFİLİ & ÇİFTLİK
       case 'list_animal_profiles': {
         const profiles = await animalProfileGetAll().catch(() => []);
-        return profiles.map(p => ({ id: p.id, name: p.name, breed: p.breed, groupId: p.groupId }));
+        return [...profiles]
+          .sort((a, b) => new Date(b.updatedAt || b._createdAt || 0) - new Date(a.updatedAt || a._createdAt || 0))
+          .slice(0, MAX_TOOL_PROFILES)
+          .map(p => ({ id: p.id, name: p.name, breed: p.breed, groupId: p.groupId }));
       }
       case 'get_profile_details': {
         if (!args.profile_id) return { error: "profile_id parametresi eksik." };
@@ -210,7 +221,7 @@ export async function handleToolCall(toolName, argsStr) {
       }
       case 'get_group_active_rations': {
         const groups = await herdGroupGetAll().catch(() => []);
-        return groups.map(g => ({
+        return groups.slice(0, MAX_TOOL_GROUPS).map(g => ({
           groupId: g.id,
           groupName: g.name,
           headCount: g.headCount,
@@ -223,6 +234,7 @@ export async function handleToolCall(toolName, argsStr) {
         const tmrList = [];
         
         for (const g of groups) {
+          if (tmrList.length >= MAX_TOOL_TMR_GROUPS) break;
           if (g.rationId) {
             const r = rations.find(x => String(x.id) === String(g.rationId));
             if (r && r.result && r.result.items) {
@@ -266,13 +278,16 @@ export async function handleToolCall(toolName, argsStr) {
       // 4. RASYON & SONUÇLAR
       case 'list_saved_rations': {
         const rations = await rationGetAll().catch(() => []);
-        return rations.map(r => ({
-          id: r.id,
-          name: r.name,
-          date: r.updatedAt || r.createdAt,
-          status: r.result?.statusName || 'Bilinmiyor',
-          cost: r.result?.totalCost ?? r.result?.cost ?? 0
-        }));
+        return [...rations]
+          .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0))
+          .slice(0, MAX_TOOL_RATIONS)
+          .map(r => ({
+            id: r.id,
+            name: r.name,
+            date: r.updatedAt || r.createdAt,
+            status: r.result?.statusName || 'Bilinmiyor',
+            cost: r.result?.totalCost ?? r.result?.cost ?? 0
+          }));
       }
       case 'get_ration_composition': {
         if (!args.ration_id) return { error: "ration_id parametresi eksik." };
@@ -319,7 +334,17 @@ export async function handleToolCall(toolName, argsStr) {
         const profile = await findProfile(args.profile_id);
         const pid = profile ? profile.id : args.profile_id;
         const obs = await observationGetByProfile(pid).catch(() => []);
-        return obs;
+        return obs.slice(0, MAX_TOOL_OBSERVATIONS).map(o => {
+          const item = { id: o.id, date: o.date };
+          for (const k of ['milkYield', 'milkFat', 'milkProtein', 'bcs', 'dmiActual', 'methane', 'rumenPh', 'mun', 'manureScore']) {
+            if (o[k] !== undefined && o[k] !== null) item[k] = o[k];
+          }
+          if (o.notes) {
+            const n = String(o.notes);
+            item.notes = n.length > MAX_OBS_NOTE_CHARS ? n.slice(0, MAX_OBS_NOTE_CHARS - 1) + '…' : n;
+          }
+          return item;
+        });
       }
       case 'search_academic_recommendations': {
         if (!args.topic) return { error: "topic parametresi eksik." };

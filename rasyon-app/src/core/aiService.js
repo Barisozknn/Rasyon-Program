@@ -4,6 +4,49 @@ import { toolsSchema } from './aiToolsSchema.js';
 import { handleToolCall } from './toolHandler.js';
 
 export const DAILY_AI_LIMIT = 10;
+export const MAX_TOOL_RESULT_CHARS = 14_000;   // ask-ai 16.000 karakter tool mesajı tavanı altında güvenli sınır
+export const MAX_SYSTEM_MSG_CHARS = 15_000;    // ask-ai 16.000 karakter system mesajı tavanı altında güvenli sınır
+
+/**
+ * Araç çıktısını `ask-ai` Edge Function limitini aşmayacak geçerli JSON metnine çevirir.
+ * Büyük dizilerde eleman sayısını ikili arama / kademeli azaltma ile sınırlar.
+ * @param {*} result
+ * @param {number} [maxChars=MAX_TOOL_RESULT_CHARS]
+ * @returns {string}
+ */
+export function serializeToolResult(result, maxChars = MAX_TOOL_RESULT_CHARS) {
+  const full = JSON.stringify(result);
+  if (full.length <= maxChars) return full;
+
+  if (Array.isArray(result)) {
+    let hi = result.length;
+    let lo = 0;
+    let best = JSON.stringify({ items: [], totalCount: result.length, truncated: true });
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      const candidate = JSON.stringify({
+        items: result.slice(0, mid),
+        totalCount: result.length,
+        shownCount: mid,
+        truncated: true,
+      });
+      if (candidate.length <= maxChars) {
+        best = candidate;
+        lo = mid + 1;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return best;
+  }
+
+  const budget = Math.max(200, maxChars - 100);
+  return JSON.stringify({
+    truncated: true,
+    originalChars: full.length,
+    preview: full.slice(0, budget),
+  });
+}
 
 let _quotaCache = {
   daily_ai_count: 0,
@@ -115,7 +158,12 @@ export async function askGemini(messages) {
     throw err;
   }
 
-  let currentMessages = [...messages];
+  let currentMessages = messages.map((m) => {
+    if (m && m.role === 'system' && typeof m.content === 'string' && m.content.length > MAX_SYSTEM_MSG_CHARS) {
+      return { ...m, content: m.content.slice(0, MAX_SYSTEM_MSG_CHARS) };
+    }
+    return m;
+  });
   let continuationToken = null;
   const maxLoops = 5; // Sonsuz döngü koruması
   let loopCount = 0;
@@ -197,7 +245,7 @@ export async function askGemini(messages) {
               role: 'tool',
               tool_call_id: toolCall.id,
               name: toolCall.function.name,
-              content: JSON.stringify(result),
+              content: serializeToolResult(result),
             });
           } catch (toolErr) {
             console.error("Tool execution error:", toolErr);

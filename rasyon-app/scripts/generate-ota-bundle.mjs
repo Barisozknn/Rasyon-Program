@@ -80,8 +80,12 @@ function collectDistFiles(dir, baseDir) {
       .filter(Boolean)
       .join(posix.sep);
 
-    // OTA klasörünü kendi içine dahil etme
-    if (relPosix === 'ota' || relPosix.startsWith('ota/')) {
+    // OTA klasörünü kendi içine dahil etme + eski tarayıcı fallback ikon fontlarını (.ttf/.woff/.eot) atla (Android WebView yalnız .woff2 kullanır)
+    if (
+      relPosix === 'ota' ||
+      relPosix.startsWith('ota/') ||
+      /(?:^|\/)tabler-icons-[^/]+\.(?:ttf|woff|eot)$/i.test(relPosix)
+    ) {
       continue;
     }
 

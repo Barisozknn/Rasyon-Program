@@ -7,8 +7,7 @@
 
 import { animalProfileGetAll, herdGroupGetAll, animalProfilePut, rationGetAll, getActiveFarmId, farmGetById, farmPut } from '../../data/db.js';
 import { getAllFeeds, FEED_CATEGORIES, feedMatchesQuery } from '../../data/feedService.js';
-import { optimizeViaWorker } from '../../solver/glpkWorker.js';
-import { optimizeHerd } from '../../solver/herdOptimizer.js';
+import { optimizeViaWorker, optimizeHerdViaWorker } from '../../solver/glpkWorker.js';
 import { calcEconomics } from '../../core/economics.js';
 import { getSettings } from '../../data/settings.js';
 import { showToast, showLoading, updateLoadingProgress, escHtml } from '../utils.js';
@@ -213,7 +212,7 @@ async function runHerdOptimization(container, state, profiles, groups) {
       profile: p,
       size: groups.find(g => g.id === p.groupId)?.animalCount ?? 1,
     }));
-    const res = await optimizeHerd({
+    const res = await optimizeHerdViaWorker({
       groups: herdGroups, feeds, sharedStock, budget, includeMicros,
       feedLimits, groupLimits: state.groupLimits || {},
       system,

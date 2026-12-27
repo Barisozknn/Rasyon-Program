@@ -342,8 +342,66 @@ export function resolveDmiMethod(dmiMethod, system) {
  *   dcadTarget, compTargets, vitPeriod, dcadCowPeriod, system
  * }
  */
-export function calcAllRequirements(animal, options = {}) {
-  if (!animal) throw new Error('calcAllRequirements: animal zorunlu');
+/**
+ * Bozuk/eksik veya negatif sayısal hayvan profili alanlarını güvenli sınırlara normalize eder.
+ * Geçerli profillerde hiçbir değer değiştirilmez; yalnızca NaN/negatif/boş BW kaynaklı
+ * NaN yayılımını önler.
+ */
+function sanitizeAnimalProfile(raw) {
+  const a = { ...raw };
+  const bw = Number(a.bw);
+  a.bw = Number.isFinite(bw) && bw > 0 ? bw : 600;
+
+  const my = Number(a.milkYield);
+  a.milkYield = (a.milkYield === undefined || a.milkYield === null) ? 0
+    : (Number.isFinite(my) && my >= 0 ? my : 0);
+
+  const mf = Number(a.milkFat);
+  if (a.milkFat === undefined || a.milkFat === null || !Number.isFinite(mf) || mf < 0) {
+    a.milkFat = a.milkYield > 0 ? 3.5 : 0;
+  } else {
+    a.milkFat = mf;
+  }
+
+  const mp = Number(a.milkProtein);
+  if (a.milkProtein === undefined || a.milkProtein === null || !Number.isFinite(mp) || mp < 0) {
+    a.milkProtein = a.milkYield > 0 ? 3.1 : 0;
+  } else {
+    a.milkProtein = mp;
+  }
+
+  if (a.milkLactose !== undefined && a.milkLactose !== null) {
+    const ml = Number(a.milkLactose);
+    a.milkLactose = Number.isFinite(ml) && ml >= 0 ? ml : undefined;
+  }
+
+  const parity = Number(a.parity);
+  a.parity = Number.isFinite(parity) && parity >= 1 ? parity : 2;
+
+  const dim = Number(a.dim);
+  a.dim = Number.isFinite(dim) && dim >= 0 ? dim : 0;
+
+  const bcs = Number(a.bcs);
+  a.bcs = Number.isFinite(bcs) && bcs > 0 ? bcs : 3.0;
+
+  for (const k of ['gestDays', 'pregnancyMonth', 'dailyWalkKm', 'targetADG']) {
+    if (a[k] !== undefined && a[k] !== null) {
+      const v = Number(a[k]);
+      a[k] = Number.isFinite(v) && v >= 0 ? v : 0;
+    }
+  }
+  for (const k of ['ambientTemp', 'humidity', 'thi', 'matureBW']) {
+    if (a[k] !== undefined && a[k] !== null) {
+      const v = Number(a[k]);
+      a[k] = Number.isFinite(v) ? v : null;
+    }
+  }
+  return a;
+}
+
+export function calcAllRequirements(rawAnimal, options = {}) {
+  if (!rawAnimal) throw new Error('calcAllRequirements: animal zorunlu');
+  const animal = sanitizeAnimalProfile(rawAnimal);
 
   const system = options.system || DEFAULT_REQUIREMENT_SYSTEM;
   // FAZ 17.3: KMT yöntemi açıkça seçilmemişse bilim sistemiyle tutarlı türetilir.

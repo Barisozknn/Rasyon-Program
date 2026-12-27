@@ -120,7 +120,7 @@ export const IMPORT_COLUMNS = [
   { field: 'silageNH3N',       label: 'NH3-N (% toplam N)',type: 'number', min: 0, max: 50, aliases: ['nh3 n', 'amonyak n'] },
 
   // Ekonomi & not
-  { field: 'pricePerTon', label: 'Fiyat (₺/ton)', type: 'number', min: 0, max: 500000, aliases: ['fiyat', 'price', 'fiyat ton', 'price per ton', 'tl ton'] },
+  { field: 'pricePerTon', label: 'Fiyat (₺/ton)', type: 'number', min: 0, max: 5000000, aliases: ['fiyat', 'price', 'fiyat ton', 'price per ton', 'tl ton'] },
   { field: 'comment',     label: 'Açıklama',      type: 'string', aliases: ['yorum', 'not', 'notlar', 'aciklama', 'note', 'notes', 'kaynak'] },
 ];
 
