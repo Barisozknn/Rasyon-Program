@@ -1,5 +1,5 @@
 -- ════════════════════════════════════════════════════════════════════════════
--- Süt Sığırı Rasyon Programı (RasyoMetri) — Supabase Şeması (Tamamen Ücretsiz Sürüm)
+-- Süt Sığırı Rasyon Programı (RasyoMetri) — Supabase Şeması
 -- ════════════════════════════════════════════════════════════════════════════
 -- Bu dosyanın TAMAMINI Supabase Dashboard → SQL Editor → "New query" alanına
 -- yapıştırıp "Run" deyin. Tekrar çalıştırmak tamamen güvenlidir (idempotent).
@@ -9,8 +9,8 @@
 --   • Ortak sütunlar: id (UUID / text), owner_id (auth.uid()), farm_id (çiftlik),
 --     updated_at (LWW timestamp), deleted_at (tombstone), data (jsonb).
 --   • Row-Level Security (RLS): Her kullanıcı yalnızca kendi satırlarını görür/yazar.
---   • Uygulama tamamen ücretsiz ve sınırsızdır; yalnızca AI Asistan için
---     kullanıcı başına günlük 20 soru limiti uygulanır.
+--   • Uygulama tamamen ücretsizdir; yalnızca AI Asistan için kullanıcı başına
+--     günlük 20 soru limiti uygulanır.
 -- ════════════════════════════════════════════════════════════════════════════
 
 -- ── 0. Gerekli Uzantılar ─────────────────────────────────────────────────────
@@ -140,42 +140,20 @@ create or replace function public.delete_user()
 returns void
 language plpgsql
 security definer
+set search_path = public, auth
 as $$
 begin
+  if auth.uid() is null then
+    raise exception 'Hesap silmek için oturum açmanız gerekir.';
+  end if;
   delete from auth.users where id = auth.uid();
 end;
 $$;
 
--- ── 5. Eski Lisans / Aktivasyon / Kota Yapılarının Temizliği ─────────────────
+revoke all on function public.delete_user() from public, anon;
+grant execute on function public.delete_user() to authenticated;
 
-drop trigger if exists trg_check_ration_quota on public.rations;
-drop trigger if exists trg_check_farm_quota on public.farms;
-drop trigger if exists trg_check_feed_quota on public.user_feeds;
-drop trigger if exists trg_check_observation_quota on public.field_observations;
-drop trigger if exists trg_check_animal_profile_quota on public.animal_profiles;
-drop trigger if exists trg_check_herd_group_quota on public.herd_groups;
-
-drop function if exists public.check_ration_quota();
-drop function if exists public.check_farm_quota();
-drop function if exists public.check_feed_quota();
-drop function if exists public.check_observation_quota();
-drop function if exists public.check_animal_profile_quota();
-drop function if exists public.check_herd_group_quota();
-drop function if exists public.activate_ai_code(text, text);
-drop function if exists public.activate_ai_code(text);
-drop function if exists public.check_ai_activation();
-drop function if exists public.activate_license_code(text);
-drop function if exists public.generate_license_code(int, text, text);
-drop function if exists public.is_user_pro(uuid);
-drop function if exists public.is_user_pro();
-
-drop table if exists public.license_code_activations cascade;
-drop table if exists public.trial_used_emails cascade;
-drop table if exists public.license_codes cascade;
-drop table if exists public.user_subscriptions cascade;
-drop table if exists public.ai_activation_codes cascade;
-
--- ── 6. AI Asistan Günlük Soru Kotası (Kullanıcı Başına 20 Soru / Gün) ────────
+-- ── 5. AI Asistan Günlük Soru Kotası (Kullanıcı Başına 20 Soru / Gün) ────────
 
 create table if not exists public.daily_usage_counters (
   id              uuid default gen_random_uuid() primary key,
@@ -186,9 +164,6 @@ create table if not exists public.daily_usage_counters (
   updated_at      timestamptz not null default now(),
   constraint unique_user_daily_usage unique (user_id, usage_date)
 );
-
--- Eski solver sayacı sütunu varsa kaldır
-alter table public.daily_usage_counters drop column if exists daily_solver_count;
 
 create index if not exists idx_daily_usage_user_date on public.daily_usage_counters (user_id, usage_date);
 
@@ -269,3 +244,100 @@ $$;
 
 revoke all on function public.increment_daily_usage(uuid, text) from public, anon, authenticated;
 grant execute on function public.increment_daily_usage(uuid, text) to service_role;
+
+-- Atomik Günlük AI Kota Tüketimi (Yarış Koşulunu / Race Condition Engeller)
+-- Yalnızca Edge Function (service_role) erişebilir; tek SQL ifadesinde kontrol + artış yapar.
+create or replace function public.consume_daily_ai_quota(
+  p_user_id uuid,
+  p_limit int default 20
+)
+returns json
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_new_count int;
+  v_current int := 0;
+begin
+  if p_user_id is null then
+    return json_build_object(
+      'allowed', false,
+      'daily_ai_count', 0,
+      'ai_limit', p_limit,
+      'remaining', 0
+    );
+  end if;
+
+  insert into public.daily_usage_counters (user_id, usage_date, daily_ai_count, updated_at)
+  values (p_user_id, current_date, 1, now())
+  on conflict (user_id, usage_date) do update set
+    daily_ai_count = public.daily_usage_counters.daily_ai_count + 1,
+    updated_at = now()
+  where public.daily_usage_counters.daily_ai_count < p_limit
+  returning daily_ai_count into v_new_count;
+
+  if v_new_count is not null then
+    return json_build_object(
+      'allowed', true,
+      'daily_ai_count', v_new_count,
+      'ai_limit', p_limit,
+      'remaining', greatest(0, p_limit - v_new_count)
+    );
+  end if;
+
+  select coalesce(daily_ai_count, p_limit) into v_current
+  from public.daily_usage_counters
+  where user_id = p_user_id and usage_date = current_date;
+
+  return json_build_object(
+    'allowed', false,
+    'daily_ai_count', coalesce(v_current, p_limit),
+    'ai_limit', p_limit,
+    'remaining', 0
+  );
+end;
+$$;
+
+revoke all on function public.consume_daily_ai_quota(uuid, int) from public, anon, authenticated;
+grant execute on function public.consume_daily_ai_quota(uuid, int) to service_role;
+
+-- ── 6. Eski Tombstone (Soft-Delete) & Sayaç Bakım Fonksiyonu ─────────────────
+-- 90 günden eski silinmiş (deleted_at) kayıtları ve eski günlük AI sayaçlarını temizler.
+create or replace function public.prune_old_tombstones(p_days int default 90)
+returns json
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_cutoff timestamptz := now() - make_interval(days => greatest(7, p_days));
+  v_deleted int := 0;
+  v_rows int := 0;
+  t text;
+begin
+  foreach t in array array[
+    'farms','animal_profiles','rations','herd_groups',
+    'feed_price_history','field_observations','user_feeds','ai_chats','user_settings'
+  ]
+  loop
+    execute format('delete from public.%I where deleted_at is not null and deleted_at < $1;', t)
+      using v_cutoff;
+    get diagnostics v_rows = row_count;
+    v_deleted := v_deleted + v_rows;
+  end loop;
+
+  delete from public.daily_usage_counters
+  where usage_date < (current_date - greatest(7, p_days));
+  get diagnostics v_rows = row_count;
+
+  return json_build_object(
+    'pruned_tombstones', v_deleted,
+    'pruned_usage_rows', v_rows,
+    'cutoff', v_cutoff
+  );
+end;
+$$;
+
+revoke all on function public.prune_old_tombstones(int) from public, anon, authenticated;
+grant execute on function public.prune_old_tombstones(int) to service_role;

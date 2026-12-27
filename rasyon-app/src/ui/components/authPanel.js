@@ -12,10 +12,13 @@ import {
   verifyOtp, resendOtp
 } from '../../data/auth.js';
 import { syncNow, getSyncState, onSyncStatus } from '../../data/sync/syncManager.js';
+import { resetSyncState } from '../../data/sync/syncEngine.js';
+import { clearAllData } from '../../data/db.js';
 import { showToast, escHtml } from '../utils.js';
 import { t } from '../i18n.js';
 import { shouldShowOnboarding, showOnboarding } from './onboarding.js';
 import { openLegalModal } from './legalModal.js';
+import { hasAcceptedLegalTerms, saveLegalConsent } from '../../data/legalConsent.js';
 
 let _unsub = null;
 let _cooldownTimer = null;
@@ -65,7 +68,12 @@ function closeAuthModal({ asGuest = false } = {}) {
   }
 }
 
-function _escHandler(e) { if (e.key === 'Escape') closeAuthModal({ asGuest: true }); }
+function _escHandler(e) {
+  if (e.key === 'Escape') {
+    if (document.getElementById('legal-modal-overlay')) return;
+    closeAuthModal({ asGuest: true });
+  }
+}
 
 const STATUS_ICON = {
   idle: 'ti-cloud', syncing: 'ti-refresh', synced: 'ti-cloud-check', pending: 'ti-clock', offline: 'ti-cloud-off', error: 'ti-alert-triangle',
@@ -222,16 +230,21 @@ function renderAccountView(body, user) {
           </button>
         </div>
         <div class="text-small text-muted mt-1 text-center">${t('cloud.auto_save_warning')}</div>
-        <div class="text-center mt-2" style="font-size:0.75rem;">
-          <a href="#" class="auth-account-legal-link" style="color:var(--text-muted); text-decoration:underline; display:inline-flex; align-items:center; gap:4px;">
-            <i class="ti ti-scale"></i> ${t('legal.modal_title')}
+        <div class="text-center mt-2 auth-account-legal-links" style="font-size:0.75rem; display:flex; justify-content:center; flex-wrap:wrap; gap:0.75rem;">
+          <a href="#" class="auth-account-legal-link" data-tab="kvkk" style="color:var(--text-muted); text-decoration:underline; display:inline-flex; align-items:center; gap:4px;">
+            <i class="ti ti-shield-check"></i> ${t('legal.tab_kvkk')}
+          </a>
+          <a href="#" class="auth-account-legal-link" data-tab="terms" style="color:var(--text-muted); text-decoration:underline; display:inline-flex; align-items:center; gap:4px;">
+            <i class="ti ti-file-text"></i> ${t('legal.tab_terms')}
           </a>
         </div>
       </div>
     `;
-    body.querySelector('.auth-account-legal-link')?.addEventListener('click', (e) => {
-      e.preventDefault();
-      openLegalModal('terms');
+    body.querySelectorAll('.auth-account-legal-link').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        openLegalModal(link.dataset.tab || 'kvkk');
+      });
     });
     body.querySelector('#auth-sync-now').addEventListener('click', () => syncNow());
     body.querySelector('#auth-logout').addEventListener('click', async (e) => {
@@ -270,6 +283,8 @@ function renderAccountView(body, user) {
       if (!confirm(t('cloud.delete_account_confirm'))) return;
       try {
         await deleteAccount();
+        await clearAllData({ includeUserFeeds: true }).catch(() => {});
+        resetSyncState();
         markGuestModeDismissed();
         showToast(t('cloud.logout_done'), 'info');
         closeAuthModal();
@@ -291,6 +306,8 @@ function renderAuthForms(body) {
   let mode = 'login';   // 'login' | 'signup' | 'otp'
   let pendingEmail = '';
   let resendCooldown = 0;
+  let termsAlreadyAccepted = hasAcceptedLegalTerms();
+  let termsChecked = false; // Başlangıçta daima boş (ön işaretli değil)
 
   const startCooldown = (seconds = 60) => {
     resendCooldown = seconds;
@@ -374,9 +391,33 @@ function renderAuthForms(body) {
           </div>
         </div>
 
+        <!-- KVKK Aydınlatma Bilgilendirmesi (Onay kutusundan bağımsız şeffaf bilgilendirme) -->
+        <div class="auth-kvkk-notice" data-testid="kvkk-disclosure-notice">
+          <i class="ti ti-shield-check"></i>
+          <span>
+            ${t('legal.auth_kvkk_notice', {
+              kvkk: `<button type="button" class="auth-legal-link" data-tab="kvkk">${escHtml(t('legal.kvkk_link_text'))}</button>`
+            })}
+          </span>
+        </div>
+
+        ${!termsAlreadyAccepted ? `
+        <!-- Kullanım Koşulları & Sorumluluk Reddi Onay Kutusu (Başlangıçta boş) -->
+        <div class="auth-terms-box" data-testid="terms-consent-box">
+          <label class="auth-terms-label" for="auth-terms-checkbox">
+            <input type="checkbox" id="auth-terms-checkbox" class="auth-terms-checkbox" ${termsChecked ? 'checked' : ''} aria-label="${escHtml(t('legal.terms_checkbox_aria'))}" />
+            <span>
+              ${t('legal.auth_terms_checkbox', {
+                terms: `<button type="button" class="auth-legal-link" data-tab="terms">${escHtml(t('legal.read_terms_link'))}</button>`
+              })}
+            </span>
+          </label>
+        </div>
+        ` : ''}
+
         <div id="auth-msg" style="min-height:1.2em; margin-bottom:0.5rem;"></div>
 
-        <button type="submit" class="auth-submit-btn" id="auth-submit">
+        <button type="submit" class="auth-submit-btn" id="auth-submit" ${(!termsAlreadyAccepted && !termsChecked) ? 'disabled' : ''}>
           <i class="ti ${isLogin ? 'ti-login' : 'ti-user-check'}"></i>
           <span>${isLogin ? t('cloud.login_btn') : t('cloud.signup_btn')}</span>
         </button>
@@ -389,14 +430,36 @@ function renderAuthForms(body) {
           ${t('cloud.continue_guest_hint')}
         </div>
       </form>
-
-      <div class="auth-legal-notice text-center text-muted mt-2" style="font-size:0.75rem; line-height:1.45; opacity:0.85;">
-        ${t('legal.auth_agreement', {
-          terms: `<a href="#" class="auth-legal-link" data-tab="terms" style="color:var(--primary); text-decoration:underline; font-weight:500;">${t('legal.terms_link_text')}</a>`,
-          privacy: `<a href="#" class="auth-legal-link" data-tab="privacy" style="color:var(--primary); text-decoration:underline; font-weight:500;">${t('legal.privacy_link_text')}</a>`
-        })}
-      </div>
     `;
+
+    const msg = body.querySelector('#auth-msg');
+    const submitBtn = body.querySelector('#auth-submit');
+    const termsCheckbox = body.querySelector('#auth-terms-checkbox');
+
+    const syncSubmitDisabled = () => {
+      if (submitBtn) {
+        submitBtn.disabled = !termsAlreadyAccepted && !termsChecked;
+      }
+    };
+
+    const handleAcceptTermsDirectly = () => {
+      saveLegalConsent();
+      termsAlreadyAccepted = true;
+      termsChecked = true;
+      if (termsCheckbox) termsCheckbox.checked = true;
+      const box = body.querySelector('[data-testid="terms-consent-box"]');
+      if (box) box.style.display = 'none';
+      if (msg) msg.innerHTML = '';
+      syncSubmitDisabled();
+    };
+
+    if (termsCheckbox) {
+      termsCheckbox.addEventListener('change', (e) => {
+        termsChecked = Boolean(e.target.checked);
+        if (termsChecked && msg) msg.innerHTML = '';
+        syncSubmitDisabled();
+      });
+    }
 
     // Şifre Göster/Gizle Toggle
     body.querySelector('#auth-toggle-pwd')?.addEventListener('click', (e) => {
@@ -414,6 +477,8 @@ function renderAuthForms(body) {
 
     body.querySelectorAll('.auth-segment-tab').forEach(tab => {
       tab.addEventListener('click', () => {
+        const emailInput = body.querySelector('#auth-email');
+        if (emailInput) pendingEmail = emailInput.value.trim();
         mode = tab.dataset.mode;
         render();
       });
@@ -422,7 +487,11 @@ function renderAuthForms(body) {
     body.querySelectorAll('.auth-legal-link').forEach(link => {
       link.addEventListener('click', (e) => {
         e.preventDefault();
-        openLegalModal(link.dataset.tab || 'terms');
+        e.stopPropagation();
+        const targetTab = link.dataset.tab || 'kvkk';
+        openLegalModal(targetTab, {
+          onAccept: !termsAlreadyAccepted ? handleAcceptTermsDirectly : undefined,
+        });
       });
     });
 
@@ -431,11 +500,13 @@ function renderAuthForms(body) {
     });
 
     const form = body.querySelector('#auth-form');
-    const msg = body.querySelector('#auth-msg');
-    const submitBtn = body.querySelector('#auth-submit');
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (!termsAlreadyAccepted && !termsChecked) {
+        msg.innerHTML = `<span style="color:var(--danger); font-size:0.85rem;"><i class="ti ti-alert-triangle"></i> ${escHtml(t('legal.terms_required_error'))}</span>`;
+        return;
+      }
       const email = body.querySelector('#auth-email').value.trim();
       const password = body.querySelector('#auth-password').value;
       if (!email || !password) {
@@ -454,12 +525,20 @@ function renderAuthForms(body) {
       try {
         if (mode === 'login') {
           await signIn(email, password);
+          if (!termsAlreadyAccepted) {
+            saveLegalConsent();
+            termsAlreadyAccepted = true;
+          }
           clearGuestModeDismissed();
           showToast(t('cloud.login_success'), 'success');
           closeAuthModal();
           checkAndTriggerOnboarding();
         } else {
           const { needsConfirmation } = await signUp(email, password);
+          if (!termsAlreadyAccepted) {
+            saveLegalConsent();
+            termsAlreadyAccepted = true;
+          }
           if (needsConfirmation) {
             pendingEmail = email;
             mode = 'otp';
@@ -519,7 +598,7 @@ function renderAuthForms(body) {
           }
         }
       } finally {
-        submitBtn.disabled = false;
+        syncSubmitDisabled();
         submitBtn.innerHTML = `
           <i class="ti ${isLogin ? 'ti-login' : 'ti-user-check'}"></i>
           <span>${isLogin ? t('cloud.login_btn') : t('cloud.signup_btn')}</span>

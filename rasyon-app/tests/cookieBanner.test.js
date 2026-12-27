@@ -196,6 +196,6 @@ describe('Cookie and Storage Banner (cookieBanner.js)', () => {
 
     policyBtn.click();
     expect(eventHandler).toHaveBeenCalled();
-    expect(eventHandler.mock.calls[0][0].detail).toEqual({ tab: 'cookies' });
+    expect(eventHandler.mock.calls[0][0].detail).toEqual({ tab: 'kvkk' });
   });
 });

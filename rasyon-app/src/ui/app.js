@@ -42,7 +42,6 @@ import { validateForm, summarizeErrors } from './validation.js';
 import { initI18n, t } from './i18n.js';
 import { registerSW } from 'virtual:pwa-register';
 import { resolveTabAlias } from '../core/toolHandler.js';
-import { initCookieBanner } from './components/cookieBanner.js';
 
 // FAZ 15.9 — Optimize öncesi state.animal'da kontrol edilecek alanlar (FIELD_RULES anahtarları)
 const ANIMAL_VALIDATE_FIELDS = [
@@ -892,8 +891,8 @@ async function init() {
 
   await renderTab(activeTab);
 
-  // Çerez ve Teknik Yerel Depolama Bilgilendirme Bandı
-  initCookieBanner();
+  // Analitik / reklam çerezi kullanılmadığından (yalnızca zorunlu yerel depolama)
+  // açılışta çerez rıza pop-up'ı gösterilmez; bilgilendirme KVKK & Çerez Aydınlatma Metni'ndedir.
 
   // Tanıtım turu: Oturumu olanlar veya misafir modunu seçmiş kullanıcılar için açılışta başlat.
   const initialSession = await getSession().catch(() => null);

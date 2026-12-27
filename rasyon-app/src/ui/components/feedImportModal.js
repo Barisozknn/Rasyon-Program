@@ -19,6 +19,7 @@ const catLabel = (cat) => { const k = `categories.${cat}`; const v = t(k); retur
 
 const PREVIEW_LIMIT = 12;   // önizleme tablosunda gösterilen geçerli yem sayısı
 const ERROR_LIMIT = 20;     // listelenecek hatalı satır sayısı
+const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024; // 5 MB dosya yükleme tavanı (ReDoS/bellek koruması)
 
 let _result = null;   // son processImportRows çıktısı (import butonu kullanır)
 
@@ -198,6 +199,12 @@ function triggerDownload(blob, filename) {
 
 async function handleFile(file) {
   const preview = document.getElementById('import-preview');
+  if (file.size > MAX_IMPORT_FILE_BYTES) {
+    _result = null;
+    setConfirmEnabled(0);
+    if (preview) preview.innerHTML = `<div class="warn-box box-danger">Dosya boyutu çok büyük (maksimum 5 MB).</div>`;
+    return;
+  }
   if (preview) preview.innerHTML = `<p class="text-muted">${t('imp.reading')}</p>`;
 
   try {

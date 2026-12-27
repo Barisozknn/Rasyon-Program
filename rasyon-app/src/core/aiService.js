@@ -116,14 +116,19 @@ export async function askGemini(messages) {
   }
 
   let currentMessages = [...messages];
+  let continuationToken = null;
   const maxLoops = 5; // Sonsuz döngü koruması
   let loopCount = 0;
 
   while (loopCount < maxLoops) {
     loopCount++;
     try {
+      const reqBody = { messages: currentMessages, tools: toolsSchema };
+      if (continuationToken) {
+        reqBody.continuation_token = continuationToken;
+      }
       const { data, error } = await supabase.functions.invoke('ask-ai', {
-        body: { messages: currentMessages, tools: toolsSchema },
+        body: reqBody,
       });
 
       if (error) {
@@ -154,6 +159,12 @@ export async function askGemini(messages) {
           throw quotaErr;
         }
 
+        if (status === 429 || errCode === 'RATE_LIMITED') {
+          const rateErr = new Error(errMsg || 'Çok hızlı istek gönderdiniz. Lütfen bir dakika bekleyip tekrar deneyin.');
+          rateErr.code = 'RATE_LIMITED';
+          throw rateErr;
+        }
+
         if (status === 401 || errCode === 'AUTH_REQUIRED' || errMsg.includes('hesabınıza giriş')) {
           const { openAuthModal } = await import('../ui/components/authPanel.js');
           openAuthModal({
@@ -168,6 +179,10 @@ export async function askGemini(messages) {
       }
 
       if (data && data.tool_calls) {
+        continuationToken = data.continuation_token || null;
+        if (data.quota) {
+          updateQuotaCache(data.quota);
+        }
         const assistantMessage = {
           role: 'assistant',
           content: data.reply || null,
@@ -215,7 +230,7 @@ export async function askGemini(messages) {
       }
     } catch (error) {
       console.error("Supabase Invoke Error:", error);
-      if (error.code === 'AI_QUOTA_EXCEEDED' || error.code === 'AUTH_REQUIRED') {
+      if (error.code === 'AI_QUOTA_EXCEEDED' || error.code === 'AUTH_REQUIRED' || error.code === 'RATE_LIMITED') {
         throw error;
       }
       const msg = error.message || "";

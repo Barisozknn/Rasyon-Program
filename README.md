@@ -167,8 +167,8 @@ npm install
 ```env
 VITE_SUPABASE_URL=https://your-project.supabase.co
 VITE_SUPABASE_ANON_KEY=your-supabase-anon-key
-VITE_AI_API_KEY=your-gemini-or-openai-api-key
 ```
+*(Not: `DEEPSEEK_API_KEY` kesinlikle istemci `.env` dosyasına eklenmez; yalnızca Supabase Dashboard → Edge Functions → Secrets tarafında tanımlanır.)*
 
 ### 4. Geliştirme Sunucusunu Başlatın
 ```bash
@@ -214,13 +214,6 @@ RasyoMetri, hayvan besleme biliminde kritik olan hesaplama doğruluğunu garanti
 - Supabase adaptörü, RLS kural uyumu ve çift yönlü senkronizasyon motoru
 - Çerez bilgilendirme bandı, 3 sekmeli yasal metinler modalı ve AI günlük 20 soru kotası doğrulaması
 - Türkçe ve İngilizce sözlük eksiksizlik ve i18n entegrasyon doğrulaması
-
----
-
-## 📄 Lisans & Katkı
-
-Bu proje lisanslıdır. Tüm hakları saklıdır.  
-Öneri, geri bildirim ve hata bildirimleriniz için GitHub üzerinden [Issue](https://github.com/Barisozknn/Rasyon-Program/issues) açabilirsiniz.
 
 ---
 

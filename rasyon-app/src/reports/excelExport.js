@@ -24,6 +24,15 @@ const CATEGORY_LABELS = {
   en: { roughage: 'Forage', grain: 'Grain/Concentrate', protein: 'Protein', byproduct: 'By-product', fat: 'Fat', mineral: 'Mineral/Additive' },
 };
 
+/** CSV/Excel formül enjeksiyonunu (DDE / formula injection) önler. */
+export function safeExcelText(val) {
+  if (val == null) return '';
+  const s = String(val);
+  if (s === '-' || s === '—') return s;
+  if (/^[=+\-@\t\r]/.test(s)) return `'${s}`;
+  return s;
+}
+
 /**
  * Rasyon sonucundan çok-sheet'li Excel workbook üretir.
  * @returns {XLSX.WorkBook}
@@ -31,7 +40,7 @@ const CATEGORY_LABELS = {
 export function generateRationExcel({ animal, result }) {
   const lang = getSettings().language === 'en' ? 'en' : 'tr';
   const L = (tr, en) => (lang === 'en' ? en : tr);
-  const feedName = (it) => (lang === 'en' && it.nameEn ? it.nameEn : it.name) || '';
+  const feedName = (it) => safeExcelText((lang === 'en' && it.nameEn ? it.nameEn : it.name) || '');
   const stageLabel = STAGE_LABELS[lang][animal.lactationStage] || STAGE_LABELS[lang].early;
   const statusLabel = (s) => STATUS_LABELS[lang][s] || s;
   const catLabel = (c) => CATEGORY_LABELS[lang][c] || c;
@@ -328,7 +337,7 @@ export function generateTmrExcel(tmrResults, lang = 'tr') {
 
   const tmrRowsData = Object.values(tmrTotals)
     .sort((a, b) => b.kg - a.kg)
-    .map(t => [t.name, Number(t.kg.toFixed(1)), Number((t.kg * 30).toFixed(1))]);
+    .map(t => [safeExcelText(t.name), Number(t.kg.toFixed(1)), Number((t.kg * 30).toFixed(1))]);
 
   const wb = XLSX.utils.book_new();
   const titleRow = [L('Günlük Yükleme (TMR) İhtiyacı', 'Daily Loading (TMR) Requirement')];
@@ -382,7 +391,7 @@ export function generateStockExcel(stockData, lang = 'tr') {
   (stockData || []).forEach((d) => {
     const stockText = d.stockQty ? `${d.stockQty} ${d.stockUnit}` : '-';
     const planText = d.planQty ? `${d.planQty} ${d.planUnit}` : '-';
-    rows.push([d.feedName, d.dailyKg, stockText, planText, d.status]);
+    rows.push([safeExcelText(d.feedName), d.dailyKg, safeExcelText(stockText), safeExcelText(planText), safeExcelText(d.status)]);
   });
 
   const ws = XLSX.utils.aoa_to_sheet(rows);

@@ -2,28 +2,309 @@ import "@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
 const DAILY_AI_LIMIT = 20;
+const MAX_BODY_BYTES = 64 * 1024;          // 64 KB maksimum istek gövdesi
+const MAX_MESSAGES = 20;                   // Maksimum mesaj sayısı
+const MAX_USER_MSG_CHARS = 8_000;          // user / assistant mesaj karakter tavanı
+const MAX_SYSTEM_OR_TOOL_CHARS = 16_000;   // system / tool bağlam karakter tavanı
+const MAX_TOOLS_JSON_CHARS = 24_000;       // tools şeması boyut tavanı
+const MAX_TOOL_HOPS = 4;                   // Tek soruda en fazla 4 araç devam turu
+const CONTINUATION_TTL_MS = 60_000;        // Araç devam token'ı ömrü: 60 sn
+const BURST_WINDOW_MS = 60_000;            // Kayan hız sınırı penceresi: 60 sn
+const MAX_REQUESTS_PER_MINUTE = 12;        // Kullanıcı başına dakikada maks. istek
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "POST, GET, OPTIONS",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-};
+const ALLOWED_ROLES = new Set(["system", "user", "assistant", "tool"]);
+
+const ALLOWED_TOOL_NAMES = new Set([
+  "get_dashboard_summary",
+  "get_efficiency_and_cost_metrics",
+  "list_animal_profiles",
+  "get_profile_details",
+  "calc_animal_requirements",
+  "get_group_active_rations",
+  "assign_ration_to_group",
+  "get_tmr_loading_needs",
+  "search_feed_database",
+  "get_feed_nutrition",
+  "update_feed_price",
+  "list_saved_rations",
+  "get_ration_composition",
+  "get_ration_ingredients",
+  "run_ration_optimizer",
+  "get_cncps_fractions",
+  "get_all_profile_observations",
+  "add_field_observation",
+  "search_academic_recommendations",
+  "get_system_settings",
+  "update_default_settings",
+  "navigate_to_tab",
+]);
+
+const DEFAULT_ALLOWED_ORIGINS = new Set([
+  "https://rasyometri.com",
+  "https://www.rasyometri.com",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "http://localhost:4173",
+  "http://127.0.0.1:4173",
+]);
+
+// İzolat içi kayan pencere hız sınırlayıcı (kötüye kullanım koruması)
+const burstHits = new Map<string, number[]>();
+
+function isRateLimited(userId: string): boolean {
+  const now = Date.now();
+  const prev = (burstHits.get(userId) || []).filter((ts) => now - ts < BURST_WINDOW_MS);
+  if (prev.length >= MAX_REQUESTS_PER_MINUTE) {
+    burstHits.set(userId, prev);
+    return true;
+  }
+  prev.push(now);
+  burstHits.set(userId, prev);
+  return false;
+}
+
+function getAllowedOrigins(): Set<string> {
+  const origins = new Set(DEFAULT_ALLOWED_ORIGINS);
+  const extra = Deno.env.get("ALLOWED_ORIGINS") || "";
+  for (const raw of extra.split(",")) {
+    const clean = raw.trim().replace(/\/+$/, "");
+    if (clean) origins.add(clean);
+  }
+  return origins;
+}
+
+function buildCorsHeaders(origin: string | null): { allowed: boolean; headers: Record<string, string> } {
+  const allowedOrigins = getAllowedOrigins();
+  const normalized = origin ? origin.trim().replace(/\/+$/, "") : null;
+  const allowed = !normalized || allowedOrigins.has(normalized);
+  const allowOrigin = normalized && allowed ? normalized : "https://rasyometri.com";
+
+  return {
+    allowed,
+    headers: {
+      "Access-Control-Allow-Origin": allowOrigin,
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+      "Vary": "Origin",
+    },
+  };
+}
+
+// ─── HMAC-SHA256 Araç Devam (Continuation) Belirteci ─────────────────────────
+// İstemcinin sahte `role: "tool"` göndererek günlük 20 soru kotasını atlatmasını engeller.
+
+function toBase64Url(bytes: Uint8Array): string {
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromBase64Url(str: string): Uint8Array {
+  const b64 = str.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((str.length + 3) % 4);
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function hmacSign(secret: string, data: string): Promise<string> {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(data));
+  return toBase64Url(new Uint8Array(sig));
+}
+
+function timingSafeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+interface ContinuationPayload {
+  uid: string;
+  hop: number;
+  exp: number;
+  count: number;
+}
+
+async function createContinuationToken(secret: string, payload: ContinuationPayload): Promise<string> {
+  const body = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)));
+  const sig = await hmacSign(secret, body);
+  return `${body}.${sig}`;
+}
+
+async function verifyContinuationToken(
+  secret: string,
+  token: unknown,
+  expectedUid: string,
+): Promise<ContinuationPayload | null> {
+  if (typeof token !== "string" || !token.includes(".")) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [body, sig] = parts;
+  if (!body || !sig) return null;
+
+  try {
+    const expectedSig = await hmacSign(secret, body);
+    if (!timingSafeEqual(sig, expectedSig)) return null;
+    const parsed = JSON.parse(new TextDecoder().decode(fromBase64Url(body))) as ContinuationPayload;
+    if (
+      !parsed ||
+      parsed.uid !== expectedUid ||
+      typeof parsed.hop !== "number" ||
+      parsed.hop < 1 ||
+      parsed.hop > MAX_TOOL_HOPS ||
+      typeof parsed.exp !== "number" ||
+      parsed.exp <= Date.now()
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+// ─── İstek ve Araç Doğrulama ─────────────────────────────────────────────────
+
+function validateMessages(rawMessages: unknown): { ok: true; messages: any[] } | { ok: false; error: string } {
+  if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
+    return { ok: false, error: "Geçerli bir mesaj listesi gereklidir." };
+  }
+  if (rawMessages.length > MAX_MESSAGES) {
+    return { ok: false, error: `En fazla ${MAX_MESSAGES} mesaj gönderilebilir.` };
+  }
+
+  const sanitized: any[] = [];
+  for (const m of rawMessages) {
+    if (!m || typeof m !== "object") {
+      return { ok: false, error: "Geçersiz mesaj biçimi." };
+    }
+    const role = (m as any).role;
+    if (typeof role !== "string" || !ALLOWED_ROLES.has(role)) {
+      return { ok: false, error: "Desteklenmeyen mesaj rolü." };
+    }
+
+    const content = (m as any).content;
+    const maxLen = (role === "system" || role === "tool") ? MAX_SYSTEM_OR_TOOL_CHARS : MAX_USER_MSG_CHARS;
+    if (content !== null && content !== undefined) {
+      if (typeof content !== "string") {
+        return { ok: false, error: "Mesaj içeriği metin olmalıdır." };
+      }
+      if (content.length > maxLen) {
+        return { ok: false, error: "Mesaj uzunluğu izin verilen sınırı aşıyor." };
+      }
+    }
+
+    const cleanMsg: Record<string, unknown> = { role, content: content ?? null };
+    if (role === "assistant" && Array.isArray((m as any).tool_calls)) {
+      cleanMsg.tool_calls = (m as any).tool_calls.slice(0, 8);
+    }
+    if (role === "tool") {
+      if (typeof (m as any).tool_call_id === "string") cleanMsg.tool_call_id = (m as any).tool_call_id;
+      if (typeof (m as any).name === "string" && ALLOWED_TOOL_NAMES.has((m as any).name)) {
+        cleanMsg.name = (m as any).name;
+      }
+    }
+    sanitized.push(cleanMsg);
+  }
+
+  return { ok: true, messages: sanitized };
+}
+
+function sanitizeTools(rawTools: unknown): any[] {
+  if (!Array.isArray(rawTools) || rawTools.length === 0) return [];
+  const filtered = rawTools.filter(
+    (item) =>
+      item &&
+      typeof item === "object" &&
+      (item as any).type === "function" &&
+      typeof (item as any).function?.name === "string" &&
+      ALLOWED_TOOL_NAMES.has((item as any).function.name),
+  ).slice(0, ALLOWED_TOOL_NAMES.size);
+
+  if (JSON.stringify(filtered).length > MAX_TOOLS_JSON_CHARS) {
+    return [];
+  }
+  return filtered;
+}
 
 export default {
   async fetch(req: Request) {
+    const origin = req.headers.get("Origin");
+    const { allowed: originAllowed, headers: corsHeaders } = buildCorsHeaders(origin);
+
     if (req.method === "OPTIONS") {
+      if (!originAllowed) {
+        return new Response("Forbidden", { status: 403, headers: corsHeaders });
+      }
       return new Response("ok", { headers: corsHeaders });
     }
 
+    if (!originAllowed) {
+      return new Response(JSON.stringify({
+        error: "Bu kaynaktan erişime izin verilmiyor.",
+        code: "ORIGIN_NOT_ALLOWED",
+      }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    if (req.method !== "POST") {
+      return new Response(JSON.stringify({
+        error: "Yalnızca POST istekleri desteklenir.",
+        code: "METHOD_NOT_ALLOWED",
+      }), {
+        status: 405,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     try {
-      const { messages, tools } = await req.json();
+      // Gövde boyut kontrolü (DoS / token suistimali koruması)
+      const rawBodyText = await req.text();
+      if (new TextEncoder().encode(rawBodyText).length > MAX_BODY_BYTES) {
+        return new Response(JSON.stringify({
+          error: "İstek boyutu izin verilen sınırı aşıyor.",
+          code: "PAYLOAD_TOO_LARGE",
+        }), {
+          status: 413,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      let body: any;
+      try {
+        body = JSON.parse(rawBodyText);
+      } catch {
+        return new Response(JSON.stringify({
+          error: "Geçersiz JSON gövdesi.",
+          code: "INVALID_JSON",
+        }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const { messages: rawMessages, tools: rawTools, continuation_token } = body || {};
 
       // Supabase Admin Bağlantısı (service_role)
       const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
       const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+      const signingSecret = Deno.env.get("AI_CONTINUATION_SECRET") || supabaseKey;
       const supabase = createClient(supabaseUrl, supabaseKey);
 
-      // Güvenlik: Authorization header'ındaki JWT token'dan kullanıcıyı doğrula
+      // 1. Kimlik Doğrulama (JWT)
       const authHeader = req.headers.get("Authorization") || "";
       let targetId: string | null = null;
 
@@ -45,47 +326,115 @@ export default {
         });
       }
 
-      // 1. Günlük Kota Kontrolü (Tüm kullanıcılar için günlük 20 soru; aktivasyon kodu gerekmez)
-      let dailyAiCount = 0;
-
-      const { data: usageData } = await supabase.rpc("get_daily_usage", { p_user_id: targetId });
-      if (usageData && typeof usageData.daily_ai_count === "number") {
-        dailyAiCount = usageData.daily_ai_count;
-      }
-
-      // Eğer son mesaj bir tool cevabıysa (role === 'tool'), bu mevcut sorunun devam döngüsüdür
-      const isToolContinuation = Array.isArray(messages) && messages.length > 0 && messages[messages.length - 1]?.role === "tool";
-
-      if (!isToolContinuation && dailyAiCount >= DAILY_AI_LIMIT) {
-        const quotaErrorMsg = `Bugünkü yapay zeka soru hakkınız doldu (Günlük limit: ${DAILY_AI_LIMIT} soru). Limitiniz yarın otomatik olarak yenilenecektir.`;
-
+      // 2. Dakikalık Hız Sınırı (Burst Protection)
+      if (isRateLimited(targetId)) {
         return new Response(JSON.stringify({
-          error: quotaErrorMsg,
-          code: "AI_QUOTA_EXCEEDED",
-          daily_ai_count: dailyAiCount,
-          limit: DAILY_AI_LIMIT,
-          remaining: 0,
+          error: "Çok hızlı istek gönderdiniz. Lütfen bir dakika bekleyip tekrar deneyin.",
+          code: "RATE_LIMITED",
         }), {
-          status: 403,
+          status: 429,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
         });
       }
 
-      // 2. DeepSeek API İstek Hazırlığı
-      const apiKey = Deno.env.get("DEEPSEEK_API_KEY");
-      if (!apiKey) {
-        throw new Error("DeepSeek API Key is missing in Supabase secrets");
+      // 3. Mesaj ve Araç Doğrulama
+      const msgValidation = validateMessages(rawMessages);
+      if (!msgValidation.ok) {
+        return new Response(JSON.stringify({
+          error: msgValidation.error,
+          code: "INVALID_INPUT",
+        }), {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+      const messages = msgValidation.messages;
+      const tools = sanitizeTools(rawTools);
+
+      // 4. Sunucu İmzalı Araç Devamı Doğrulaması + Atomik Kota Tüketimi
+      // İstemci yalnızca sunucunun ürettiği geçerli HMAC continuation_token ile
+      // aynı sorunun araç devam turunu (en fazla 4 tur) kotasız tamamlayabilir.
+      const lastMsgIsTool = messages[messages.length - 1]?.role === "tool";
+      const verifiedCont = lastMsgIsTool
+        ? await verifyContinuationToken(signingSecret, continuation_token, targetId)
+        : null;
+
+      let currentCount = 0;
+      let currentHop = 0;
+
+      if (verifiedCont) {
+        currentCount = verifiedCont.count;
+        currentHop = verifiedCont.hop;
+      } else {
+        // Atomik kota tüketimi (DeepSeek çağrısından ÖNCE — yarış koşulunu engeller)
+        const { data: quotaRes, error: quotaErr } = await supabase.rpc("consume_daily_ai_quota", {
+          p_user_id: targetId,
+          p_limit: DAILY_AI_LIMIT,
+        });
+
+        if (!quotaErr && quotaRes && typeof quotaRes.allowed === "boolean") {
+          currentCount = Number(quotaRes.daily_ai_count) || 0;
+          if (!quotaRes.allowed) {
+            const quotaErrorMsg = `Bugünkü yapay zeka soru hakkınız doldu (Günlük limit: ${DAILY_AI_LIMIT} soru). Limitiniz yarın otomatik olarak yenilenecektir.`;
+            return new Response(JSON.stringify({
+              error: quotaErrorMsg,
+              code: "AI_QUOTA_EXCEEDED",
+              daily_ai_count: currentCount,
+              limit: DAILY_AI_LIMIT,
+              remaining: 0,
+            }), {
+              status: 403,
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+          }
+        } else {
+          // Geriye dönük yedek (yeni SQL RPC henüz çalıştırılmamışsa)
+          const { data: usageData } = await supabase.rpc("get_daily_usage", { p_user_id: targetId });
+          const existingCount = typeof usageData?.daily_ai_count === "number" ? usageData.daily_ai_count : 0;
+          if (existingCount >= DAILY_AI_LIMIT) {
+            const quotaErrorMsg = `Bugünkü yapay zeka soru hakkınız doldu (Günlük limit: ${DAILY_AI_LIMIT} soru). Limitiniz yarın otomatik olarak yenilenecektir.`;
+            return new Response(JSON.stringify({
+              error: quotaErrorMsg,
+              code: "AI_QUOTA_EXCEEDED",
+              daily_ai_count: existingCount,
+              limit: DAILY_AI_LIMIT,
+              remaining: 0,
+            }), {
+              status: 403,
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+            });
+          }
+          const { data: updatedCount } = await supabase.rpc("increment_daily_usage", {
+            p_user_id: targetId,
+            p_type: "ai",
+          });
+          currentCount = typeof updatedCount === "number" ? updatedCount : existingCount + 1;
+        }
       }
 
-      const payload: any = {
+      // 5. DeepSeek API İsteği
+      const apiKey = Deno.env.get("DEEPSEEK_API_KEY");
+      if (!apiKey) {
+        console.error("[ask-ai] DEEPSEEK_API_KEY secret is missing.");
+        return new Response(JSON.stringify({
+          error: "Yapay zeka servisi geçici olarak kullanılamıyor.",
+          code: "SERVICE_UNAVAILABLE",
+        }), {
+          status: 503,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
+      }
+
+      const payload: Record<string, unknown> = {
         model: "deepseek-chat",
         messages,
         temperature: 0.35,
-        max_tokens: 4096,
+        max_tokens: 2048,
         top_p: 0.9,
       };
 
-      if (tools && tools.length > 0) {
+      // Maksimum araç turuna ulaşıldıysa artık yalnızca nihai metin yanıtı iste
+      if (tools.length > 0 && currentHop < MAX_TOOL_HOPS) {
         payload.tools = tools;
       }
 
@@ -99,43 +448,51 @@ export default {
       });
 
       if (!response.ok) {
-        const err = await response.text();
-        throw new Error(`DeepSeek API Hatası: ${err}`);
+        const rawErr = await response.text();
+        console.error("[ask-ai] DeepSeek upstream error:", response.status, rawErr.slice(0, 500));
+        return new Response(JSON.stringify({
+          error: "Yapay zeka yanıt üretirken bir sorun oluştu. Lütfen biraz sonra tekrar deneyin.",
+          code: "UPSTREAM_ERROR",
+        }), {
+          status: 502,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        });
       }
 
       const data = await response.json();
-      const msg = data.choices[0].message;
+      const msg = data?.choices?.[0]?.message;
+      if (!msg) {
+        throw new Error("Empty upstream message");
+      }
 
-      // 3. Günlük Sayacı Artır (YALNIZCA nihai kullanıcı yanıtı üretildiğinde; Tool Call ara adımlarında artırılmaz)
-      const isToolCall = Boolean(msg.tool_calls && msg.tool_calls.length > 0);
-      let newCount = dailyAiCount;
+      const hasToolCalls = Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0;
+      let nextContinuationToken: string | undefined;
 
-      if (!isToolCall) {
-        try {
-          const { data: updatedCount, error: incErr } = await supabase.rpc("increment_daily_usage", {
-            p_user_id: targetId,
-            p_type: "ai",
-          });
-          newCount = (!incErr && typeof updatedCount === "number") ? updatedCount : dailyAiCount + 1;
-        } catch (err) {
-          console.warn("daily_usage_counters güncellenemedi:", err);
-        }
+      if (hasToolCalls && currentHop < MAX_TOOL_HOPS) {
+        nextContinuationToken = await createContinuationToken(signingSecret, {
+          uid: targetId,
+          hop: currentHop + 1,
+          exp: Date.now() + CONTINUATION_TTL_MS,
+          count: currentCount,
+        });
       }
 
       return new Response(JSON.stringify({
         reply: msg.content,
-        tool_calls: msg.tool_calls,
+        tool_calls: hasToolCalls ? msg.tool_calls : undefined,
+        continuation_token: nextContinuationToken,
         quota: {
-          daily_ai_count: newCount,
+          daily_ai_count: currentCount,
           limit: DAILY_AI_LIMIT,
-          remaining: Math.max(0, DAILY_AI_LIMIT - newCount),
+          remaining: Math.max(0, DAILY_AI_LIMIT - currentCount),
         },
       }), {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     } catch (error: any) {
+      console.error("[ask-ai] Unexpected error:", error?.message || error);
       return new Response(JSON.stringify({
-        error: error.message,
+        error: "Sunucu tarafında beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
         code: "SERVER_ERROR",
       }), {
         status: 500,

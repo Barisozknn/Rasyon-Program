@@ -14,7 +14,7 @@ function createMockElement(tagName = 'div') {
     dataset: {},
     parentNode: null,
     children,
-    innerHTML: '',
+    textContent: '',
     scrollTop: 0,
     classList: {
       add: (c) => { classListSet.add(c); el.className = Array.from(classListSet).join(' '); },
@@ -39,7 +39,7 @@ function createMockElement(tagName = 'div') {
     },
     click: () => {
       const handlers = listeners.get('click') || [];
-      handlers.forEach(h => h({ type: 'click', target: el }));
+      handlers.forEach(h => h({ type: 'click', target: el, preventDefault: () => {}, stopPropagation: () => {} }));
     },
     remove: () => {
       if (el.parentNode) {
@@ -82,20 +82,36 @@ function createMockElement(tagName = 'div') {
       child.parentNode = el;
       children.push(child);
       return child;
-    }
+    },
   };
 
   let rawHtml = '';
   Object.defineProperty(el, 'innerHTML', {
     get: () => rawHtml,
     set: (html) => {
-      rawHtml = html;
+      rawHtml = String(html);
       el.children.length = 0;
+
+      if (!rawHtml.includes('legal-modal-dialog')) return;
 
       const bodyDiv = createMockElement('div');
       bodyDiv.id = 'legal-modal-body';
       bodyDiv.classList.add('legal-modal-body');
       el.appendChild(bodyDiv);
+
+      const titleEl = createMockElement('h2');
+      titleEl.id = 'legal-modal-title';
+      el.appendChild(titleEl);
+
+      const iconBadge = createMockElement('div');
+      iconBadge.id = 'legal-modal-icon-badge';
+      el.appendChild(iconBadge);
+
+      const publicLink = createMockElement('a');
+      publicLink.id = 'legal-public-page-link';
+      const hrefMatch = rawHtml.match(/id="legal-public-page-link"[\s\S]*?href="([^"]+)"/);
+      if (hrefMatch) publicLink.setAttribute('href', hrefMatch[1]);
+      el.appendChild(publicLink);
 
       const closeBtn = createMockElement('button');
       closeBtn.id = 'btn-close-legal-modal';
@@ -106,13 +122,21 @@ function createMockElement(tagName = 'div') {
       footerCloseBtn.id = 'btn-footer-close-legal';
       el.appendChild(footerCloseBtn);
 
-      ['terms', 'privacy', 'cookies'].forEach(tabName => {
+      if (rawHtml.includes('id="btn-accept-legal-terms"')) {
+        const acceptBtn = createMockElement('button');
+        acceptBtn.id = 'btn-accept-legal-terms';
+        el.appendChild(acceptBtn);
+      }
+
+      ['kvkk', 'terms'].forEach((tabName) => {
         const tabBtn = createMockElement('button');
         tabBtn.classList.add('legal-tab-btn');
         tabBtn.dataset.tab = tabName;
+        const activeRegex = new RegExp(`class="legal-tab-btn\\s+active"[^>]*data-tab="${tabName}"`);
+        if (activeRegex.test(rawHtml)) tabBtn.classList.add('active');
         el.appendChild(tabBtn);
       });
-    }
+    },
   });
 
   return el;
@@ -134,7 +158,7 @@ globalThis.document = {
       const list = docListeners.get(evt).filter(h => h !== handler);
       docListeners.set(evt, list);
     }
-  }
+  },
 };
 
 const windowListeners = new Map();
@@ -146,7 +170,7 @@ globalThis.window = {
   dispatchEvent: (event) => {
     const list = windowListeners.get(event.type) || [];
     list.forEach(fn => fn(event));
-  }
+  },
 };
 globalThis.CustomEvent = class {
   constructor(type, init = {}) {
@@ -169,67 +193,81 @@ describe('Legal Modal (legalModal.js)', () => {
     if (closeLegalModal) closeLegalModal();
   });
 
-  it('renders legal modal into DOM with default terms tab', () => {
+  it('renders legal modal into DOM with default kvkk tab and data controller details', () => {
     openLegalModal();
     const overlay = document.getElementById('legal-modal-overlay');
     expect(overlay).not.toBeNull();
     expect(overlay.querySelector('#legal-modal-body')).not.toBeNull();
+    expect(overlay.innerHTML).toContain('Barış Özkan');
+    expect(overlay.innerHTML).toContain('rasyometri@gmail.com');
+    expect(overlay.querySelector('#legal-public-page-link').getAttribute('href')).toBe('/gizlilik.html');
   });
 
-  it('renders modal with requested tab', () => {
+  it('maps legacy privacy and cookies tab aliases to kvkk', () => {
     openLegalModal('privacy');
-    const overlay = document.getElementById('legal-modal-overlay');
-    expect(overlay).not.toBeNull();
+    let overlay = document.getElementById('legal-modal-overlay');
+    let activeTab = overlay.querySelectorAll('.legal-tab-btn').find(b => b.classList.contains('active'));
+    expect(activeTab?.dataset?.tab).toBe('kvkk');
+
+    openLegalModal('cookies');
+    overlay = document.getElementById('legal-modal-overlay');
+    activeTab = overlay.querySelectorAll('.legal-tab-btn').find(b => b.classList.contains('active'));
+    expect(activeTab?.dataset?.tab).toBe('kvkk');
   });
 
-  it('switches tabs when tab buttons are clicked', () => {
-    openLegalModal('terms');
+  it('switches between kvkk and terms tabs and updates public link', () => {
+    openLegalModal('kvkk');
     const overlay = document.getElementById('legal-modal-overlay');
     const tabBtns = overlay.querySelectorAll('.legal-tab-btn');
-    
-    const privacyBtn = tabBtns.find(b => b.dataset.tab === 'privacy');
-    expect(privacyBtn).not.toBeNull();
-    privacyBtn.click();
-    expect(privacyBtn.classList.contains('active')).toBe(true);
 
-    const cookiesBtn = tabBtns.find(b => b.dataset.tab === 'cookies');
-    expect(cookiesBtn).not.toBeNull();
-    cookiesBtn.click();
-    expect(cookiesBtn.classList.contains('active')).toBe(true);
+    const termsBtn = tabBtns.find(b => b.dataset.tab === 'terms');
+    expect(termsBtn).toBeDefined();
+    termsBtn.click();
+    expect(termsBtn.classList.contains('active')).toBe(true);
+    expect(overlay.querySelector('#legal-public-page-link').getAttribute('href')).toBe('/kullanim-kosullari.html');
+
+    const kvkkBtn = tabBtns.find(b => b.dataset.tab === 'kvkk');
+    kvkkBtn.click();
+    expect(kvkkBtn.classList.contains('active')).toBe(true);
+    expect(overlay.querySelector('#legal-public-page-link').getAttribute('href')).toBe('/gizlilik.html');
   });
 
-  it('closes modal when close button is clicked', () => {
-    openLegalModal();
+  it('invokes onAccept callback when accept button is clicked', () => {
+    const onAccept = vi.fn();
+    openLegalModal('terms', { onAccept });
     const overlay = document.getElementById('legal-modal-overlay');
-    const closeBtn = overlay.querySelector('#btn-close-legal-modal');
-    expect(closeBtn).not.toBeNull();
-    
-    closeBtn.click();
+    const acceptBtn = overlay.querySelector('#btn-accept-legal-terms');
+    expect(acceptBtn).not.toBeNull();
+
+    acceptBtn.click();
+    expect(onAccept).toHaveBeenCalledTimes(1);
     expect(overlay.classList.contains('closing')).toBe(true);
   });
 
-  it('closes modal when footer close button is clicked', () => {
-    openLegalModal();
+  it('closes modal when close buttons are clicked', () => {
+    openLegalModal('terms');
     const overlay = document.getElementById('legal-modal-overlay');
-    const footerCloseBtn = overlay.querySelector('#btn-footer-close-legal');
-    expect(footerCloseBtn).not.toBeNull();
-    
-    footerCloseBtn.click();
+    overlay.querySelector('#btn-close-legal-modal').click();
     expect(overlay.classList.contains('closing')).toBe(true);
+
+    openLegalModal('kvkk');
+    const overlay2 = document.getElementById('legal-modal-overlay');
+    overlay2.querySelector('#btn-footer-close-legal').click();
+    expect(overlay2.classList.contains('closing')).toBe(true);
   });
 
   it('opens modal on rasyon:open-legal-modal custom event', () => {
-    window.dispatchEvent(new CustomEvent('rasyon:open-legal-modal', { detail: { tab: 'cookies' } }));
+    window.dispatchEvent(new CustomEvent('rasyon:open-legal-modal', { detail: { tab: 'kvkk' } }));
     const overlay = document.getElementById('legal-modal-overlay');
     expect(overlay).not.toBeNull();
   });
 
-  it('does not expose removed license sales/refund tab and falls back to terms', () => {
+  it('does not expose removed license sales/refund tab and exposes only kvkk and terms', () => {
     openLegalModal('license');
     const overlay = document.getElementById('legal-modal-overlay');
     expect(overlay).not.toBeNull();
     const tabBtns = overlay.querySelectorAll('.legal-tab-btn');
-    expect(tabBtns.map(b => b.dataset.tab)).toEqual(['terms', 'privacy', 'cookies']);
+    expect(tabBtns.map(b => b.dataset.tab)).toEqual(['kvkk', 'terms']);
     expect(overlay.innerHTML).not.toContain('data-tab="license"');
   });
 });

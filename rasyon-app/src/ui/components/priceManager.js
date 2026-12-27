@@ -763,8 +763,13 @@ async function takeSnapshot(container) {
       showToast(t('pm.snap_need_price'), 'error');
       return;
     }
-    await priceHistorySnapshot(feedsWithPrice, _selectedRegion, note);
-    showToast(t('pm.snap_done', { n: feedsWithPrice.length }), 'success');
+    const snapRes = await priceHistorySnapshot(feedsWithPrice, _selectedRegion, note);
+    const savedCount = typeof snapRes === 'object' && snapRes !== null ? snapRes.saved : feedsWithPrice.length;
+    if (savedCount === 0) {
+      showToast('Son anlık görüntüden bu yana değişen yem fiyatı bulunmuyor.', 'info');
+    } else {
+      showToast(t('pm.snap_done', { n: savedCount }), 'success');
+    }
   } catch (err) {
     console.error(err);
     showToast(t('pm.snap_err') + err.message, 'error');
@@ -854,10 +859,14 @@ async function openHistoryModal(container, feedId, feedName) {
 async function exportPriceTemplate() {
   try {
     const XLSX = await import('xlsx-js-style');
+    const safeCell = (v) => {
+      const s = String(v ?? '');
+      return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+    };
     const data = _allFeeds.map(f => ({
-      'ID': f.id,
-      'Yem Adı': f.name,
-      'Kategori': catLabel(f.category),
+      'ID': safeCell(f.id),
+      'Yem Adı': safeCell(f.name),
+      'Kategori': safeCell(catLabel(f.category)),
       'Fiyat (₺/ton)': f.pricePerTon || 0
     }));
     const ws = XLSX.utils.json_to_sheet(data);
@@ -926,6 +935,10 @@ async function importPricesExcel(container) {
   input.onchange = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Dosya boyutu çok büyük (maksimum 5 MB).', 'error');
+      return;
+    }
 
     try {
       const XLSX = await import('xlsx-js-style');

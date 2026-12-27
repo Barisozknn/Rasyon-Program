@@ -405,6 +405,11 @@ export async function renderObservationsPanel(container, state, navParams = null
     csvUploadInput.addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
+      if (file.size > 5 * 1024 * 1024) {
+        showToast('Dosya boyutu çok büyük (maksimum 5 MB).', 'error');
+        csvUploadInput.value = '';
+        return;
+      }
 
       showToast(t('obs.csv_reading'), 'info');
       const reader = new FileReader();

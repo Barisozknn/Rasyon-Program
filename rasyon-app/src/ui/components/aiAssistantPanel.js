@@ -1,6 +1,6 @@
 import { t } from '../i18n.js';
 import { askGemini, fetchAiQuota, DAILY_AI_LIMIT } from '../../core/aiService.js';
-import { showToast } from '../utils.js';
+import { showToast, escHtml } from '../utils.js';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { newId } from '../../data/uuid.js';
@@ -266,12 +266,12 @@ export async function renderAiAssistantPanel(container) {
       }
 
       const html = `
-        <div class="ai-chat-item ${isActive}" data-id="${chat.id}">
+        <div class="ai-chat-item ${isActive}" data-id="${escHtml(chat.id)}">
           <div style="flex:1; display:flex; flex-direction:column; overflow:hidden;">
-            <div class="ai-chat-item-title"><i class="ti ti-message-circle"></i> <span>${title}</span></div>
+            <div class="ai-chat-item-title"><i class="ti ti-message-circle"></i> <span>${escHtml(title)}</span></div>
             ${dateHtml}
           </div>
-          <button class="ai-chat-delete-btn" data-id="${chat.id}" title="Sil"><i class="ti ti-trash"></i></button>
+          <button class="ai-chat-delete-btn" data-id="${escHtml(chat.id)}" title="Sil"><i class="ti ti-trash"></i></button>
         </div>
       `;
       chatListEl.insertAdjacentHTML('beforeend', html);

@@ -164,4 +164,57 @@ describe('AI Assistant Daily Quota (20 Questions / User / Day)', () => {
       code: 'AUTH_REQUIRED',
     });
   });
+
+  it('forwards server-signed continuation_token on tool call follow-ups', async () => {
+    const fakeUser = { id: 'user-tool', email: 'tool@example.com' };
+    getSyncState.mockReturnValue({ user: fakeUser });
+
+    const invoke = vi.fn()
+      .mockResolvedValueOnce({
+        data: {
+          reply: null,
+          tool_calls: [{ id: 'tc-1', function: { name: 'get_system_settings', arguments: '{}' } }],
+          continuation_token: 'signed.hmac.token',
+          quota: { daily_ai_count: 3, limit: 20, remaining: 17 },
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          reply: 'NASEM 2021 aktif.',
+          quota: { daily_ai_count: 3, limit: 20, remaining: 17 },
+        },
+        error: null,
+      });
+
+    getSupabaseClient.mockResolvedValue({ functions: { invoke } });
+
+    const reply = await askGemini([{ role: 'user', content: 'Hangi sistem aktif?' }]);
+    expect(reply).toBe('NASEM 2021 aktif.');
+    expect(invoke).toHaveBeenCalledTimes(2);
+    expect(invoke.mock.calls[0][1].body.continuation_token).toBeUndefined();
+    expect(invoke.mock.calls[1][1].body.continuation_token).toBe('signed.hmac.token');
+  });
+
+  it('throws RATE_LIMITED on HTTP 429 burst response', async () => {
+    const fakeUser = { id: 'user-burst', email: 'burst@example.com' };
+    getSyncState.mockReturnValue({ user: fakeUser });
+
+    const invoke = vi.fn().mockResolvedValue({
+      data: null,
+      error: {
+        message: 'Too Many Requests',
+        context: {
+          status: 429,
+          json: async () => ({ code: 'RATE_LIMITED', error: 'Çok hızlı istek gönderdiniz.' }),
+        },
+      },
+    });
+
+    getSupabaseClient.mockResolvedValue({ functions: { invoke } });
+
+    await expect(askGemini([{ role: 'user', content: 'Hızlı istek' }])).rejects.toMatchObject({
+      code: 'RATE_LIMITED',
+    });
+  });
 });

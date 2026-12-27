@@ -182,7 +182,7 @@ globalThis.CustomEvent = class {
   }
 };
 
-describe('Legal Integrations (Ücretsiz Sürüm)', () => {
+describe('Legal Integrations (KVKK & Kullanım Koşulları)', () => {
   let initCookieBanner, openLegalModal, closeLegalModal;
 
   beforeAll(async () => {
@@ -200,7 +200,7 @@ describe('Legal Integrations (Ücretsiz Sürüm)', () => {
     if (closeLegalModal) closeLegalModal();
   });
 
-  it('cookie banner policy link opens legal modal on cookies tab', () => {
+  it('storage notice policy link opens legal modal on kvkk tab', () => {
     initCookieBanner();
     const banner = document.getElementById('rasyon-cookie-banner');
     expect(banner).not.toBeNull();
@@ -212,16 +212,16 @@ describe('Legal Integrations (Ücretsiz Sürüm)', () => {
     const legalOverlay = document.getElementById('legal-modal-overlay');
     expect(legalOverlay).not.toBeNull();
     const activeTab = legalOverlay.querySelectorAll('.legal-tab-btn').find(b => b.classList.contains('active'));
-    expect(activeTab?.dataset?.tab).toBe('cookies');
+    expect(activeTab?.dataset?.tab).toBe('kvkk');
   });
 
-  it('legal modal contains only terms, privacy, and cookies tabs (no sales/license tab)', () => {
+  it('legal modal contains only kvkk and terms tabs (no sales/license tab)', () => {
     openLegalModal('terms');
     const legalOverlay = document.getElementById('legal-modal-overlay');
     expect(legalOverlay).not.toBeNull();
 
     const tabs = legalOverlay.querySelectorAll('.legal-tab-btn').map(b => b.dataset.tab);
-    expect(tabs).toEqual(['terms', 'privacy', 'cookies']);
+    expect(tabs).toEqual(['kvkk', 'terms']);
     expect(legalOverlay.innerHTML).not.toContain('6502');
   });
 });

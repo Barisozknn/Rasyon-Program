@@ -20,8 +20,15 @@ import { resetSyncState } from '../../data/sync/syncEngine.js';
 import { reverseGeocode } from '../../core/weatherApi.js';   // denetim #19: koordinat → yer adı
 import { isCloudConfigured } from '../../data/auth.js';
 import { showToast, escHtml } from '../utils.js';
-import { t, setLanguage } from '../i18n.js';
+import { t, setLanguage, getLanguage } from '../i18n.js';
 import { openLegalModal } from './legalModal.js';
+import {
+  SUPPORT_CONTACT_EMAIL,
+  LEGAL_PUBLIC_PRIVACY_PATH,
+  LEGAL_PUBLIC_TERMS_PATH,
+  LEGAL_POLICY_VERSION,
+  readLegalConsent,
+} from '../../data/legalConsent.js';
 
 const CLOUD_STATUS_ICON = { idle: 'ti-cloud', syncing: 'ti-refresh', synced: 'ti-cloud-check', pending: 'ti-clock', offline: 'ti-cloud-off', error: 'ti-alert-triangle' };
 
@@ -45,6 +52,8 @@ export async function renderSettingsPanel(container, state, options = {}) {
   const s = getSettings();
   const activeFarm = await getActiveFarm();
   const farmProfile = activeFarm || s.farm;
+  const legalConsent = readLegalConsent();
+  const isEn = getLanguage() === 'en';
 
   container.innerHTML = `
     <!-- 📖 Sekme Yardımı -->
@@ -218,75 +227,59 @@ export async function renderSettingsPanel(container, state, options = {}) {
         <button class="btn btn-primary" id="cloud-open-account"><i class="ti ti-login"></i> ${t('cloud.open_account')}</button>
       </div>
 
-      <!-- 5. İletişim & Destek -->
+      <!-- 5. İletişim & Destek (Yalnızca e-posta) -->
       <div class="card mt-2 contact-card" id="contact-settings-card">
-        <div class="card-title" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.5rem">
-          <span><i class="ti ti-headset" style="color:var(--primary); margin-right:0.3rem"></i> ${t('settings.contact_title') || '📬 İletişim & Destek'}</span>
-          <span class="contact-online-badge"><span class="pulse-dot"></span> ${t('settings.contact_active_support') || 'Aktif Destek'}</span>
+        <div class="card-title">
+          <i class="ti ti-mail" style="color:var(--primary); margin-right:0.3rem"></i> ${t('settings.contact_title')}
         </div>
-        
-        <div class="contact-card-inner">
-          <div class="contact-hero-wrap">
-            <div class="contact-icon-box">
-              <i class="ti ti-mail-fast"></i>
-            </div>
-            <div class="contact-hero-content">
-              <div class="contact-hero-heading">${t('settings.contact_hero_heading') || 'Sorularınız, teknik destek veya önerileriniz için buradayız.'}</div>
-              <p class="contact-hero-text">
-                ${t('settings.contact_desc') || 'Teknik destek, sürü entegrasyonu, hata bildirimi veya yeni özellik önerileriniz için ekibimizle doğrudan iletişime geçebilirsiniz.'}
-              </p>
-            </div>
+        <div class="info-box">${t('settings.contact_desc')}</div>
+        <div class="contact-email-row">
+          <div class="contact-email-display">
+            <span class="contact-email-icon"><i class="ti ti-mail"></i></span>
+            <span class="contact-email-address" id="contact-email-text">${escHtml(SUPPORT_CONTACT_EMAIL)}</span>
           </div>
-
-          <div class="contact-box-main">
-            <div class="contact-email-row">
-              <div class="contact-email-display">
-                <span class="contact-email-icon"><i class="ti ti-mail"></i></span>
-                <span class="contact-email-address" id="contact-email-text">rasyometri@gmail.com</span>
-              </div>
-              <div class="contact-actions-wrap">
-                <a href="mailto:rasyometri@gmail.com?subject=RasyoMetri%20%C4%B0leti%C5%9Fim" class="btn btn-primary" id="btn-contact-mail">
-                  <i class="ti ti-send"></i> ${t('settings.contact_send_email') || 'E-posta Gönder'}
-                </a>
-                <button type="button" class="btn btn-secondary" id="btn-copy-contact-email" title="${t('settings.contact_copy_email') || 'E-postayı Kopyala'}">
-                  <i class="ti ti-copy"></i> <span id="copy-btn-text">${t('settings.contact_copy_email') || 'Kopyala'}</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Hızlı İletişim Şablonları -->
-            <div class="contact-topics-section">
-              <div class="contact-topics-label">
-                <i class="ti ti-category-2"></i> ${t('settings.contact_quick_topics') || 'Hızlı İletişim Şablonları'}:
-              </div>
-              <div class="contact-topics-grid">
-                <a href="mailto:rasyometri@gmail.com?subject=RasyoMetri%20Teknik%20Destek%20Talebi&body=Merhaba,%20RasyoMetri%20kullan%C4%B1rken%20kar%C5%9F%C4%B1la%C5%9Ft%C4%B1%C4%9F%C4%B1m%20durum%20veya%20yard%C4%B1m%20istedi%C4%9Fim%20konu%20%C5%9Fu%20%C5%9Fekildedir:" class="contact-topic-chip">
-                  <i class="ti ti-tool"></i> <span>${t('settings.contact_topic_support') || 'Teknik Destek'}</span>
-                </a>
-                <a href="mailto:rasyometri@gmail.com?subject=RasyoMetri%20%C3%96neri%20ve%20Geri%20Bildirim&body=Merhaba,%20RasyoMetri%20hakk%C4%B1ndaki%20%C3%B6nerim%20veya%20geri%20bildirimim%20%C5%9Fu%20%C5%9Fekildedir:" class="contact-topic-chip">
-                  <i class="ti ti-bulb"></i> <span>${t('settings.contact_topic_feedback') || 'Öneri & Geri Bildirim'}</span>
-                </a>
-                <a href="mailto:rasyometri@gmail.com?subject=RasyoMetri%20Kurumsal%20%C4%B0%C5%9F%20Birli%C4%9Fi&body=Merhaba,%20kurumsal%20veya%20saha%20i%C5%9F%20birli%C4%9Fi%20konusunda%20g%C3%B6r%C3%BC%C5%9Fmek%20istiyoruz." class="contact-topic-chip">
-                  <i class="ti ti-building-store"></i> <span>${t('settings.contact_topic_business') || 'Kurumsal & İş Birliği'}</span>
-                </a>
-              </div>
-            </div>
-
-            <div class="contact-footer-info">
-              <div class="contact-footer-item">
-                <i class="ti ti-clock-check"></i>
-                <span>${t('settings.contact_response_time') || 'Ortalama yanıt süresi: En geç 24 saat'}</span>
-              </div>
-              <div class="contact-footer-item">
-                <i class="ti ti-shield-check"></i>
-                <span>${t('settings.contact_official_channel') || 'Resmi Destek Hattı: rasyometri@gmail.com'}</span>
-              </div>
-            </div>
+          <div class="contact-actions-wrap">
+            <a href="mailto:${escHtml(SUPPORT_CONTACT_EMAIL)}?subject=RasyoMetri%20Destek" class="btn btn-primary btn-sm" id="btn-contact-mail">
+              <i class="ti ti-send"></i> ${t('settings.contact_send_email')}
+            </a>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-contact-email" title="${escHtml(t('settings.contact_copy_email'))}">
+              <i class="ti ti-copy"></i> <span id="copy-btn-text">${t('settings.contact_copy_email')}</span>
+            </button>
           </div>
         </div>
       </div>
 
-      <!-- 6. Veri Yönetimi -->
+      <!-- 6. Yasal Bilgilendirme (KVKK & Çerez / Kullanım Koşulları) -->
+      <div class="card mt-2" id="legal-settings-card">
+        <div class="card-title">
+          <i class="ti ti-shield-check" style="color:var(--primary); margin-right:0.3rem"></i> ${t('settings.legal_card_title')}
+        </div>
+        <div class="info-box">${t('settings.legal_card_desc')}</div>
+        <div class="btn-row" style="flex-wrap:wrap; gap:0.5rem;">
+          <button type="button" class="btn btn-secondary" id="set-open-kvkk">
+            <i class="ti ti-shield-check"></i> ${t('legal.tab_kvkk')}
+          </button>
+          <button type="button" class="btn btn-secondary" id="set-open-terms">
+            <i class="ti ti-file-text"></i> ${t('legal.tab_terms')}
+          </button>
+        </div>
+        <div class="legal-settings-links">
+          <a href="${escHtml(LEGAL_PUBLIC_PRIVACY_PATH)}" target="_blank" rel="noopener noreferrer">
+            <i class="ti ti-external-link"></i> ${escHtml(LEGAL_PUBLIC_PRIVACY_PATH)}
+          </a>
+          <a href="${escHtml(LEGAL_PUBLIC_TERMS_PATH)}" target="_blank" rel="noopener noreferrer">
+            <i class="ti ti-external-link"></i> ${escHtml(LEGAL_PUBLIC_TERMS_PATH)}
+          </a>
+        </div>
+        ${legalConsent ? `
+          <div class="legal-settings-status" id="legal-consent-status">
+            <i class="ti ti-circle-check"></i>
+            <span>${escHtml(t('legal.accepted_at_label'))}: ${escHtml(new Date(legalConsent.acceptedAt).toLocaleString(isEn ? 'en-US' : 'tr-TR'))} (${escHtml(t('legal.version_short'))} ${escHtml(LEGAL_POLICY_VERSION)})</span>
+          </div>
+        ` : ''}
+      </div>
+
+      <!-- 7. Veri Yönetimi -->
       <div class="card mt-2">
         <div class="card-title">${t('settings.data_management')}</div>
         <div class="info-box">${t('settings.data_hint')}</div>
@@ -306,7 +299,6 @@ export async function renderSettingsPanel(container, state, options = {}) {
           <button class="btn btn-primary" id="set-save"><i class="ti ti-device-floppy"></i> ${t('settings.save')}</button>
           <button class="btn btn-secondary" id="set-show-onboarding"><i class="ti ti-help-circle"></i> ${t('settings.show_onboarding')}</button>
           <button class="btn btn-secondary" id="set-reset"><i class="ti ti-arrow-back-up"></i> ${t('settings.reset')}</button>
-          <button class="btn btn-secondary" id="set-open-legal"><i class="ti ti-scale"></i> ${t('legal.modal_title')}</button>
         </div>
         <div id="set-status" class="text-small text-muted mt-1">
           ${s.updatedAt ? `${t('settings.last_saved')}: ${new Date(s.updatedAt).toLocaleString()}` : t('settings.not_customized')}
@@ -508,6 +500,11 @@ export async function renderSettingsPanel(container, state, options = {}) {
   fileInput.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 20 * 1024 * 1024) {
+      showToast('Yedek dosyası çok büyük (maksimum 20 MB).', 'error');
+      fileInput.value = '';
+      return;
+    }
     if (!confirm('Yedek geri yüklensin mi? Mevcut tüm veriler bu yedekle değiştirilecek.')) {
       fileInput.value = '';
       return;
@@ -583,8 +580,11 @@ export async function renderSettingsPanel(container, state, options = {}) {
     renderSettingsPanel(container, state, options);  // formu tazele
   });
 
-  // ── Hukuki Bilgiler & Politikalar ──
-  container.querySelector('#set-open-legal')?.addEventListener('click', () => {
+  // ── Yasal Bilgilendirme (KVKK & Çerez / Kullanım Koşulları) ──
+  container.querySelector('#set-open-kvkk')?.addEventListener('click', () => {
+    openLegalModal('kvkk');
+  });
+  container.querySelector('#set-open-terms')?.addEventListener('click', () => {
     openLegalModal('terms');
   });
 
@@ -592,7 +592,7 @@ export async function renderSettingsPanel(container, state, options = {}) {
   const btnCopyEmail = container.querySelector('#btn-copy-contact-email');
   if (btnCopyEmail) {
     btnCopyEmail.addEventListener('click', async () => {
-      const email = 'rasyometri@gmail.com';
+      const email = SUPPORT_CONTACT_EMAIL;
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
           await navigator.clipboard.writeText(email);
@@ -604,7 +604,7 @@ export async function renderSettingsPanel(container, state, options = {}) {
           document.execCommand('copy');
           tempInput.remove();
         }
-        showToast(t('settings.contact_copied_toast') || 'E-posta adresi panoya kopyalandı: rasyometri@gmail.com', 'success');
+        showToast(t('settings.contact_copied_toast') || `E-posta adresi panoya kopyalandı: ${SUPPORT_CONTACT_EMAIL}`, 'success');
         const origHtml = btnCopyEmail.innerHTML;
         btnCopyEmail.classList.remove('btn-secondary');
         btnCopyEmail.classList.add('btn-success');

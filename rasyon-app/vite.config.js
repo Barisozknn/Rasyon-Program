@@ -35,6 +35,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         clientsClaim: true,
+        navigateFallbackDenylist: [/^\/gizlilik\.html$/, /^\/kullanim-kosullari\.html$/],
         // Fontlar ve dinamik varlıklar ?v=... gibi versiyon query'leri ile çağrıldığında
         // Workbox precache eşleşmesinin bozulmasını engeller (çevrimdışı ikon kaybolması çözümü)
         ignoreURLParametersMatching: [/.*/],

@@ -672,18 +672,53 @@ export async function priceHistoryDeleteByFeed(feedId) {
   for (const r of all.filter(notDeleted)) await softDelete('feedPriceHistory', r.id);
 }
 
-/** Toplu snapshot — mevcut yem fiyatlarının tamamını kaydet */
-export async function priceHistorySnapshot(feeds, region = '', note = '') {
+/**
+ * Toplu fiyat snapshot — yalnızca fiyatı değişmiş (veya ilk kez kaydedilen) yemleri
+ * kaydederek depolama ve senkronizasyon şişmesini (%85-95) önler.
+ * @param {object[]} feeds
+ * @param {string} [region='']
+ * @param {string} [note='']
+ * @param {{ onlyChanged?: boolean }} [opts]
+ * @returns {Promise<{ saved: number, skipped: number }>}
+ */
+export async function priceHistorySnapshot(feeds, region = '', note = '', { onlyChanged = true } = {}) {
   const db = await getDB();
+  const pricedFeeds = (feeds || []).filter(f => Number(f.pricePerTon) > 0);
+  if (pricedFeeds.length === 0) return { saved: 0, skipped: 0 };
+
+  // Aynı bölge için her yemin en son kayıtlı fiyatını çıkar
+  const latestByFeed = new Map();
+  if (onlyChanged) {
+    const existing = visible(await db.getAll('feedPriceHistory'));
+    for (const r of existing) {
+      if ((r.region || '') !== (region || '')) continue;
+      const prev = latestByFeed.get(r.feedId);
+      if (!prev || (r.date || '') >= (prev.date || '')) {
+        latestByFeed.set(r.feedId, r);
+      }
+    }
+  }
+
+  const toSave = onlyChanged
+    ? pricedFeeds.filter(f => {
+        const prev = latestByFeed.get(f.id);
+        return !prev || Number(prev.price) !== Number(f.pricePerTon);
+      })
+    : pricedFeeds;
+
+  const skipped = pricedFeeds.length - toSave.length;
+  if (toSave.length === 0) return { saved: 0, skipped };
+
   const date = now();
   const tx = db.transaction('feedPriceHistory', 'readwrite');
-  await Promise.all(feeds.filter(f => f.pricePerTon > 0).map(f =>
+  await Promise.all(toSave.map(f =>
     tx.store.add(withSyncMeta({
       feedId: f.id, feedName: f.name,
       price: f.pricePerTon, region, note, date, _createdAt: date,
     }))
   ));
   await tx.done;
+  return { saved: toSave.length, skipped };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1010,4 +1045,34 @@ export async function clearAllData({ includeUserFeeds = false } = {}) {
     for (const f of all) { if (isUserFeed(f)) await tx.store.delete(f.id); }
     await tx.done;
   }
+}
+
+/**
+ * Buluta senkronize olmuş (_dirty === false) ve `maxAgeDays` günden eski
+ * silinmiş (deletedAt) tombstone kayıtlarını IndexedDB'den kalıcı temizler.
+ * Yerel depolamanın ve tam okumaların zamanla şişmesini önler.
+ * @param {number} [maxAgeDays=90]
+ * @returns {Promise<{ pruned: number }>}
+ */
+export async function pruneOldTombstones(maxAgeDays = 90) {
+  const db = await getDB();
+  const cutoffIso = new Date(Date.now() - Math.max(1, maxAgeDays) * 86400 * 1000).toISOString();
+  const storesToPrune = [...SYNC_STORES, 'farms', 'feeds'];
+  let pruned = 0;
+
+  for (const name of storesToPrune) {
+    if (!db.objectStoreNames.contains(name)) continue;
+    const tx = db.transaction(name, 'readwrite');
+    const all = await tx.store.getAll();
+    for (const rec of all) {
+      if (!rec || !rec.deletedAt || rec._dirty) continue;
+      if (name === 'feeds' && !isUserFeed(rec)) continue;
+      if (String(rec.deletedAt) < cutoffIso) {
+        await tx.store.delete(rec.id);
+        pruned++;
+      }
+    }
+    await tx.done;
+  }
+  return { pruned };
 }

@@ -12,11 +12,13 @@ import { getSupabaseClient } from './supabaseClient.js';
 import { createSupabaseAdapter } from './supabaseAdapter.js';
 import { syncAll, countPendingChanges, resetSyncState } from './syncEngine.js';
 import {
-  clearAllData, farmGetAll, ensureDefaultFarm, setActiveFarmId,
+  clearAllData, farmGetAll, ensureDefaultFarm, setActiveFarmId, pruneOldTombstones,
 } from '../db.js';
 import { getSettings, saveSettings } from '../settings.js';
 
 const SYNC_USER_KEY = 'rasyon_sync_user';
+const LAST_PRUNE_KEY = 'rasyon_last_tombstone_prune_v1';
+const PRUNE_INTERVAL_MS = 24 * 60 * 60 * 1000; // Günde en fazla 1 kez tombstone temizliği
 const PERIODIC_MS = 30000;   // 30 sn periyodik kontrol
 
 const _state = {
@@ -160,6 +162,7 @@ export async function syncNow() {
     if (res.applied > 0 && typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('rasyon:cloud-synced'));
     }
+    maybePruneTombstones();
   } catch (err) {
     console.warn('[cloud] Senkron hatası:', err);
     setStatus('error', { error: err.message });
@@ -204,4 +207,15 @@ async function reconcileActiveFarm(isNewLogin = false) {
   } catch (err) {
     console.warn('[cloud] Aktif çiftlik uzlaştırma hatası:', err);
   }
+}
+
+/** Başarılı senkron sonrası günde en fazla 1 kez 90 günden eski yerel tombstone'ları temizler. */
+function maybePruneTombstones() {
+  try {
+    const nowMs = Date.now();
+    const last = typeof localStorage !== 'undefined' ? Number(localStorage.getItem(LAST_PRUNE_KEY) || 0) : 0;
+    if (last && nowMs - last < PRUNE_INTERVAL_MS) return;
+    if (typeof localStorage !== 'undefined') localStorage.setItem(LAST_PRUNE_KEY, String(nowMs));
+    pruneOldTombstones(90).catch(() => {});
+  } catch { /* ignore */ }
 }

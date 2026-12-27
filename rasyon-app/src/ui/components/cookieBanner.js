@@ -1,13 +1,12 @@
 /**
- * RasyoMetri — Çerez & Yerel Depolama Bilgilendirme Bandı (cookieBanner.js)
- * 
- * Sitede yalnızca zorunlu teknik depolama (IndexedDB & LocalStorage) yapıldığını
- * şeffafça belirten, kullanıcıyı rahatsız etmeyen modern bilgilendirme bandı.
- * 
- * - Kullanıcı "Anladım ve Kabul Ediyorum" veya "Kapat (×)" butonuna bastığında
- *   tercih localStorage'a ('rasyometri_cookie_consent') kaydedilir.
- * - Yumuşak bir animasyonla kaybolur ve bir daha ASLA gösterilmez.
- * - "Hukuki Koşullar & Gizlilik" bağlantısına tıklandığında hukuki modalı tetikler.
+ * RasyoMetri — Zorunlu Teknik Depolama Bilgilendirme Şeridi (cookieBanner.js)
+ *
+ * Not: RasyoMetri reklam, pazarlama veya üçüncü taraf analitik/izleme çerezi
+ * KULLANMAZ. KVKK Çerez Uygulamaları Rehberi uyarınca yalnızca zorunlu teknik
+ * depolama (IndexedDB, localStorage, PWA Cache) kullanıldığı için rıza pop-up'ı
+ * gerekli değildir ve açılışta otomatik gösterilmez. Bu modül isteğe bağlı
+ * bilgilendirme şeridi olarak tutulur ve "onay/rıza" yerine yalnızca "Anladım"
+ * bildirimi sunar.
  */
 
 import { t } from '../i18n.js';
@@ -72,7 +71,7 @@ export function initCookieBanner() {
     banner.querySelector('#btn-cookie-close')?.addEventListener('click', dismissBanner);
     banner.querySelector('#cookie-banner-policy-btn')?.addEventListener('click', () => {
       if (typeof window !== 'undefined') {
-        window.dispatchEvent(new CustomEvent('rasyon:open-legal-modal', { detail: { tab: 'cookies' } }));
+        window.dispatchEvent(new CustomEvent('rasyon:open-legal-modal', { detail: { tab: 'kvkk' } }));
       }
     });
   };
