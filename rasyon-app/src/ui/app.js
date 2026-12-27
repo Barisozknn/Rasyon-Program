@@ -122,6 +122,7 @@ async function switchTab(tab, navParams = null) {
 
   // CSS hook: body class ile aktif sekmeyi işaretle (body:has() alternatifi)
   document.body.setAttribute('data-active-tab', tab);
+  document.body.classList.remove('keyboard-open');
 
   // Sekme değişince kaydırma konumunu sıfırla
   const mainEl = document.querySelector('.tab-content');
@@ -170,6 +171,100 @@ function updatePageTitle(tab = activeTab) {
   if (!el) return;
   const key = `tabs.${tab}`;
   if (t(key) !== key) el.textContent = stripLeadingIcon(t(key));
+}
+
+/**
+ * Mobil ve Android APK'da sanal klavye açıldığında alt navigasyon çubuğunun (.bottom-nav)
+ * klavyenin üstüne binmesini engeller (tüm sekmelerde çalışır).
+ */
+function initMobileKeyboardHandler() {
+  const NON_TEXT_TYPES = new Set([
+    'checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color', 'file', 'hidden', 'image',
+  ]);
+
+  const isEditableField = (el) => {
+    if (!el || el === document.body || el === document.documentElement) return false;
+    if (el.disabled || el.readOnly) return false;
+    const tag = el.tagName;
+    if (tag === 'TEXTAREA') return true;
+    if (tag === 'INPUT') {
+      const type = String(el.type || 'text').toLowerCase();
+      return !NON_TEXT_TYPES.has(type);
+    }
+    return Boolean(el.isContentEditable);
+  };
+
+  const isMobileViewport = () => window.innerWidth <= 768;
+  const getCurrentHeight = () =>
+    Math.min(window.innerHeight, window.visualViewport?.height || window.innerHeight);
+
+  let baselineHeight = Math.max(window.innerHeight, window.visualViewport?.height || 0);
+  let hadShrunkOnce = false;
+  let blurTimer = null;
+
+  const setKeyboardOpen = (open) => {
+    document.body.classList.toggle('keyboard-open', Boolean(open && isMobileViewport()));
+  };
+
+  const onViewportResize = () => {
+    if (!isMobileViewport()) {
+      hadShrunkOnce = false;
+      setKeyboardOpen(false);
+      return;
+    }
+    const h = getCurrentHeight();
+    if (baselineHeight - h > 130) {
+      hadShrunkOnce = true;
+      setKeyboardOpen(true);
+    } else if (hadShrunkOnce && baselineHeight - h < 80) {
+      // Kullanıcı Android geri / klavye-kapat tuşuyla klavyeyi kapattı
+      hadShrunkOnce = false;
+      setKeyboardOpen(false);
+    } else if (!isEditableField(document.activeElement)) {
+      baselineHeight = Math.max(baselineHeight, h);
+      setKeyboardOpen(false);
+    }
+  };
+
+  document.addEventListener('focusin', (e) => {
+    if (!isMobileViewport()) return;
+    if (isEditableField(e.target)) {
+      if (blurTimer) {
+        clearTimeout(blurTimer);
+        blurTimer = null;
+      }
+      hadShrunkOnce = false;
+      if (!document.body.classList.contains('keyboard-open')) {
+        baselineHeight = Math.max(baselineHeight, getCurrentHeight());
+      }
+      setKeyboardOpen(true);
+    }
+  });
+
+  document.addEventListener('focusout', () => {
+    if (blurTimer) clearTimeout(blurTimer);
+    blurTimer = setTimeout(() => {
+      blurTimer = null;
+      if (!isEditableField(document.activeElement)) {
+        const h = getCurrentHeight();
+        if (baselineHeight - h < 130) {
+          hadShrunkOnce = false;
+          setKeyboardOpen(false);
+        }
+      }
+    }, 120);
+  });
+
+  window.addEventListener('orientationchange', () => {
+    hadShrunkOnce = false;
+    setTimeout(() => {
+      baselineHeight = getCurrentHeight();
+      onViewportResize();
+    }, 300);
+  });
+
+  window.addEventListener('resize', onViewportResize);
+  window.visualViewport?.addEventListener('resize', onViewportResize);
 }
 
 /** Masaüstü daraltılabilir kenar menüyü (Mini Sidebar) başlatır ve tercihini saklar. */
@@ -747,9 +842,10 @@ async function init() {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  // Daraltılabilir kenar menü & üst bar Canlı Hava Durumu / THI göstergesi
+  // Daraltılabilir kenar menü, üst bar Canlı Hava/THI ve mobil klavye koruması
   initCollapsibleSidebar();
   initWeatherThiBar(state, { onNavigate: switchTab });
+  initMobileKeyboardHandler();
 
   // FAZ 15.4: mobil alt navigasyon + "Daha Fazla" alt sayfası
   const moreSheet = document.getElementById('more-sheet');

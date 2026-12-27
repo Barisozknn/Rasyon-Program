@@ -1,4 +1,23 @@
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+let _nativeSpeechPlugin = null;
+
+/**
+ * Android APK içinde yerleşik NativeSpeech Capacitor eklentisi mevcutsa döndürür.
+ * Web/PWA veya eski APK sürümlerinde `null` döner.
+ */
+export function getNativeSpeechPlugin() {
+  if (!isNativeAndroidApp()) return null;
+  try {
+    if (!Capacitor.isPluginAvailable('NativeSpeech')) return null;
+    if (!_nativeSpeechPlugin) {
+      _nativeSpeechPlugin = registerPlugin('NativeSpeech');
+    }
+    return _nativeSpeechPlugin;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Uygulama şu anda Capacitor native Android/iOS kabuğu içinde mi çalışıyor?

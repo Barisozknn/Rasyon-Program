@@ -207,4 +207,28 @@ describe('Capacitor 9 & Vercel OTA Yapılandırma Bütünlüğü', () => {
     expect(css).toContain('height: env(safe-area-inset-top, 0px);');
     expect(css).toContain('background: var(--sidebar-bg);');
   });
+
+  it('Android NativeSpeech eklentisi, manifest sorgusu ve mobil klavye alt-bar gizleme kuralları tanımlı', () => {
+    const mainAct = readFileSync(
+      resolve(APP_ROOT, 'android/app/src/main/java/com/rasyometri/app/MainActivity.java'),
+      'utf8',
+    );
+    const speechPlugin = readFileSync(
+      resolve(APP_ROOT, 'android/app/src/main/java/com/rasyometri/app/NativeSpeechPlugin.java'),
+      'utf8',
+    );
+    const manifest = readFileSync(
+      resolve(APP_ROOT, 'android/app/src/main/AndroidManifest.xml'),
+      'utf8',
+    );
+    const css = readFileSync(resolve(APP_ROOT, 'src/ui/styles.css'), 'utf8');
+    const askAi = readFileSync(resolve(APP_ROOT, 'supabase/functions/ask-ai/index.ts'), 'utf8');
+
+    expect(mainAct).toContain('registerPlugin(NativeSpeechPlugin.class)');
+    expect(speechPlugin).toContain('name = "NativeSpeech"');
+    expect(manifest).toContain('android.speech.RecognitionService');
+    expect(manifest).toContain('android:windowSoftInputMode="adjustResize"');
+    expect(css).toContain('body.keyboard-open .bottom-nav');
+    expect(askAi).toContain('refund_daily_ai_quota');
+  });
 });

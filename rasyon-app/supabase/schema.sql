@@ -302,6 +302,42 @@ $$;
 revoke all on function public.consume_daily_ai_quota(uuid, int) from public, anon, authenticated;
 grant execute on function public.consume_daily_ai_quota(uuid, int) to service_role;
 
+-- Hatalı AI isteğinde (upstream 5xx/timeout) düşülen 1 günlük AI kotasını güvenli geri alım (Yalnızca service_role)
+create or replace function public.refund_daily_ai_quota(p_user_id uuid)
+returns json
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_new_count int := 0;
+  v_limit constant int := 10;
+begin
+  if p_user_id is null then
+    return json_build_object('success', false, 'daily_ai_count', 0, 'remaining', v_limit);
+  end if;
+
+  update public.daily_usage_counters
+  set
+    daily_ai_count = greatest(0, daily_ai_count - 1),
+    updated_at = now()
+  where user_id = p_user_id and usage_date = current_date
+  returning daily_ai_count into v_new_count;
+
+  v_new_count := coalesce(v_new_count, 0);
+
+  return json_build_object(
+    'success', true,
+    'daily_ai_count', v_new_count,
+    'ai_limit', v_limit,
+    'remaining', greatest(0, v_limit - v_new_count)
+  );
+end;
+$$;
+
+revoke all on function public.refund_daily_ai_quota(uuid) from public, anon, authenticated;
+grant execute on function public.refund_daily_ai_quota(uuid) to service_role;
+
 -- ── 6. Eski Tombstone (Soft-Delete) & Sayaç Bakım Fonksiyonu ─────────────────
 -- 90 günden eski silinmiş (deleted_at) kayıtları ve eski günlük AI sayaçlarını temizler.
 create or replace function public.prune_old_tombstones(p_days int default 90)

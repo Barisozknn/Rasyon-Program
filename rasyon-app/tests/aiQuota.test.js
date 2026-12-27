@@ -217,4 +217,36 @@ describe('AI Assistant Daily Quota (10 Questions / User / Day)', () => {
       code: 'RATE_LIMITED',
     });
   });
+
+  it('restores cached quota when ask-ai refunds quota on upstream 502 error', async () => {
+    const fakeUser = { id: 'user-refund', email: 'refund@example.com' };
+    getSyncState.mockReturnValue({ user: fakeUser });
+
+    const invoke = vi.fn().mockResolvedValue({
+      data: null,
+      error: {
+        message: 'Bad Gateway',
+        context: {
+          status: 502,
+          json: async () => ({
+            code: 'UPSTREAM_ERROR',
+            error: 'Yapay zeka yanıt üretirken bir sorun oluştu.',
+            quota: { daily_ai_count: 2, limit: 10, remaining: 8 },
+          }),
+        },
+      },
+    });
+
+    getSupabaseClient.mockResolvedValue({ functions: { invoke } });
+
+    await expect(askGemini([{ role: 'user', content: 'Hatalı deneme' }])).rejects.toThrow(
+      'AI İletişim Hatası',
+    );
+    expect(getCachedAiQuota()).toMatchObject({
+      daily_ai_count: 2,
+      ai_limit: 10,
+      remaining: 8,
+      can_ask_ai: true,
+    });
+  });
 });

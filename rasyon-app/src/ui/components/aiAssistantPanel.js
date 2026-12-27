@@ -1,5 +1,6 @@
 import { t, getLanguage } from '../i18n.js';
 import { askGemini, fetchAiQuota, DAILY_AI_LIMIT } from '../../core/aiService.js';
+import { getNativeSpeechPlugin, isNativeAndroidApp } from '../../utils/nativePlatform.js';
 import { showToast, escHtml } from '../utils.js';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
@@ -19,6 +20,8 @@ const MAX_NAME_CHARS = 80;
 
 let chats = [];
 let activeChatId = null;
+let _activeNativeSpeechCleanup = null;
+let _activeQuotaEventCleanup = null;
 
 function clipStr(v, max = MAX_NAME_CHARS) {
   const s = String(v ?? '');
@@ -195,17 +198,22 @@ export async function renderAiAssistantPanel(container) {
     activeChatId = chats[0].id;
   }
 
+  // Önceki render'dan kalan event listener'ları temizle
+  if (_activeNativeSpeechCleanup) {
+    try { _activeNativeSpeechCleanup(); } catch {}
+    _activeNativeSpeechCleanup = null;
+  }
+  if (_activeQuotaEventCleanup) {
+    try { _activeQuotaEventCleanup(); } catch {}
+    _activeQuotaEventCleanup = null;
+  }
+
+  const getQuotaLevel = (rem) => (rem <= 0 ? 'empty' : rem <= 3 ? 'warn' : 'ok');
+  const quotaPct = limit > 0 ? Math.max(0, Math.min(100, Math.round((remaining / limit) * 100))) : 0;
+  const quotaLevel = getQuotaLevel(remaining);
+  const quotaSummaryText = t('ai.daily_quota', { count: dailyCount, limit, remaining });
+
   container.innerHTML = `
-    <style>
-      .custom-toggle-switch { position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0; }
-      .custom-toggle-switch input[type="checkbox"] { display: none; }
-      .custom-toggle-switch-bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: #e8e8e8; border-radius: 20px; transition: all 0.3s ease-in-out; box-shadow: inset 0 2px 4px rgba(0,0,0,0.1); }
-      .custom-toggle-switch-handle { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; background-color: #fff; border-radius: 50%; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2); transition: transform 0.3s cubic-bezier(0.4, 0.0, 0.2, 1); }
-      .custom-toggle-switch input[type="checkbox"]:checked ~ .custom-toggle-switch-bg { background-color: var(--emerald, #10b981); }
-      .custom-toggle-switch input[type="checkbox"]:checked ~ .custom-toggle-switch-bg .custom-toggle-switch-handle { transform: translateX(20px); }
-      @keyframes mic-pulse { 0% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.2); opacity: 0.7; } 100% { transform: scale(1); opacity: 1; } }
-      .mic-recording i { animation: mic-pulse 1.5s infinite; color: #fff; }
-    </style>
     <div class="ai-panel">
       <!-- SOL MENÜ: GEÇMİŞ SOHBETLER (Mobilde Bottom Sheet) -->
       <div class="ai-sidebar-overlay" id="aiSidebarOverlay"></div>
@@ -220,22 +228,30 @@ export async function renderAiAssistantPanel(container) {
         <div id="aiChatList" class="ai-chat-list">
           <!-- Sohbet Listesi -->
         </div>
+        <!-- Masaüstü & Sohbet Menüsü Altı Modern Kota Kartı (sohbet alanını bölmez) -->
+        <div class="ai-quota-card" id="ai-quota-card" data-level="${quotaLevel}">
+          <div class="ai-quota-card-head">
+            <span class="ai-quota-card-label"><i class="ti ti-sparkles"></i> ${getLanguage() === 'en' ? 'Daily AI Quota' : 'Günlük AI Kotası'}</span>
+            <span class="ai-quota-card-val" id="ai-quota-card-val">${remaining} / ${limit}</span>
+          </div>
+          <div class="ai-quota-track">
+            <div class="ai-quota-fill" id="ai-quota-fill" style="width: ${quotaPct}%"></div>
+          </div>
+          <div class="ai-quota-card-sub" id="ai-quota-card-sub">${escHtml(quotaSummaryText)}</div>
+        </div>
       </div>
 
       <!-- SAĞ EKRAN: AKTİF SOHBET -->
       <div class="ai-main">
-        <div class="ai-mobile-header d-flex d-md-none align-items-center p-3 border-bottom" style="position: relative; justify-content: flex-end;">
-          <h3 class="ai-chat-title m-0 font-weight-bold" style="position: absolute; left: 50%; transform: translateX(-50%); font-size: 1.25rem;">${t('ai.chat_title')}</h3>
+        <div class="ai-mobile-header d-flex d-md-none align-items-center border-bottom">
+          <button type="button" class="ai-quota-pill" id="ai-quota-pill-mobile" data-level="${quotaLevel}" title="${escHtml(quotaSummaryText)}" aria-label="${escHtml(quotaSummaryText)}">
+            <i class="ti ti-sparkles"></i>
+            <span id="ai-quota-pill-val">${remaining}/${limit}</span>
+          </button>
+          <h3 class="ai-chat-title m-0">${t('ai.chat_title')}</h3>
           <div class="ai-mobile-header-actions d-flex gap-3">
-            <button id="aiMenuBtn" class="btn btn-icon p-0" style="background:transparent; border:none; color:var(--text-primary);"><i class="ti ti-menu-2" style="font-size: 1.5rem;"></i></button>
-            <button id="aiDeleteCurrentChatBtn" class="btn btn-icon p-0" style="background:transparent; border:none; color:var(--text-secondary);"><i class="ti ti-trash" style="font-size: 1.5rem;"></i></button>
-          </div>
-        </div>
-        
-        <!-- Günlük AI Soru Kotası Göstergesi (10 Soru / Gün) -->
-        <div class="ai-quota-bar p-2 px-3 border-bottom d-flex align-items-center justify-content-between" style="background: var(--bg-subtle, #f8fafc); font-size: 0.82rem;">
-          <div class="d-flex align-items-center gap-2" id="ai-quota-text-wrap">
-            <span style="color:var(--text-main); font-weight:500;">${t('ai.daily_quota', { count: dailyCount, limit, remaining })}</span>
+            <button id="aiMenuBtn" class="btn btn-icon p-0" style="background:transparent; border:none; color:var(--text-primary);"><i class="ti ti-menu-2" style="font-size: 1.45rem;"></i></button>
+            <button id="aiDeleteCurrentChatBtn" class="btn btn-icon p-0" style="background:transparent; border:none; color:var(--text-secondary);"><i class="ti ti-trash" style="font-size: 1.4rem;"></i></button>
           </div>
         </div>
         
@@ -243,16 +259,16 @@ export async function renderAiAssistantPanel(container) {
           <!-- Messages will appear here -->
         </div>
         
-        <div class="ai-chat-input-wrapper" style="flex-direction: column; align-items: stretch;">
-          <div style="display: flex; gap: 0.5rem; width: 100%; align-items: center;">
-            <textarea id="aiChatInput" placeholder="${t('ai.placeholder')}" rows="2" style="flex:1; border-radius: 12px; padding: 0.5rem;"></textarea>
+        <div class="ai-chat-input-wrapper">
+          <div class="ai-chat-input-row">
+            <textarea id="aiChatInput" placeholder="${t('ai.placeholder')}" rows="2"></textarea>
             
-            <button id="aiMicBtn" class="btn btn-secondary" title="${t('ai.voice_typing')}" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 50%; padding: 0; flex-shrink: 0;">
-              <i class="ti ti-microphone" style="font-size: 1.25rem;"></i>
+            <button id="aiMicBtn" type="button" class="btn btn-secondary" title="${t('ai.voice_typing')}" aria-label="${t('ai.voice_typing')}">
+              <i class="ti ti-microphone"></i>
             </button>
             
-            <button id="aiSendBtn" class="btn btn-accent" title="${t('ai.send')}" style="width: 48px; height: 48px; display: flex; align-items: center; justify-content: center; border-radius: 50%; padding: 0; flex-shrink: 0;">
-              <i class="ti ti-send" style="font-size: 1.25rem;"></i>
+            <button id="aiSendBtn" type="button" class="btn btn-accent" title="${t('ai.send')}" aria-label="${t('ai.send')}">
+              <i class="ti ti-send"></i>
             </button>
           </div>
         </div>
@@ -447,17 +463,50 @@ export async function renderAiAssistantPanel(container) {
     chatHistoryEl.scrollTop = chatHistoryEl.scrollHeight;
   };
 
+  let lastQuotaSummary = quotaSummaryText;
+
+  const applyQuotaUi = (q) => {
+    const count = Number.isFinite(Number(q?.daily_ai_count)) ? Math.max(0, Number(q.daily_ai_count)) : 0;
+    const lim = Number.isFinite(Number(q?.ai_limit ?? q?.limit)) ? Number(q.ai_limit ?? q.limit) : DAILY_AI_LIMIT;
+    const rem = Math.max(0, lim - count);
+    const pct = lim > 0 ? Math.max(0, Math.min(100, Math.round((rem / lim) * 100))) : 0;
+    const lvl = getQuotaLevel(rem);
+    const summary = t('ai.daily_quota', { count, limit: lim, remaining: rem });
+    lastQuotaSummary = summary;
+
+    const pill = container.querySelector('#ai-quota-pill-mobile');
+    const pillVal = container.querySelector('#ai-quota-pill-val');
+    if (pill) {
+      pill.dataset.level = lvl;
+      pill.title = summary;
+      pill.setAttribute('aria-label', summary);
+    }
+    if (pillVal) pillVal.textContent = `${rem}/${lim}`;
+
+    const card = container.querySelector('#ai-quota-card');
+    const cardVal = container.querySelector('#ai-quota-card-val');
+    const cardFill = container.querySelector('#ai-quota-fill');
+    const cardSub = container.querySelector('#ai-quota-card-sub');
+    if (card) card.dataset.level = lvl;
+    if (cardVal) cardVal.textContent = `${rem} / ${lim}`;
+    if (cardFill) cardFill.style.width = `${pct}%`;
+    if (cardSub) cardSub.textContent = summary;
+  };
+
+  container.querySelector('#ai-quota-pill-mobile')?.addEventListener('click', () => {
+    showToast(lastQuotaSummary, 'info');
+  });
+
+  const onQuotaEvent = (e) => {
+    if (e?.detail) applyQuotaUi(e.detail);
+  };
+  window.addEventListener('rasyon:ai-quota-updated', onQuotaEvent);
+  _activeQuotaEventCleanup = () => window.removeEventListener('rasyon:ai-quota-updated', onQuotaEvent);
+
   const updateQuotaDisplay = async () => {
     try {
       const q = await fetchAiQuota();
-      const count = q.daily_ai_count || 0;
-      const lim = q.ai_limit || DAILY_AI_LIMIT;
-      const rem = Math.max(0, lim - count);
-
-      const quotaWrap = container.querySelector('#ai-quota-text-wrap');
-      if (quotaWrap) {
-        quotaWrap.innerHTML = `<span style="color:var(--text-main); font-weight:500;">${t('ai.daily_quota', { count, limit: lim, remaining: rem })}</span>`;
-      }
+      applyQuotaUi(q);
     } catch (e) {
       console.warn('AI Kota barı güncellenemedi:', e);
     }
@@ -564,7 +613,7 @@ export async function renderAiAssistantPanel(container) {
       await updateQuotaDisplay();
     } finally {
       sendBtn.disabled = false;
-      chatInput.focus();
+      if (window.innerWidth > 768) chatInput.focus();
     }
   };
 
@@ -572,7 +621,7 @@ export async function renderAiAssistantPanel(container) {
     startNewChat();
     renderSidebar();
     renderHistory();
-    chatInput.focus();
+    if (window.innerWidth > 768) chatInput.focus();
     if (window.innerWidth <= 768) closeSidebar();
   });
 
@@ -584,35 +633,130 @@ export async function renderAiAssistantPanel(container) {
     }
   });
 
-  // --- Sesli Yazma (Speech Recognition) ---
+  // --- Sesli Yazma (Android APK Yerel SpeechRecognizer + Web Speech API) ---
   const micBtn = document.getElementById('aiMicBtn');
-  let recognition = null;
+  const nativeSpeech = getNativeSpeechPlugin();
   let isRecording = false;
   let silenceTimer = null;
   let initialText = '';
 
-  if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+  const setMicVisual = (active) => {
+    isRecording = active;
+    if (!micBtn) return;
+    micBtn.classList.toggle('mic-recording', active);
+    micBtn.classList.toggle('btn-danger', active);
+    micBtn.classList.toggle('btn-secondary', !active);
+    micBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  };
+
+  const clearSilenceTimer = () => {
+    if (silenceTimer) {
+      clearTimeout(silenceTimer);
+      silenceTimer = null;
+    }
+  };
+
+  if (nativeSpeech && micBtn) {
+    // Android APK yerleşik SpeechRecognizer eklentisi (3 sn sessizlikte otomatik kapanır)
+    const listenerHandles = [];
+
+    const setupNativeListeners = async () => {
+      try {
+        const h1 = await nativeSpeech.addListener('listeningState', (ev) => {
+          const started = ev?.status === 'started';
+          if (started) {
+            setMicVisual(true);
+            clearSilenceTimer();
+            silenceTimer = setTimeout(() => {
+              if (isRecording) nativeSpeech.stop().catch(() => {});
+            }, 3400);
+          } else {
+            clearSilenceTimer();
+            setMicVisual(false);
+          }
+        });
+        const h2 = await nativeSpeech.addListener('partialResults', (ev) => {
+          const partial = String(ev?.text || '').trim();
+          if (!partial) return;
+          chatInput.value = initialText + partial;
+          chatInput.scrollTop = chatInput.scrollHeight;
+          clearSilenceTimer();
+          silenceTimer = setTimeout(() => {
+            if (isRecording) nativeSpeech.stop().catch(() => {});
+          }, 2200);
+        });
+        const h3 = await nativeSpeech.addListener('finalResults', (ev) => {
+          const finalText = String(ev?.text || '').trim();
+          if (finalText) {
+            chatInput.value = initialText + finalText;
+            chatInput.scrollTop = chatInput.scrollHeight;
+          }
+          clearSilenceTimer();
+          setMicVisual(false);
+        });
+        const h4 = await nativeSpeech.addListener('speechError', (ev) => {
+          clearSilenceTimer();
+          setMicVisual(false);
+          if (ev?.message) showToast(ev.message, 'warn');
+        });
+        listenerHandles.push(h1, h2, h3, h4);
+      } catch (err) {
+        console.warn('NativeSpeech listener kurulamadı:', err);
+      }
+    };
+
+    void setupNativeListeners();
+    _activeNativeSpeechCleanup = () => {
+      clearSilenceTimer();
+      if (isRecording) nativeSpeech.stop().catch(() => {});
+      listenerHandles.forEach((h) => { try { h?.remove?.(); } catch {} });
+    };
+
+    micBtn.addEventListener('click', async () => {
+      if (isRecording) {
+        clearSilenceTimer();
+        setMicVisual(false);
+        try { await nativeSpeech.stop(); } catch {}
+        return;
+      }
+      initialText = chatInput.value + (chatInput.value.trim() ? ' ' : '');
+      try {
+        setMicVisual(true);
+        await nativeSpeech.start({
+          language: getLanguage() === 'en' ? 'en-US' : 'tr-TR',
+          initialSilenceMs: 3000,
+        });
+      } catch (err) {
+        clearSilenceTimer();
+        setMicVisual(false);
+        const msg = err?.message || (getLanguage() === 'en'
+          ? 'Microphone permission or speech service is unavailable.'
+          : 'Mikrofon izni verilmedi veya ses tanıma servisi kullanılamıyor.');
+        showToast(msg, 'warn');
+      }
+    });
+  } else if (micBtn && ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) {
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    recognition = new SpeechRecognition();
-    recognition.lang = 'tr-TR';
+    const recognition = new SpeechRecognition();
+    recognition.lang = getLanguage() === 'en' ? 'en-US' : 'tr-TR';
     recognition.continuous = true;
     recognition.interimResults = true;
+    let startWatchdog = null;
 
     const resetSilenceTimer = (delay) => {
-      if (silenceTimer) clearTimeout(silenceTimer);
+      clearSilenceTimer();
       silenceTimer = setTimeout(() => {
         if (isRecording) {
-          recognition.stop();
+          try { recognition.stop(); } catch {}
         }
       }, delay);
     };
 
     recognition.onstart = () => {
-      isRecording = true;
-      micBtn.classList.remove('btn-secondary');
-      micBtn.classList.add('btn-danger', 'mic-recording');
-      initialText = chatInput.value + (chatInput.value.trim() ? " " : "");
-      resetSilenceTimer(5000); // 5 saniye hiç ses duymazsa kapat
+      if (startWatchdog) { clearTimeout(startWatchdog); startWatchdog = null; }
+      setMicVisual(true);
+      initialText = chatInput.value + (chatInput.value.trim() ? ' ' : '');
+      resetSilenceTimer(3000); // 3 saniye hiç ses duymazsa otomatik kapat
     };
 
     recognition.onresult = (event) => {
@@ -627,32 +771,65 @@ export async function renderAiAssistantPanel(container) {
       }
       chatInput.value = initialText + currentFinal + currentInterim;
       chatInput.scrollTop = chatInput.scrollHeight;
-      
-      resetSilenceTimer(2000); // Kelime duyarsa 2 saniye bekle
+      resetSilenceTimer(2000); // Kelime duyarsa 2 saniye sessizlikte kapat
     };
 
     recognition.onerror = (e) => {
-      console.warn("Ses tanıma hatası:", e.error);
-      if (isRecording) recognition.stop();
+      if (startWatchdog) { clearTimeout(startWatchdog); startWatchdog = null; }
+      clearSilenceTimer();
+      console.warn('Ses tanıma hatası:', e.error);
+      if (e.error && e.error !== 'no-speech' && e.error !== 'aborted') {
+        const isEn = getLanguage() === 'en';
+        const msg = (e.error === 'not-allowed' || e.error === 'service-not-allowed')
+          ? (isEn ? 'Microphone permission denied.' : 'Mikrofon izni reddedildi veya bu WebView sürümünde desteklenmiyor.')
+          : (e.error === 'audio-capture'
+            ? (isEn ? 'No microphone detected.' : 'Mikrofon erişilemiyor.')
+            : (isEn ? 'Voice recognition failed.' : 'Ses tanıma başlatılamadı.'));
+        showToast(msg, 'warn');
+      }
+      setMicVisual(false);
+      try { recognition.stop(); } catch {}
     };
 
     recognition.onend = () => {
-      isRecording = false;
-      micBtn.classList.remove('btn-danger', 'mic-recording');
-      micBtn.classList.add('btn-secondary');
-      if (silenceTimer) clearTimeout(silenceTimer);
-      chatInput.focus();
+      if (startWatchdog) { clearTimeout(startWatchdog); startWatchdog = null; }
+      clearSilenceTimer();
+      setMicVisual(false);
+      if (window.innerWidth > 768) chatInput.focus();
     };
 
     micBtn.addEventListener('click', () => {
       if (isRecording) {
-        recognition.stop();
-      } else {
+        clearSilenceTimer();
+        try { recognition.stop(); } catch {}
+        setMicVisual(false);
+        return;
+      }
+      try {
+        setMicVisual(true);
+        recognition.lang = getLanguage() === 'en' ? 'en-US' : 'tr-TR';
         recognition.start();
+        // Android WebView sessizce başlatamazsa 3.2 sn içinde butonu normale döndür
+        startWatchdog = setTimeout(() => {
+          startWatchdog = null;
+          if (isRecording && !silenceTimer) {
+            try { recognition.abort(); } catch {}
+            setMicVisual(false);
+            showToast(
+              isNativeAndroidApp()
+                ? 'Sesli yazma için güncel Android APK sürümünü kurun veya klavye mikrofonunu kullanın.'
+                : 'Mikrofon başlatılamadı. Tarayıcı mikrofon iznini kontrol edin.',
+              'warn'
+            );
+          }
+        }, 3200);
+      } catch (err) {
+        setMicVisual(false);
+        showToast(getLanguage() === 'en' ? 'Could not start microphone.' : 'Mikrofon başlatılamadı.', 'warn');
       }
     });
-  } else {
-    if (micBtn) micBtn.style.display = 'none'; // Tarayıcı desteklemiyorsa gizle
+  } else if (micBtn) {
+    micBtn.style.display = 'none';
   }
 
   // Initial render

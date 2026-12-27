@@ -223,6 +223,10 @@ export async function askGemini(messages) {
           throw authErr;
         }
 
+        if (errBody?.quota) {
+          updateQuotaCache(errBody.quota);
+        }
+
         throw new Error(errMsg || `Edge Function Hatası: ${error.message}`);
       }
 

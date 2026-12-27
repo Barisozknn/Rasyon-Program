@@ -53,6 +53,8 @@ const DEFAULT_ALLOWED_ORIGINS = new Set([
 // İzolat içi kayan pencere hız sınırlayıcı (kötüye kullanım koruması)
 const burstHits = new Map<string, number[]>();
 const BURST_MAP_PRUNE_THRESHOLD = 2000;
+// Aynı continuation_token ile birden fazla kota iadesi yapılmasını engeller
+const refundedContinuationTokens = new Map<string, number>();
 
 function isRateLimited(userId: string): boolean {
   const now = Date.now();
@@ -280,6 +282,65 @@ export default {
       });
     }
 
+    let targetId: string | null = null;
+    let supabase: ReturnType<typeof createClient> | null = null;
+    let currentCount = 0;
+    let shouldRefundOnFailure = false;
+    let activeContTokenKey: string | null = null;
+
+    const refundQuotaOnError = async (): Promise<{ daily_ai_count: number; limit: number; remaining: number } | undefined> => {
+      if (!shouldRefundOnFailure || !targetId || !supabase) return undefined;
+      shouldRefundOnFailure = false;
+
+      if (activeContTokenKey) {
+        const now = Date.now();
+        if (refundedContinuationTokens.size > 500) {
+          for (const [k, exp] of refundedContinuationTokens.entries()) {
+            if (exp <= now) refundedContinuationTokens.delete(k);
+          }
+        }
+        if (refundedContinuationTokens.has(activeContTokenKey)) {
+          return undefined;
+        }
+        refundedContinuationTokens.set(activeContTokenKey, now + CONTINUATION_TTL_MS);
+      }
+
+      let refundedCount = Math.max(0, currentCount - 1);
+      try {
+        const { data: rpcData, error: rpcErr } = await supabase.rpc("refund_daily_ai_quota", {
+          p_user_id: targetId,
+        });
+        if (!rpcErr && rpcData && typeof rpcData.daily_ai_count === "number") {
+          refundedCount = Math.max(0, Number(rpcData.daily_ai_count));
+        } else {
+          // SQL RPC henüz uygulanmamışsa service_role ile doğrudan geri al
+          const today = new Date().toISOString().slice(0, 10);
+          const { data: row } = await supabase
+            .from("daily_usage_counters")
+            .select("daily_ai_count")
+            .eq("user_id", targetId)
+            .eq("usage_date", today)
+            .maybeSingle();
+          if (row && typeof row.daily_ai_count === "number" && row.daily_ai_count > 0) {
+            refundedCount = row.daily_ai_count - 1;
+            await supabase
+              .from("daily_usage_counters")
+              .update({ daily_ai_count: refundedCount, updated_at: new Date().toISOString() })
+              .eq("user_id", targetId)
+              .eq("usage_date", today);
+          }
+        }
+      } catch (refundErr) {
+        console.error("[ask-ai] Quota refund failed:", refundErr);
+      }
+
+      return {
+        daily_ai_count: refundedCount,
+        limit: DAILY_AI_LIMIT,
+        remaining: Math.max(0, DAILY_AI_LIMIT - refundedCount),
+      };
+    };
+
     try {
       // Gövde boyut kontrolü (DoS / token suistimali koruması)
       const rawBodyText = await req.text();
@@ -312,11 +373,10 @@ export default {
       const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
       const supabaseKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
       const signingSecret = Deno.env.get("AI_CONTINUATION_SECRET") || supabaseKey;
-      const supabase = createClient(supabaseUrl, supabaseKey);
+      supabase = createClient(supabaseUrl, supabaseKey);
 
       // 1. Kimlik Doğrulama (JWT)
       const authHeader = req.headers.get("Authorization") || "";
-      let targetId: string | null = null;
 
       if (authHeader) {
         const token = authHeader.replace(/^Bearer\s+/i, "");
@@ -369,12 +429,14 @@ export default {
         ? await verifyContinuationToken(signingSecret, continuation_token, targetId)
         : null;
 
-      let currentCount = 0;
       let currentHop = 0;
 
       if (verifiedCont) {
         currentCount = verifiedCont.count;
         currentHop = verifiedCont.hop;
+        // Araç devam turunda upstream hatası olursa sorunun ilk turunda düşen 1 kotayı iade et
+        shouldRefundOnFailure = true;
+        activeContTokenKey = typeof continuation_token === "string" ? continuation_token : null;
       } else {
         // Atomik kota tüketimi (DeepSeek çağrısından ÖNCE — yarış koşulunu engeller)
         const { data: quotaRes, error: quotaErr } = await supabase.rpc("consume_daily_ai_quota", {
@@ -397,6 +459,7 @@ export default {
               headers: { ...corsHeaders, "Content-Type": "application/json" },
             });
           }
+          shouldRefundOnFailure = true;
         } else {
           // Geriye dönük yedek (yeni SQL RPC henüz çalıştırılmamışsa)
           const { data: usageData } = await supabase.rpc("get_daily_usage", { p_user_id: targetId });
@@ -419,6 +482,7 @@ export default {
             p_type: "ai",
           });
           currentCount = typeof updatedCount === "number" ? updatedCount : existingCount + 1;
+          shouldRefundOnFailure = true;
         }
       }
 
@@ -426,9 +490,11 @@ export default {
       const apiKey = Deno.env.get("DEEPSEEK_API_KEY");
       if (!apiKey) {
         console.error("[ask-ai] DEEPSEEK_API_KEY secret is missing.");
+        const quota = await refundQuotaOnError();
         return new Response(JSON.stringify({
           error: "Yapay zeka servisi geçici olarak kullanılamıyor.",
           code: "SERVICE_UNAVAILABLE",
+          ...(quota ? { quota } : {}),
         }), {
           status: 503,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -460,9 +526,11 @@ export default {
       if (!response.ok) {
         const rawErr = await response.text();
         console.error("[ask-ai] DeepSeek upstream error:", response.status, rawErr.slice(0, 500));
+        const quota = await refundQuotaOnError();
         return new Response(JSON.stringify({
           error: "Yapay zeka yanıt üretirken bir sorun oluştu. Lütfen biraz sonra tekrar deneyin.",
           code: "UPSTREAM_ERROR",
+          ...(quota ? { quota } : {}),
         }), {
           status: 502,
           headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -471,11 +539,14 @@ export default {
 
       const data = await response.json();
       const msg = data?.choices?.[0]?.message;
-      if (!msg) {
+      const hasToolCalls = Array.isArray(msg?.tool_calls) && msg.tool_calls.length > 0;
+      const hasReplyText = typeof msg?.content === "string" && msg.content.trim().length > 0;
+      if (!msg || (!hasToolCalls && !hasReplyText)) {
         throw new Error("Empty upstream message");
       }
 
-      const hasToolCalls = Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0;
+      // Yanıt başarıyla üretildi — artık iade yapma
+      shouldRefundOnFailure = false;
       let nextContinuationToken: string | undefined;
 
       if (hasToolCalls && currentHop < MAX_TOOL_HOPS) {
@@ -501,9 +572,11 @@ export default {
       });
     } catch (error: any) {
       console.error("[ask-ai] Unexpected error:", error?.message || error);
+      const quota = await refundQuotaOnError();
       return new Response(JSON.stringify({
         error: "Sunucu tarafında beklenmeyen bir hata oluştu. Lütfen tekrar deneyin.",
         code: "SERVER_ERROR",
+        ...(quota ? { quota } : {}),
       }), {
         status: 500,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
