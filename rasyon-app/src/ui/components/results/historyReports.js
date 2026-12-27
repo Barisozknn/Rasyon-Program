@@ -7,6 +7,7 @@ import { rationAdd, rationGetAll, rationDelete } from '../../../data/db.js';
 import { getAllFeeds } from '../../../data/feedService.js';
 import { showToast, escHtml } from '../../utils.js';
 import { t } from '../../i18n.js';
+import { isNativeApp } from '../../../utils/nativePlatform.js';
 import { exportHistoryRationPDF, exportHistoryRationExcel } from './historyExport.js';
 import { renderRationDetailHTML, attachRationDetailHandlers, setDetailViewerFeeds } from './rationDetailViewer.js';
 
@@ -52,7 +53,19 @@ export function attachReportHandlers(container, state, { onRationLoaded } = {}) 
     }
   });
 
-  container.querySelector('#btn-print')?.addEventListener('click', () => {
+  container.querySelector('#btn-print')?.addEventListener('click', async () => {
+    if (isNativeApp()) {
+      try {
+        showToast(t('history.pdf_prep'), 'info', 3000);
+        const { downloadRationPDF } = await import('../../../reports/pdfExport.js');
+        await downloadRationPDF({ animal: state.animal, result });
+        showToast(t('history.pdf_done'), 'success');
+      } catch (err) {
+        console.error('PDF paylaşım hatası:', err);
+        showToast(t('history.pdf_err') + err.message, 'error');
+      }
+      return;
+    }
     window.print();
   });
 

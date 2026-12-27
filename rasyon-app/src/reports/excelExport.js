@@ -7,6 +7,20 @@
 
 import * as XLSX from 'xlsx-js-style';
 import { getSettings } from '../data/settings.js';
+import { isNativeApp, saveOrShareBlobNative } from '../utils/nativePlatform.js';
+
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+async function saveExcelWorkbook(wb, name) {
+  if (isNativeApp()) {
+    const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([out], { type: XLSX_MIME });
+    if (await saveOrShareBlobNative(blob, name, 'Excel Raporunu Paylaş veya Kaydet')) {
+      return;
+    }
+  }
+  XLSX.writeFile(wb, name);
+}
 
 const STAGE_LABELS = {
   tr: { early: 'Erken Laktasyon', mid: 'Orta Laktasyon', late: 'Geç Laktasyon', far_off: 'Kuru — Far-off', close_up: 'Yakın Kuru — Close-up (Anyonik)' },
@@ -408,7 +422,7 @@ export async function downloadStockReportExcel(stockData, filename) {
   const lang = getSettings().language === 'en' ? 'en' : 'tr';
   const name = filename || `Stok_Raporu_${new Date().toISOString().split('T')[0]}.xlsx`;
   const wb = generateStockExcel(stockData, lang);
-  XLSX.writeFile(wb, name);
+  await saveExcelWorkbook(wb, name);
 }
 
 /**
@@ -417,7 +431,7 @@ export async function downloadStockReportExcel(stockData, filename) {
 export async function downloadRationExcel({ animal, result, filename }) {
   const name = filename || `rasyon_${new Date().toISOString().slice(0, 10)}.xlsx`;
   const wb = generateRationExcel({ animal, result });
-  XLSX.writeFile(wb, name);
+  await saveExcelWorkbook(wb, name);
 }
 
 /**
@@ -427,7 +441,7 @@ export async function downloadTmrExcel(results, filename) {
   const lang = getSettings().language === 'en' ? 'en' : 'tr';
   const name = filename || `tmr_ihtiyaci_${new Date().toISOString().slice(0, 10)}.xlsx`;
   const wb = generateTmrExcel(results, lang);
-  XLSX.writeFile(wb, name);
+  await saveExcelWorkbook(wb, name);
 }
 
 

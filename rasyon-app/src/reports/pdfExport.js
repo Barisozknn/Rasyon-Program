@@ -10,6 +10,15 @@ import autoTableFn from 'jspdf-autotable';
 import { loadTurkishFont, loadTurkishFontBold } from './fontLoader.js';
 import { getSettings } from '../data/settings.js';
 import { getActiveFarm } from '../data/db.js';   // FAZ 16.11/2.3 — aktif çiftlik profili
+import { saveOrShareBlobNative } from '../utils/nativePlatform.js';
+
+async function savePdfDoc(doc, name) {
+  const blob = doc.output('blob');
+  if (await saveOrShareBlobNative(blob, name, 'PDF Raporunu Paylaş veya Kaydet')) {
+    return;
+  }
+  doc.save(name);
+}
 
 function autoTable(doc, options) {
   if (typeof autoTableFn === 'function') return autoTableFn(doc, options);
@@ -414,7 +423,7 @@ export async function downloadRationPDF({ animal, result, filename }) {
   const title = lang === 'en' ? 'Dairy Cattle Ration Report' : 'Süt Sığırı Rasyon Raporu';
   const name = filename || `rasyon_${new Date().toISOString().slice(0, 10)}.pdf`;
   const doc = await generateRationPDF({ animal, result, title });
-  doc.save(name);
+  await savePdfDoc(doc, name);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -622,7 +631,7 @@ export async function generateHerdSummaryPDF(batchResults, meta = {}) {
 export async function downloadHerdSummaryPDF(batchResults, meta = {}, filename) {
   const name = filename || `surusozet_${new Date().toISOString().slice(0, 10)}.pdf`;
   const doc = await generateHerdSummaryPDF(batchResults, meta);
-  doc.save(name);
+  await savePdfDoc(doc, name);
 }
 
 /**
@@ -632,7 +641,7 @@ export async function downloadTmrPDF(batchResults, filename) {
   const lang = getSettings().language === 'en' ? 'en' : 'tr';
   const name = filename || `tmr_ihtiyaci_${new Date().toISOString().slice(0, 10)}.pdf`;
   const doc = await generateTmrPDF(batchResults, lang);
-  doc.save(name);
+  await savePdfDoc(doc, name);
 }
 export async function generateTmrPDF(batchResults, lang = 'tr') {
   const fontBase64 = await loadTurkishFont();
@@ -745,7 +754,7 @@ export async function downloadStockReportPDF(stockData, filename) {
   const lang = getSettings().language === 'en' ? 'en' : 'tr';
   const name = filename || `stok_raporu_${new Date().toISOString().slice(0, 10)}.pdf`;
   const doc = await generateStockReportPDF(stockData, lang);
-  doc.save(name);
+  await savePdfDoc(doc, name);
 }
 
 export async function generateStockReportPDF(stockData, lang = 'tr') {

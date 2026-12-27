@@ -300,6 +300,10 @@ body {
   z-index: 90;
 }
 
+.app-header.safe-area-top {
+  padding-top: calc(0.55rem + env(safe-area-inset-top, 0px));
+}
+
 .header-content {
   display: flex;
   align-items: center;
@@ -3545,6 +3549,7 @@ details.acc-panel table.diag-table {
   .app-header {
     position: static;
     padding: 0.6rem 0.9rem;
+    padding-top: calc(0.6rem + env(safe-area-inset-top, 0px));
     background: var(--sidebar-bg);
     border-bottom-color: var(--sidebar-border);
   }
@@ -4413,7 +4418,7 @@ details.acc-panel table.diag-table {
 .pwa-toast {
   position: fixed;
   right: 20px;
-  bottom: 85px;
+  bottom: calc(85px + env(safe-area-inset-bottom, 0px));
   /* bottom-nav'ın üzerinde durması için */
   background: var(--surface);
   border: 1px solid var(--primary);
@@ -6592,4 +6597,232 @@ body[data-active-tab="results"] .chart-wrap {
   .legal-footer-badge {
     justify-content: center;
   }
+}
+
+/* ─── Safe-Area & Native Android APK / OTA UI ─────────────────────────────── */
+.safe-area-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-area-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.hidden {
+  display: none !important;
+}
+
+.sidebar-apk-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.55rem 0.65rem;
+  margin-bottom: 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(74, 222, 128, 0.35);
+  background: rgba(21, 50, 90, 0.85);
+  color: #ffffff;
+  text-decoration: none;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sidebar-apk-btn:hover {
+  background: #1d4ed8;
+  border-color: rgba(147, 197, 253, 0.65);
+}
+
+.sidebar-apk-btn i {
+  font-size: 1.25rem;
+  color: var(--brand-leaf);
+  flex-shrink: 0;
+}
+
+.sidebar-apk-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sidebar-apk-text strong {
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #ffffff;
+}
+
+.sidebar-apk-text small {
+  font-size: 0.65rem;
+  color: var(--sidebar-text);
+  line-height: 1.2;
+}
+
+.more-apk-item {
+  margin-top: 0.55rem;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-top: 1px solid var(--sidebar-border);
+  text-decoration: none;
+  color: #ffffff;
+  background: rgba(29, 78, 216, 0.25);
+  border-radius: var(--radius-sm);
+}
+
+.more-apk-item .mi-icon {
+  color: var(--brand-leaf);
+}
+
+.more-apk-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.more-apk-sub {
+  font-size: 0.72rem;
+  color: var(--sidebar-text);
+  margin-top: 1px;
+}
+
+.android-app-card {
+  border-color: rgba(29, 78, 216, 0.3);
+  background: linear-gradient(135deg, rgba(29, 78, 216, 0.05), rgba(15, 157, 107, 0.05));
+}
+
+[data-theme="dark"] .android-app-card {
+  border-color: rgba(91, 141, 239, 0.35);
+  background: linear-gradient(135deg, rgba(29, 78, 216, 0.14), rgba(15, 157, 107, 0.1));
+}
+
+.android-app-card-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.android-app-meta {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  line-height: 1.5;
+  flex: 1 1 240px;
+}
+
+.android-app-status {
+  margin-top: 0.4rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.android-app-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.native-ota-toast {
+  position: fixed;
+  left: 1rem;
+  right: 1rem;
+  bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  z-index: 10050;
+  pointer-events: auto;
+}
+
+@media (min-width: 769px) {
+  .native-ota-toast {
+    left: auto;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    width: 340px;
+  }
+}
+
+.native-ota-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  background: #0f2747;
+  color: #ffffff;
+  border: 1px solid rgba(91, 141, 239, 0.35);
+  border-radius: 14px;
+  padding: 0.85rem 0.9rem;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.native-ota-icon {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(59, 130, 246, 0.22);
+  color: #fbbf24;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  flex-shrink: 0;
+}
+
+.native-ota-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.native-ota-title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.native-ota-desc {
+  margin-top: 0.2rem;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: #cbd5e1;
+}
+
+.native-ota-actions {
+  margin-top: 0.65rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: center;
+}
+
+.native-ota-primary-btn {
+  background: #f59e0b !important;
+  color: #0a1322 !important;
+  border: none !important;
+  font-weight: 700 !important;
+  text-decoration: none;
+}
+
+.native-ota-primary-btn:hover {
+  background: #fbbf24 !important;
+}
+
+.native-ota-later-btn {
+  background: transparent !important;
+  color: #cbd5e1 !important;
+  border: 1px solid rgba(203, 213, 225, 0.25) !important;
+}
+
+.native-ota-close-btn {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 0.2rem;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.native-ota-close-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
 }

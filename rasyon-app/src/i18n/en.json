@@ -2105,5 +2105,30 @@
     "storage_idb_desc": "Stores farm, animal profile, feed library, ration, price history, field observation, and AI chat data offline on your device.",
     "storage_ls_desc": "Stores science system, language (TR/EN), light/dark theme, units, active farm, sync cursors, and legal acceptance version.",
     "storage_auth_desc": "Keeps your optional cloud session signed in (Supabase Auth) and caches PWA app assets for offline use."
+  },
+  "nativeApp": {
+    "title": "Android Mobile App (APK)",
+    "web_desc": "Runs full-screen without a browser; supports offline ration optimization, native GPS, and WhatsApp/PDF/Excel sharing. Receives live updates automatically.",
+    "native_active": "RasyoMetri Android app is active",
+    "native_pkg_ver": "Package",
+    "native_web_ver": "Web",
+    "native_auto_note": "New updates are downloaded automatically in the background.",
+    "download_apk_btn": "Download RasyoMetri.apk",
+    "download_apk_short": "Download APK",
+    "menu_apk_label": "Download Android APK",
+    "menu_apk_sub": "Auto-updating mobile app",
+    "check_updates": "Check for Updates",
+    "checking_updates": "Checking...",
+    "refresh_now": "Refresh Now",
+    "ota_ready_title": "New version downloaded",
+    "ota_ready_desc": "Refresh the app to switch to the latest update immediately.",
+    "ota_apk_title": "New Android package ready",
+    "ota_apk_desc": "Download and install the new APK over your existing app (your data is preserved).",
+    "ota_updating": "Updating...",
+    "ota_later": "Later",
+    "ota_status_ready": "New version ({version}) downloaded. Tap Refresh Now to apply.",
+    "ota_status_uptodate": "Your app is up to date ({version}).",
+    "ota_status_apk_required": "A newer Android APK is required (v{version}+). Download and install the latest APK.",
+    "ota_status_offline": "An internet connection is required to check for updates."
   }
 }

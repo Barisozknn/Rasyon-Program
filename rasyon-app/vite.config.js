@@ -1,14 +1,43 @@
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+
+function resolveBundleVersion() {
+  const fromEnv = process.env.RASYOMETRI_BUNDLE_VERSION?.trim();
+  if (fromEnv) return fromEnv;
+  const pkg = JSON.parse(
+    readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
+  );
+  const baseVersion = pkg.version || '1.0.0';
+  const sha =
+    process.env.VERCEL_GIT_COMMIT_SHA?.trim() ||
+    process.env.GITHUB_SHA?.trim() ||
+    (() => {
+      try {
+        return execSync('git rev-parse --short HEAD', {
+          stdio: ['ignore', 'pipe', 'ignore'],
+        })
+          .toString()
+          .trim();
+      } catch {
+        return 'local';
+      }
+    })();
+  return `${baseVersion}-${sha.slice(0, 7)}`;
+}
 
 export default defineConfig({
   root: '.',
   publicDir: 'public',
+  define: {
+    __RASYOMETRI_BUNDLE_VERSION__: JSON.stringify(resolveBundleVersion()),
+  },
   plugins: [
     // FAZ 15.3 — PWA: çevrimdışı çalışma + mobil install
     VitePWA({
       registerType: 'prompt',          // Yeni sürüm inince kullanıcıya bildirimi tetikler (onNeedRefresh)
-      injectRegister: 'auto',          // register script index.html'e otomatik enjekte
+      injectRegister: null,            // Kayıt app.js üzerinden yalnız web'de yapılır (native APK'da kapalı)
       includeAssets: ['favicon.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'RasyoMetri',
@@ -31,6 +60,7 @@ export default defineConfig({
       workbox: {
         // Tüm uygulama varlıkları precache (çevrimdışı çalışma için WASM + font dahil)
         globPatterns: ['**/*.{js,css,html,svg,wasm,woff,woff2,ttf,eot}'],
+        globIgnores: ['**/ota/**', '**/location-button-*.js'],
         // PDF/Excel dinamik chunk'ları büyük → precache limitini yükselt
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         cleanupOutdatedCaches: true,

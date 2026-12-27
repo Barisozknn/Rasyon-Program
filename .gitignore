@@ -23,3 +23,11 @@ Thumbs.db
 .vite/
 *.timestamp-*.mjs
 scratch/
+
+# Android imza anahtarları ve derleme çıktıları (ASLA commit edilmez)
+*.jks
+*.keystore
+keystore.properties
+*.apk
+*.aab
+

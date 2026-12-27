@@ -29,6 +29,18 @@ import {
   LEGAL_POLICY_VERSION,
   readLegalConsent,
 } from '../../data/legalConsent.js';
+import {
+  getNativeCurrentPosition,
+  isAndroidWebBrowser,
+  isNativeApp,
+  saveOrShareBlobNative,
+} from '../../utils/nativePlatform.js';
+import {
+  applyDownloadedNativeOtaUpdate,
+  checkAndDownloadNativeOtaUpdate,
+  getAndroidApkDownloadUrl,
+  getNativeAppVersionInfo,
+} from '../../services/nativeOtaUpdater.js';
 
 const CLOUD_STATUS_ICON = { idle: 'ti-cloud', syncing: 'ti-refresh', synced: 'ti-cloud-check', pending: 'ti-clock', offline: 'ti-cloud-off', error: 'ti-alert-triangle' };
 
@@ -54,6 +66,9 @@ export async function renderSettingsPanel(container, state, options = {}) {
   const farmProfile = activeFarm || s.farm;
   const legalConsent = readLegalConsent();
   const isEn = getLanguage() === 'en';
+  const runningNative = isNativeApp();
+  const showAndroidWebApkCard = isAndroidWebBrowser();
+  const apkDownloadUrl = getAndroidApkDownloadUrl();
 
   container.innerHTML = `
     <!-- 📖 Sekme Yardımı -->
@@ -227,6 +242,39 @@ export async function renderSettingsPanel(container, state, options = {}) {
         <button class="btn btn-primary" id="cloud-open-account"><i class="ti ti-login"></i> ${t('cloud.open_account')}</button>
       </div>
 
+      ${(runningNative || showAndroidWebApkCard) ? `
+      <!-- Android Mobil Uygulaması (APK & Canlı OTA Güncelleme) -->
+      <div class="card mt-2 android-app-card" id="android-app-settings-card" data-testid="android-app-settings-section">
+        <div class="card-title">
+          <i class="ti ti-device-mobile" style="color:var(--primary); margin-right:0.3rem"></i> ${t('nativeApp.title')}
+        </div>
+        <div class="android-app-card-row">
+          <div class="android-app-meta">
+            ${runningNative ? `
+              <div id="native-app-version-line">${escHtml(t('nativeApp.native_active'))}. ${escHtml(t('nativeApp.native_auto_note'))}</div>
+              <div id="native-ota-check-status" class="android-app-status hidden"></div>
+            ` : `
+              <div>${escHtml(t('nativeApp.web_desc'))}</div>
+            `}
+          </div>
+          <div class="android-app-actions">
+            ${runningNative ? `
+              <button type="button" class="btn btn-sm native-ota-primary-btn hidden" id="btn-native-ota-apply">
+                <i class="ti ti-refresh"></i> ${escHtml(t('nativeApp.refresh_now'))}
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-native-ota-check">
+                <i class="ti ti-refresh"></i> ${escHtml(t('nativeApp.check_updates'))}
+              </button>
+            ` : `
+              <a href="${escHtml(apkDownloadUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm" id="btn-download-android-apk" data-testid="settings-apk-download-link">
+                <i class="ti ti-download"></i> ${escHtml(t('nativeApp.download_apk_btn'))}
+              </a>
+            `}
+          </div>
+        </div>
+      </div>
+      ` : ''}
+
       <!-- 5. İletişim & Destek (Yalnızca e-posta) -->
       <div class="card mt-2 contact-card" id="contact-settings-card">
         <div class="card-title">
@@ -346,29 +394,105 @@ export async function renderSettingsPanel(container, state, options = {}) {
     }
   }
 
+  // ── Android Mobil Uygulaması (Native Sürüm & Manuel OTA Denetimi) ──
+  if (runningNative) {
+    const versionLine = container.querySelector('#native-app-version-line');
+    const otaStatusEl = container.querySelector('#native-ota-check-status');
+    const btnOtaCheck = container.querySelector('#btn-native-ota-check');
+    const btnOtaApply = container.querySelector('#btn-native-ota-apply');
+    let readyBundleId = null;
+
+    void getNativeAppVersionInfo().then((info) => {
+      if (!info || !versionLine || !document.body.contains(versionLine)) return;
+      versionLine.textContent = `${t('nativeApp.native_active')} · ${t('nativeApp.native_pkg_ver')} v${info.nativeVersion} · ${t('nativeApp.native_web_ver')} v${info.webVersion}. ${t('nativeApp.native_auto_note')}`;
+    });
+
+    btnOtaApply?.addEventListener('click', async () => {
+      if (!readyBundleId) return;
+      btnOtaApply.disabled = true;
+      await applyDownloadedNativeOtaUpdate(readyBundleId);
+    });
+
+    btnOtaCheck?.addEventListener('click', async () => {
+      btnOtaCheck.disabled = true;
+      btnOtaCheck.innerHTML = `<i class="ti ti-loader-2 ti-spin"></i> ${escHtml(t('nativeApp.checking_updates'))}`;
+      if (otaStatusEl) {
+        otaStatusEl.classList.add('hidden');
+        otaStatusEl.textContent = '';
+      }
+      if (btnOtaApply) btnOtaApply.classList.add('hidden');
+      readyBundleId = null;
+      try {
+        const res = await checkAndDownloadNativeOtaUpdate();
+        if (otaStatusEl) {
+          if (res.status === 'ota-ready') {
+            readyBundleId = res.bundleId;
+            otaStatusEl.textContent = t('nativeApp.ota_status_ready', { version: res.version });
+            btnOtaApply?.classList.remove('hidden');
+          } else if (res.status === 'up-to-date') {
+            otaStatusEl.textContent = t('nativeApp.ota_status_uptodate', { version: res.currentVersion });
+          } else if (res.status === 'native-apk-required') {
+            otaStatusEl.textContent = t('nativeApp.ota_status_apk_required', { version: res.minNativeVersion });
+          } else if (res.status === 'skipped') {
+            otaStatusEl.textContent = t('nativeApp.ota_status_offline');
+          } else {
+            otaStatusEl.textContent = res.message;
+          }
+          otaStatusEl.classList.remove('hidden');
+        }
+      } finally {
+        btnOtaCheck.disabled = false;
+        btnOtaCheck.innerHTML = `<i class="ti ti-refresh"></i> ${escHtml(t('nativeApp.check_updates'))}`;
+      }
+    });
+  }
+
   // ── Konum Bul (Geolocation) ──
   const btnLocate = container.querySelector('#btn-locate-me');
   if (btnLocate) {
-    btnLocate.addEventListener('click', () => {
-      if (!navigator.geolocation) {
-        showToast('Tarayıcınız konum bulmayı desteklemiyor.', 'error');
-        return;
-      }
+    btnLocate.addEventListener('click', async () => {
+      const origLabel = `<i class="ti ti-map-pin"></i> ${t('settings.locate_me')}`;
       btnLocate.innerHTML = '<i class="ti ti-loader-2 ti-spin"></i> Aranıyor...';
       btnLocate.disabled = true;
+
+      if (isNativeApp()) {
+        try {
+          const pos = await getNativeCurrentPosition({ timeout: 10000, enableHighAccuracy: true });
+          if (pos?.coords) {
+            container.querySelector('#set-farm-lat').value = pos.coords.latitude.toFixed(6);
+            container.querySelector('#set-farm-lon').value = pos.coords.longitude.toFixed(6);
+            showToast('Konum başarıyla bulundu.', 'success');
+            resolvePlaceName();
+          }
+        } catch (err) {
+          console.warn('Native geolocation error:', err);
+          showToast(err?.message || 'Konum alınamadı: İzin verilmemiş olabilir.', 'error');
+        } finally {
+          btnLocate.innerHTML = origLabel;
+          btnLocate.disabled = false;
+        }
+        return;
+      }
+
+      if (!navigator.geolocation) {
+        showToast('Tarayıcınız konum bulmayı desteklemiyor.', 'error');
+        btnLocate.innerHTML = origLabel;
+        btnLocate.disabled = false;
+        return;
+      }
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           container.querySelector('#set-farm-lat').value = pos.coords.latitude.toFixed(6);
           container.querySelector('#set-farm-lon').value = pos.coords.longitude.toFixed(6);
           showToast('Konum başarıyla bulundu.', 'success');
-          btnLocate.innerHTML = '<i class="ti ti-map-pin"></i> Konumumu Bul';
+          btnLocate.innerHTML = origLabel;
           btnLocate.disabled = false;
           resolvePlaceName();   // #19: koordinatları yer adına çevir ve göster
         },
         (err) => {
           console.warn('Geolocation error:', err);
           showToast('Konum alınamadı: İzin verilmemiş olabilir.', 'error');
-          btnLocate.innerHTML = '<i class="ti ti-map-pin"></i> Konumumu Bul';
+          btnLocate.innerHTML = origLabel;
           btnLocate.disabled = false;
         },
         { timeout: 10000 }
@@ -478,11 +602,16 @@ export async function renderSettingsPanel(container, state, options = {}) {
       const data = await exportAllData();
       data.settings = getSettings();   // ayarları da yedeğe dahil et
       const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const stamp = new Date().toISOString().slice(0, 10);
+      const fileName = `rasyon-yedek-${stamp}.json`;
+      if (await saveOrShareBlobNative(blob, fileName, 'Yedek Dosyasını Paylaş veya Kaydet')) {
+        showToast('Yedek dosyası paylaşıma hazır.', 'success');
+        return;
+      }
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      const stamp = new Date().toISOString().slice(0, 10);
       a.href = url;
-      a.download = `rasyon-yedek-${stamp}.json`;
+      a.download = fileName;
       document.body.appendChild(a);
       a.click();
       a.remove();

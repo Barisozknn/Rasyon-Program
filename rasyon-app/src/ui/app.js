@@ -42,6 +42,17 @@ import { validateForm, summarizeErrors } from './validation.js';
 import { initI18n, t } from './i18n.js';
 import { registerSW } from 'virtual:pwa-register';
 import { resolveTabAlias } from '../core/toolHandler.js';
+import {
+  isAndroidWebBrowser,
+  isNativeApp,
+  registerNativeBackButtonHandler,
+  syncNativeStatusBar,
+} from '../utils/nativePlatform.js';
+import {
+  cleanupNativeServiceWorkerCache,
+  getAndroidApkDownloadUrl,
+} from '../services/nativeOtaUpdater.js';
+import { initNativeUpdatePrompt } from './components/nativeUpdatePrompt.js';
 
 // FAZ 15.9 — Optimize öncesi state.animal'da kontrol edilecek alanlar (FIELD_RULES anahtarları)
 const ANIMAL_VALIDATE_FIELDS = [
@@ -476,6 +487,7 @@ function applyTheme(theme) {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', dark ? '#0a1322' : '#0f2747');
   setChartTheme(dark ? 'dark' : 'light');   // Chart.js global metin/ızgara rengi
+  void syncNativeStatusBar(dark);
 }
 
 /** Açık/koyu tema arasında geçiş yapar ve ayarı kalıcı kaydeder. */
@@ -570,110 +582,128 @@ async function init() {
     const { migrated } = migrateDmiMethodToAuto();
     if (migrated) showToast(t('settings.dmi_migrated_toast'), 'info', 8000);
   } catch { /* göç best-effort; başarısızsa sessiz geç */ }
-  // PWA Güncelleme Kontrolü (Bildirimli + Proaktif Kontrol)
-  let updatePromptShown = false;
-  let offlineReadyToastShown = false;
-  let activeRegistration = null;
+  // Android APK indirme bağlantıları: YALNIZCA Android mobil tarayıcılarda görünür
+  // (bilgisayar, iOS ve kurulu native APK içinde gizli kalır).
+  const showAndroidApkLinks = isAndroidWebBrowser();
+  const apkUrl = getAndroidApkDownloadUrl();
+  ['sidebar-apk-download-link', 'more-apk-download-link'].forEach((id) => {
+    const link = document.getElementById(id);
+    if (!link) return;
+    link.setAttribute('href', apkUrl);
+    link.classList.toggle('hidden', !showAndroidApkLinks);
+  });
 
-  const showPwaUpdatePrompt = (reg) => {
-    if (updatePromptShown) return;
-    updatePromptShown = true;
+  // Native APK içinde PWA Service Worker KESİNLİKLE kaydedilmez (Workbox OTA çakışmasını önler);
+  // eski Workbox precache varsa temizlenir ve Vercel tabanlı native OTA denetimi başlar.
+  if (isNativeApp()) {
+    void cleanupNativeServiceWorkerCache();
+    initNativeUpdatePrompt();
+  } else {
+    // PWA Güncelleme Kontrolü (Bildirimli + Proaktif Kontrol) — yalnızca Web / PWA
+    let updatePromptShown = false;
+    let offlineReadyToastShown = false;
+    let activeRegistration = null;
 
-    const pwaToast = document.getElementById('pwa-toast');
-    if (pwaToast) {
-      const msgSpan = pwaToast.querySelector('[data-i18n="pwa.new_version"]');
-      const refreshBtn = document.getElementById('pwa-refresh');
-      const closeBtn = document.getElementById('pwa-close');
-      if (msgSpan) msgSpan.textContent = t('pwa.new_version') || 'Yeni bir sürüm hazır!';
-      if (refreshBtn) refreshBtn.textContent = t('pwa.refresh') || 'Yenile';
-      if (closeBtn) closeBtn.textContent = t('pwa.close') || 'Kapat';
+    const showPwaUpdatePrompt = (reg) => {
+      if (updatePromptShown) return;
+      updatePromptShown = true;
 
-      pwaToast.classList.remove('hidden');
-      requestAnimationFrame(() => pwaToast.classList.add('show'));
+      const pwaToast = document.getElementById('pwa-toast');
+      if (pwaToast) {
+        const msgSpan = pwaToast.querySelector('[data-i18n="pwa.new_version"]');
+        const refreshBtn = document.getElementById('pwa-refresh');
+        const closeBtn = document.getElementById('pwa-close');
+        if (msgSpan) msgSpan.textContent = t('pwa.new_version') || 'Yeni bir sürüm hazır!';
+        if (refreshBtn) refreshBtn.textContent = t('pwa.refresh') || 'Yenile';
+        if (closeBtn) closeBtn.textContent = t('pwa.close') || 'Kapat';
 
-      refreshBtn?.addEventListener('click', () => {
-        const targetReg = reg || activeRegistration;
-        if (targetReg && targetReg.waiting) {
-          targetReg.waiting.postMessage({ type: 'SKIP_WAITING' });
-        } else if (updateSW) {
-          updateSW(true);
-        } else {
+        pwaToast.classList.remove('hidden');
+        requestAnimationFrame(() => pwaToast.classList.add('show'));
+
+        refreshBtn?.addEventListener('click', () => {
+          const targetReg = reg || activeRegistration;
+          if (targetReg && targetReg.waiting) {
+            targetReg.waiting.postMessage({ type: 'SKIP_WAITING' });
+          } else if (updateSW) {
+            updateSW(true);
+          } else {
+            window.location.reload();
+          }
+        });
+
+        closeBtn?.addEventListener('click', () => {
+          pwaToast.classList.remove('show');
+          setTimeout(() => pwaToast.classList.add('hidden'), 300);
+        });
+      }
+      showToast(t('pwa.new_version') || 'Yeni bir sürüm hazır!', 'info', 10000);
+    };
+
+    const updateSW = registerSW({
+      immediate: true,
+      onNeedRefresh() {
+        navigator.serviceWorker.getRegistration().then(reg => {
+          showPwaUpdatePrompt(reg || activeRegistration);
+        });
+      },
+      onOfflineReady() {
+        if (!offlineReadyToastShown) {
+          showToast(t('pwa.offline_ready') || 'Uygulama çevrimdışı kullanım için hazır.', 'success');
+          offlineReadyToastShown = true;
+        }
+      },
+      onRegistered(registration) {
+        if (!registration) return;
+        activeRegistration = registration;
+
+        // 1. Zaten indirilmiş bekleyen yeni sürüm varsa hemen göster
+        if (registration.waiting && navigator.serviceWorker.controller) {
+          showPwaUpdatePrompt(registration);
+        }
+
+        // 2. Yeni service worker indirilirken durumu izle
+        registration.addEventListener('updatefound', () => {
+          const installingWorker = registration.installing;
+          if (!installingWorker) return;
+          installingWorker.addEventListener('statechange', () => {
+            if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
+              showPwaUpdatePrompt(registration);
+            }
+          });
+        });
+
+        // 3. İlk açılışta güncelleme denetle
+        registration.update().catch(() => {});
+
+        // 4. Kullanıcı sekmeye döndüğünde kontrol et
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            registration.update().catch(() => {});
+          }
+        });
+
+        // 5. Pencere odağı geldiğinde kontrol et
+        window.addEventListener('focus', () => {
+          registration.update().catch(() => {});
+        });
+
+        // 6. Periyodik kontrol (her 60 saniyede bir)
+        setInterval(() => {
+          registration.update().catch(() => {});
+        }, 60 * 1000);
+      }
+    });
+
+    // Yeni service worker aktifleşince sayfayı bir kere temizce tazele
+    let refreshing = false;
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!refreshing) {
+          refreshing = true;
           window.location.reload();
         }
       });
-
-      closeBtn?.addEventListener('click', () => {
-        pwaToast.classList.remove('show');
-        setTimeout(() => pwaToast.classList.add('hidden'), 300);
-      });
     }
-    showToast(t('pwa.new_version') || 'Yeni bir sürüm hazır!', 'info', 10000);
-  };
-
-  const updateSW = registerSW({
-    immediate: true,
-    onNeedRefresh() {
-      navigator.serviceWorker.getRegistration().then(reg => {
-        showPwaUpdatePrompt(reg || activeRegistration);
-      });
-    },
-    onOfflineReady() {
-      if (!offlineReadyToastShown) {
-        showToast(t('pwa.offline_ready') || 'Uygulama çevrimdışı kullanım için hazır.', 'success');
-        offlineReadyToastShown = true;
-      }
-    },
-    onRegistered(registration) {
-      if (!registration) return;
-      activeRegistration = registration;
-
-      // 1. Zaten indirilmiş bekleyen yeni sürüm varsa hemen göster
-      if (registration.waiting && navigator.serviceWorker.controller) {
-        showPwaUpdatePrompt(registration);
-      }
-
-      // 2. Yeni service worker indirilirken durumu izle
-      registration.addEventListener('updatefound', () => {
-        const installingWorker = registration.installing;
-        if (!installingWorker) return;
-        installingWorker.addEventListener('statechange', () => {
-          if (installingWorker.state === 'installed' && navigator.serviceWorker.controller) {
-            showPwaUpdatePrompt(registration);
-          }
-        });
-      });
-
-      // 3. İlk açılışta güncelleme denetle
-      registration.update().catch(() => {});
-
-      // 4. Kullanıcı sekmeye döndüğünde kontrol et
-      document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') {
-          registration.update().catch(() => {});
-        }
-      });
-
-      // 5. Pencere odağı geldiğinde kontrol et
-      window.addEventListener('focus', () => {
-        registration.update().catch(() => {});
-      });
-
-      // 6. Periyodik kontrol (her 60 saniyede bir)
-      setInterval(() => {
-        registration.update().catch(() => {});
-      }, 60 * 1000);
-    }
-  });
-
-  // Yeni service worker aktifleşince sayfayı bir kere temizce tazele
-  let refreshing = false;
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.addEventListener('controllerchange', () => {
-      if (!refreshing) {
-        refreshing = true;
-        window.location.reload();
-      }
-    });
   }
 
   // FAZ 15.2: Kullanıcı varsayılanlarını (parite/BCS/sıcaklık/nem/süt fiyatı) uygula
@@ -716,6 +746,52 @@ async function init() {
   });
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && moreSheet && !moreSheet.classList.contains('hidden')) closeMore();
+  });
+
+  // Android donanım / kaydırma Geri tuşu: önce açık modalları / menüyü kapat, sonra Ana Sayfa sekmesine dön
+  registerNativeBackButtonHandler(() => {
+    const legalModal = document.getElementById('legal-modal-overlay');
+    if (legalModal) {
+      legalModal.querySelector('#btn-close-legal-modal')?.click();
+      return true;
+    }
+    const onboardingModal = document.getElementById('onboarding-modal');
+    if (onboardingModal) {
+      onboardingModal.querySelector('#ob-skip')?.click();
+      return true;
+    }
+    const authModal = document.getElementById('auth-modal-overlay');
+    if (authModal) {
+      const closeBtn = authModal.querySelector('.modal-close-btn');
+      if (closeBtn) {
+        closeBtn.click();
+        return true;
+      }
+    }
+    const historyModal = document.getElementById('history-modal');
+    if (historyModal && historyModal.style.display !== 'none' && getComputedStyle(historyModal).display !== 'none') {
+      document.getElementById('btn-close-history')?.click();
+      return true;
+    }
+    const genericModal = document.querySelector('.feed-modal-overlay');
+    if (genericModal) {
+      const closeBtn = genericModal.querySelector('.modal-close-btn, [data-close-modal]');
+      if (closeBtn) {
+        closeBtn.click();
+      } else {
+        genericModal.remove();
+      }
+      return true;
+    }
+    if (moreSheet && !moreSheet.classList.contains('hidden')) {
+      closeMore();
+      return true;
+    }
+    if (activeTab !== 'dashboard') {
+      void switchTab('dashboard');
+      return true;
+    }
+    return false;
   });
 
   // FAZ 15.4 Ek: Swipe-down (aşağı kaydırma) ile menüyü kapatma

@@ -2105,5 +2105,30 @@
     "storage_idb_desc": "Çiftlik, hayvan profili, yem kütüphanesi, rasyon, fiyat geçmişi, saha gözlemi ve AI sohbet verilerini cihazınızda çevrimdışı saklar.",
     "storage_ls_desc": "Bilim sistemi, dil (TR/EN), koyu/açık tema, birim tercihi, aktif çiftlik, senkron imleci ve yasal onay sürümünü tutar.",
     "storage_auth_desc": "Yalnızca isteğe bağlı giriş yaptığınızda oturumu (Supabase Auth) korur ve PWA uygulama dosyalarını çevrimdışı kullanım için önbellekler."
+  },
+  "nativeApp": {
+    "title": "Android Mobil Uygulaması (APK)",
+    "web_desc": "Tarayıcıya bağlı olmadan tam ekran çalışır; çevrimdışı rasyon optimizasyonu, yerel GPS ve WhatsApp/PDF/Excel paylaşımı destekler. Yeni güncellemeleri otomatik alır.",
+    "native_active": "RasyoMetri Android uygulaması aktif",
+    "native_pkg_ver": "Paket",
+    "native_web_ver": "Web",
+    "native_auto_note": "Yeni sürümler arka planda otomatik indirilir.",
+    "download_apk_btn": "RasyoMetri.apk İndir",
+    "download_apk_short": "APK İndir",
+    "menu_apk_label": "Android APK İndir",
+    "menu_apk_sub": "Otomatik güncellenen mobil uygulama",
+    "check_updates": "Güncellemeleri Denetle",
+    "checking_updates": "Denetleniyor...",
+    "refresh_now": "Şimdi Yenile",
+    "ota_ready_title": "Yeni sürüm indirildi",
+    "ota_ready_desc": "Yeni güncellemeye anında geçmek için uygulamayı yenileyin.",
+    "ota_apk_title": "Yeni Android paketi hazır",
+    "ota_apk_desc": "Güncel özellikler için yeni APK paketini indirip üzerine kurun (verileriniz silinmez).",
+    "ota_updating": "Güncelleniyor...",
+    "ota_later": "Sonra",
+    "ota_status_ready": "Yeni sürüm ({version}) indirildi. Uygulamak için Şimdi Yenile butonuna dokunun.",
+    "ota_status_uptodate": "Uygulamanız güncel ({version}).",
+    "ota_status_apk_required": "Yeni Android kurulum paketi gerekiyor (v{version}+). Güncel APK dosyasını indirip üzerine kurun.",
+    "ota_status_offline": "Güncelleme kontrolü için internet bağlantısı gerekiyor."
   }
 }

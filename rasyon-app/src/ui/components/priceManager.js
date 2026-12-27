@@ -13,6 +13,7 @@ import { TR_REGIONS, TR_REGION_IDS, adjustPriceForRegion, regionFlagshipFeeds } 
 import { priceHistorySnapshot, priceHistoryGetByFeed, priceHistoryDeleteByFeed } from '../../data/db.js';
 import { showToast, escHtml, fmt } from '../utils.js';
 import { t } from '../i18n.js';
+import { isNativeApp, saveOrShareBlobNative } from '../../utils/nativePlatform.js';
 
 const catLabel = (cat) => { const k = `categories.${cat}`; const v = t(k); return v === k ? (CATEGORY_LABELS_TR[cat] || cat) : v; };
 
@@ -921,6 +922,14 @@ async function exportPriceTemplate() {
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Fiyatlar");
+    if (isNativeApp()) {
+      const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      const blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      if (await saveOrShareBlobNative(blob, 'yem_fiyat_sablonu.xlsx', 'Şablonu Paylaş veya Kaydet')) {
+        showToast('Şablon paylaşıma hazır.', 'info');
+        return;
+      }
+    }
     XLSX.writeFile(wb, "yem_fiyat_sablonu.xlsx");
     showToast('Şablon indirildi. Fiyatları düzenleyip geri yükleyebilirsiniz.', 'info');
   } catch (err) {

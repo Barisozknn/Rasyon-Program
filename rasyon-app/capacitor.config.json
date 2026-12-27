@@ -1,0 +1,27 @@
+{
+  "appId": "com.rasyometri.app",
+  "appName": "RasyoMetri",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true
+  },
+  "plugins": {
+    "CapacitorUpdater": {
+      "autoUpdate": false,
+      "statsUrl": "",
+      "resetWhenUpdate": true,
+      "autoDeleteFailed": true,
+      "autoDeletePrevious": true,
+      "appReadyTimeout": 10000,
+      "responseTimeout": 30
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#0f2747"
+    }
+  }
+}

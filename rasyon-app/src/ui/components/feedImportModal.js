@@ -13,6 +13,7 @@ import {
 } from '../../data/feedImporter.js';
 import { importFeedsFromJSON, CATEGORY_LABELS_TR } from '../../data/feedService.js';
 import { showToast, escHtml, fmt } from '../utils.js';
+import { isNativeApp, saveOrShareBlobNative } from '../../utils/nativePlatform.js';
 import { t } from '../i18n.js';
 
 const catLabel = (cat) => { const k = `categories.${cat}`; const v = t(k); return v === k ? (CATEGORY_LABELS_TR[cat] || cat) : v; };
@@ -180,6 +181,14 @@ async function downloadExcelTemplate() {
     }
     
     XLSX.utils.book_append_sheet(wb, ws, "Yemler");
+    if (isNativeApp()) {
+      const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+      const blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      if (await saveOrShareBlobNative(blob, 'yem-sablon.xlsx', 'Şablonu Paylaş veya Kaydet')) {
+        showToast('Excel şablonu paylaşıma hazır.', 'info');
+        return;
+      }
+    }
     XLSX.writeFile(wb, "yem-sablon.xlsx");
     showToast('Excel şablonu indirildi.', 'info');
   } catch (err) {
@@ -187,7 +196,10 @@ async function downloadExcelTemplate() {
   }
 }
 
-function triggerDownload(blob, filename) {
+async function triggerDownload(blob, filename) {
+  if (await saveOrShareBlobNative(blob, filename, 'Dosyayı Paylaş veya Kaydet')) {
+    return;
+  }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = filename;
