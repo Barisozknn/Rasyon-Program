@@ -3,7 +3,7 @@ import { getSyncState } from '../data/sync/syncManager.js';
 import { toolsSchema } from './aiToolsSchema.js';
 import { handleToolCall } from './toolHandler.js';
 
-export const DAILY_AI_LIMIT = 20;
+export const DAILY_AI_LIMIT = 10;
 
 let _quotaCache = {
   daily_ai_count: 0,
@@ -91,7 +91,7 @@ export async function fetchAiQuota() {
 
 /**
  * Sends a full conversation to the Supabase Edge Function 'ask-ai'.
- * Kullanıcı başına günlük 20 soru limiti sunucu tarafında uygulanır.
+ * Kullanıcı başına günlük 10 soru limiti sunucu tarafında uygulanır.
  *
  * @param {Array<{role: string, content: string}>} messages - Full conversation history
  * @returns {Promise<string>} The AI's response text.
@@ -102,7 +102,7 @@ export async function askGemini(messages) {
     throw new Error("Supabase bağlantısı kurulamadı. Lütfen .env dosyasındaki ayarlarınızı kontrol edin.");
   }
 
-  // Bulut hesabı doğrulaması (kullanıcı başına günlük 20 soru limiti için gereklidir)
+  // Bulut hesabı doğrulaması (kullanıcı başına günlük 10 soru limiti için gereklidir)
   let user = getSyncState()?.user;
   if (!user) {
     const { data: sessionData } = await supabase.auth.getSession();
@@ -168,7 +168,7 @@ export async function askGemini(messages) {
         if (status === 401 || errCode === 'AUTH_REQUIRED' || errMsg.includes('hesabınıza giriş')) {
           const { openAuthModal } = await import('../ui/components/authPanel.js');
           openAuthModal({
-            message: 'Yapay zeka asistanını kullanabilmek ve günlük 20 soru hakkınızdan yararlanabilmek için lütfen hesabınıza giriş yapınız.',
+            message: 'Yapay zeka asistanını kullanabilmek ve günlük 10 soru hakkınızdan yararlanabilmek için lütfen hesabınıza giriş yapınız.',
           });
           const authErr = new Error('Yapay zeka için hesap girişi zorunludur.');
           authErr.code = 'AUTH_REQUIRED';

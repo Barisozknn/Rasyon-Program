@@ -37,7 +37,7 @@ export const KVKK_DISCLOSURE_SECTIONS_TR = [
   {
     title: '2. İşlenen Kişisel Veriler ve Toplama Yöntemi',
     items: [
-      'Hesap ve Kimlik Doğrulama Verileri: Yalnızca isteğe bağlı hesap oluşturmanız veya giriş yapmanız hâlinde e-posta adresiniz, tek yönlü şifrelenmiş parola kaydınız, e-posta doğrulama (6 haneli OTP) işlem kaydınız ve günlük yapay zekâ asistanı soru kota sayacınız (kullanıcı başına 20 soru/gün) işlenir. Kayıt sırasında ad-soyad, telefon numarası, T.C. kimlik numarası veya ödeme/kart bilgisi talep edilmez.',
+      'Hesap ve Kimlik Doğrulama Verileri: Yalnızca isteğe bağlı hesap oluşturmanız veya giriş yapmanız hâlinde e-posta adresiniz, tek yönlü şifrelenmiş parola kaydınız, e-posta doğrulama (6 haneli OTP) işlem kaydınız ve günlük yapay zekâ asistanı soru kota sayacınız (kullanıcı başına 10 soru/gün) işlenir. Kayıt sırasında ad-soyad, telefon numarası, T.C. kimlik numarası veya ödeme/kart bilgisi talep edilmez.',
       'Çiftlik, Sürü ve Rasyon Kayıtları: Kendi girdiğiniz çiftlik adı, isteğe bağlı danışman adı, isteğe bağlı çiftlik adresi ve enlem/boylam koordinatları, hayvan profilleri, sürü grupları, rasyon formülleri, özel yemler, yem fiyat geçmişi, saha gözlem kayıtları (süt verimi, BCS, idrar pH ve notlar), uygulama ayarları ve Yapay Zekâ Asistanı sohbet geçmişi.',
       'İsteğe Bağlı Konum ve Sesli Giriş: Ayarlar ekranında yalnızca "Konumumu Bul" düğmesine bastığınızda tarayıcınızdan alınan enlem/boylam koordinatları çiftlik profiline doldurulur (hava durumu / THI ısı stresi hesabı ve yaklaşık yer adı gösterimi için). Yapay Zekâ Asistanı ekranında mikrofon düğmesine bastığınızda ses-metin dönüşümü yalnızca tarayıcınızın konuşma tanıma servisi aracılığıyla metin kutusunu doldurmak için kullanılır; RasyoMetri ses kaydı tutmaz.',
       'Toplama Yöntemi: Veriler, rasyometri.com web sitesi ve PWA arayüzündeki formlar, cihaz içinde işlenen CSV/Excel/JSON dosya aktarımları ve isteğe bağlı bulut senkronizasyonu aracılığıyla elektronik ortamda ve otomatik yollarla toplanır.',
@@ -100,7 +100,7 @@ export const KVKK_DISCLOSURE_SECTIONS_EN = [
   {
     title: '2. Personal Data Processed & Collection Method',
     items: [
-      'Account & Authentication Data: Only if you optionally create an account or sign in, your email address, one-way hashed password record, 6-digit email verification (OTP) log, and daily AI Assistant usage counter (20 questions/day per user) are processed. Full name, national ID, phone number, or payment details are never requested.',
+      'Account & Authentication Data: Only if you optionally create an account or sign in, your email address, one-way hashed password record, 6-digit email verification (OTP) log, and daily AI Assistant usage counter (10 questions/day per user) are processed. Full name, national ID, phone number, or payment details are never requested.',
       'Farm, Herd & Ration Records: User-entered farm name, optional advisor name, optional farm address and coordinates (latitude/longitude), animal profiles, herd groups, ration formulas, custom feeds, feed price history, field observations (milk yield, BCS, urine pH, notes), app preferences, and AI Assistant chat history.',
       'Optional Location & Voice Input: Only when you explicitly click "Find My Location" in Settings does the browser provide latitude/longitude coordinates to populate the farm profile (used for weather/THI calculation and approximate place name lookup). Clicking the microphone button in AI Assistant uses your browser speech recognition solely to fill the text input; RasyoMetri does not store audio recordings.',
       'Collection Method: Data is collected electronically and automatically through forms on rasyometri.com (web/PWA), local browser-side CSV/Excel/JSON imports, and optional cloud synchronization.',
@@ -170,7 +170,7 @@ export const TERMS_OF_USE_SECTIONS_TR = [
   {
     title: '3. Yapay Zekâ (AI) Asistanı ve Ekonomik Hesaplamalar',
     items: [
-      'İsteğe bağlı Yapay Zekâ Asistanı (günlük 20 soru limiti) büyük dil modeli çıktıları üretir; yapay zekâ yanıtları zaman zaman hatalı, eksik veya saha koşullarına uygun olmayan öneriler içerebilir. Yapay zekâ yanıtlarının doğrulanması ve uygulanması tamamen kullanıcının sorumluluğundadır.',
+      'İsteğe bağlı Yapay Zekâ Asistanı (günlük 10 soru limiti) büyük dil modeli çıktıları üretir; yapay zekâ yanıtları zaman zaman hatalı, eksik veya saha koşullarına uygun olmayan öneriler içerebilir. Yapay zekâ yanıtlarının doğrulanması ve uygulanması tamamen kullanıcının sorumluluğundadır.',
       'Günlük yem maliyeti, süt geliri ve IOFC (Yem Maliyeti Sonrası Gelir) analizleri tahmini işletme takip araçlarıdır; resmi muhasebe kaydı, mali müşavirlik beyanı veya ticari/finansal garanti niteliği taşımaz.',
     ],
   },
@@ -224,7 +224,7 @@ export const TERMS_OF_USE_SECTIONS_EN = [
   {
     title: '3. AI Assistant & Economic Estimates',
     items: [
-      'The optional AI Assistant (20 questions/day limit) generates large language model outputs that may occasionally be inaccurate, incomplete, or unsuitable for specific farm conditions. Verifying and applying any AI suggestion is solely the user’s responsibility.',
+      'The optional AI Assistant (10 questions/day limit) generates large language model outputs that may occasionally be inaccurate, incomplete, or unsuitable for specific farm conditions. Verifying and applying any AI suggestion is solely the user’s responsibility.',
       'Feed cost, milk revenue, and IOFC (Income Over Feed Cost) metrics are estimation tools and do not constitute official accounting records, tax filings, or financial guarantees.',
     ],
   },

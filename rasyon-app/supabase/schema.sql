@@ -10,7 +10,7 @@
 --     updated_at (LWW timestamp), deleted_at (tombstone), data (jsonb).
 --   • Row-Level Security (RLS): Her kullanıcı yalnızca kendi satırlarını görür/yazar.
 --   • Uygulama tamamen ücretsizdir; yalnızca AI Asistan için kullanıcı başına
---     günlük 20 soru limiti uygulanır.
+--     günlük 10 soru limiti uygulanır.
 -- ════════════════════════════════════════════════════════════════════════════
 
 -- ── 0. Gerekli Uzantılar ─────────────────────────────────────────────────────
@@ -153,7 +153,7 @@ $$;
 revoke all on function public.delete_user() from public, anon;
 grant execute on function public.delete_user() to authenticated;
 
--- ── 5. AI Asistan Günlük Soru Kotası (Kullanıcı Başına 20 Soru / Gün) ────────
+-- ── 5. AI Asistan Günlük Soru Kotası (Kullanıcı Başına 10 Soru / Gün) ────────
 
 create table if not exists public.daily_usage_counters (
   id              uuid default gen_random_uuid() primary key,
@@ -172,7 +172,7 @@ drop policy if exists own_daily_usage_select on public.daily_usage_counters;
 create policy own_daily_usage_select on public.daily_usage_counters
   for select using (user_id = auth.uid());
 
--- Günlük AI Kullanım ve Kalan Hak Sorgulama RPC Fonksiyonu (Limit: 20 soru/gün)
+-- Günlük AI Kullanım ve Kalan Hak Sorgulama RPC Fonksiyonu (Limit: 10 soru/gün)
 create or replace function public.get_daily_usage(p_user_id uuid default auth.uid())
 returns json
 language plpgsql
@@ -182,7 +182,7 @@ as $$
 declare
   v_uid uuid;
   v_ai_count int := 0;
-  v_ai_limit constant int := 20;
+  v_ai_limit constant int := 10;
 begin
   -- İstemci çağrılarında daima oturum sahibi auth.uid() kullanılır;
   -- Edge Function (service_role) çağrılarında p_user_id kullanılır.
@@ -249,7 +249,7 @@ grant execute on function public.increment_daily_usage(uuid, text) to service_ro
 -- Yalnızca Edge Function (service_role) erişebilir; tek SQL ifadesinde kontrol + artış yapar.
 create or replace function public.consume_daily_ai_quota(
   p_user_id uuid,
-  p_limit int default 20
+  p_limit int default 10
 )
 returns json
 language plpgsql

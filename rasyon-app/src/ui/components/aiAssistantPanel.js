@@ -116,13 +116,13 @@ export async function renderAiAssistantPanel(container) {
     container.querySelector('#ai-login-btn')?.addEventListener('click', () => {
       openAuthModal({
         mandatory: false,
-        message: 'Yapay zeka asistanını kullanabilmek ve günlük 20 soru hakkınızı takip edebilmek için lütfen hesabınıza giriş yapın veya ücretsiz kayıt olun.'
+        message: 'Yapay zeka asistanını kullanabilmek ve günlük 10 soru hakkınızı takip edebilmek için lütfen hesabınıza giriş yapın veya ücretsiz kayıt olun.'
       });
     });
     return;
   }
 
-  // Günlük AI soru kotası (kullanıcı başına 20 soru/gün; aktivasyon kodu gerekmez)
+  // Günlük AI soru kotası (kullanıcı başına 10 soru/gün; aktivasyon kodu gerekmez)
   const quota = await fetchAiQuota();
   const dailyCount = quota.daily_ai_count || 0;
   const limit = quota.ai_limit || DAILY_AI_LIMIT;
@@ -181,7 +181,7 @@ export async function renderAiAssistantPanel(container) {
           </div>
         </div>
         
-        <!-- Günlük AI Soru Kotası Göstergesi (20 Soru / Gün) -->
+        <!-- Günlük AI Soru Kotası Göstergesi (10 Soru / Gün) -->
         <div class="ai-quota-bar p-2 px-3 border-bottom d-flex align-items-center justify-content-between" style="background: var(--bg-subtle, #f8fafc); font-size: 0.82rem;">
           <div class="d-flex align-items-center gap-2" id="ai-quota-text-wrap">
             <span style="color:var(--text-main); font-weight:500;">${t('ai.daily_quota', { count: dailyCount, limit, remaining })}</span>

@@ -18,18 +18,18 @@ import {
   askGemini,
 } from '../src/core/aiService.js';
 
-describe('AI Assistant Daily Quota (20 Questions / User / Day)', () => {
+describe('AI Assistant Daily Quota (10 Questions / User / Day)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     _resetAiQuotaCache();
   });
 
-  it('uses DAILY_AI_LIMIT of 20 questions per user per day', () => {
-    expect(DAILY_AI_LIMIT).toBe(20);
+  it('uses DAILY_AI_LIMIT of 10 questions per user per day', () => {
+    expect(DAILY_AI_LIMIT).toBe(10);
     expect(getCachedAiQuota()).toMatchObject({
       daily_ai_count: 0,
-      ai_limit: 20,
-      remaining: 20,
+      ai_limit: 10,
+      remaining: 10,
       can_ask_ai: true,
     });
   });
@@ -43,8 +43,8 @@ describe('AI Assistant Daily Quota (20 Questions / User / Day)', () => {
         success: true,
         usage_date: '2026-12-27',
         daily_ai_count: 7,
-        ai_limit: 20,
-        remaining: 13,
+        ai_limit: 10,
+        remaining: 3,
         can_ask_ai: true,
       },
       error: null,
@@ -57,14 +57,14 @@ describe('AI Assistant Daily Quota (20 Questions / User / Day)', () => {
     expect(rpc).toHaveBeenCalledWith('get_daily_usage');
     expect(quota).toEqual({
       daily_ai_count: 7,
-      ai_limit: 20,
-      remaining: 13,
+      ai_limit: 10,
+      remaining: 3,
       can_ask_ai: true,
       usage_date: '2026-12-27',
     });
   });
 
-  it('returns default 0/20 quota when no user is signed in', async () => {
+  it('returns default 0/10 quota when no user is signed in', async () => {
     getSyncState.mockReturnValue({ user: null });
     getSupabaseClient.mockResolvedValue({
       auth: {
@@ -75,8 +75,8 @@ describe('AI Assistant Daily Quota (20 Questions / User / Day)', () => {
 
     const quota = await fetchAiQuota();
     expect(quota.daily_ai_count).toBe(0);
-    expect(quota.ai_limit).toBe(20);
-    expect(quota.remaining).toBe(20);
+    expect(quota.ai_limit).toBe(10);
+    expect(quota.remaining).toBe(10);
     expect(quota.can_ask_ai).toBe(true);
   });
 
@@ -89,8 +89,8 @@ describe('AI Assistant Daily Quota (20 Questions / User / Day)', () => {
         reply: 'Rasyon dengeli görünüyor.',
         quota: {
           daily_ai_count: 5,
-          limit: 20,
-          remaining: 15,
+          limit: 10,
+          remaining: 5,
         },
       },
       error: null,
@@ -109,13 +109,13 @@ describe('AI Assistant Daily Quota (20 Questions / User / Day)', () => {
     }));
     expect(getCachedAiQuota()).toMatchObject({
       daily_ai_count: 5,
-      ai_limit: 20,
-      remaining: 15,
+      ai_limit: 10,
+      remaining: 5,
       can_ask_ai: true,
     });
   });
 
-  it('throws AI_QUOTA_EXCEEDED and marks 20/20 exhausted on 403 without PRO modal', async () => {
+  it('throws AI_QUOTA_EXCEEDED and marks 10/10 exhausted on 403 without PRO modal', async () => {
     const fakeUser = { id: 'user-789', email: 'dairy@example.com' };
     getSyncState.mockReturnValue({ user: fakeUser });
 
@@ -126,10 +126,10 @@ describe('AI Assistant Daily Quota (20 Questions / User / Day)', () => {
         context: {
           status: 403,
           json: async () => ({
-            error: 'Bugünkü yapay zeka soru hakkınız doldu (Günlük limit: 20 soru). Limitiniz yarın otomatik olarak yenilenecektir.',
+            error: 'Bugünkü yapay zeka soru hakkınız doldu (Günlük limit: 10 soru). Limitiniz yarın otomatik olarak yenilenecektir.',
             code: 'AI_QUOTA_EXCEEDED',
-            daily_ai_count: 20,
-            limit: 20,
+            daily_ai_count: 10,
+            limit: 10,
             remaining: 0,
           }),
         },
@@ -140,13 +140,13 @@ describe('AI Assistant Daily Quota (20 Questions / User / Day)', () => {
       functions: { invoke },
     });
 
-    await expect(askGemini([{ role: 'user', content: '21. soru' }])).rejects.toMatchObject({
+    await expect(askGemini([{ role: 'user', content: '11. soru' }])).rejects.toMatchObject({
       code: 'AI_QUOTA_EXCEEDED',
     });
 
     expect(getCachedAiQuota()).toMatchObject({
-      daily_ai_count: 20,
-      ai_limit: 20,
+      daily_ai_count: 10,
+      ai_limit: 10,
       remaining: 0,
       can_ask_ai: false,
     });
@@ -175,14 +175,14 @@ describe('AI Assistant Daily Quota (20 Questions / User / Day)', () => {
           reply: null,
           tool_calls: [{ id: 'tc-1', function: { name: 'get_system_settings', arguments: '{}' } }],
           continuation_token: 'signed.hmac.token',
-          quota: { daily_ai_count: 3, limit: 20, remaining: 17 },
+          quota: { daily_ai_count: 3, limit: 10, remaining: 7 },
         },
         error: null,
       })
       .mockResolvedValueOnce({
         data: {
           reply: 'NASEM 2021 aktif.',
-          quota: { daily_ai_count: 3, limit: 20, remaining: 17 },
+          quota: { daily_ai_count: 3, limit: 10, remaining: 7 },
         },
         error: null,
       });

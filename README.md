@@ -85,7 +85,7 @@ tamamen ücretsiz modern rasyon ve sürü yönetim sistemi.**
 ### ✨ Yapay Zeka (AI) Asistanı
 - Rasyondaki besin maddesi açıklarını tespit eden ve alternatif yem önerileri sunan yapay zeka danışmanı.
 - Çiftlik verimliliğini artırmaya yönelik akıllı yemleme stratejileri ve 22 sistem fonksiyonunu tetikleme yeteneği.
-- Aktivasyon kodu gerektirmeden ücretsiz bulut hesabıyla **kullanıcı başına günlük 20 soru** hakkı (Supabase `ask-ai` Edge Function üzerinden güvenli takip).
+- Aktivasyon kodu gerektirmeden ücretsiz bulut hesabıyla **kullanıcı başına günlük 10 soru** hakkı (Supabase `ask-ai` Edge Function üzerinden güvenli takip).
 
 ### 📈 Profesyonel Raporlama & Dışa Aktarma
 - **Gelişmiş Excel (`xlsx-js-style`):** Renkli başlıklar, zebra satır stilleri, otomatik sütun genişlikleri ve formüllü tablolar.
@@ -94,7 +94,7 @@ tamamen ücretsiz modern rasyon ve sürü yönetim sistemi.**
 ### 🌐 Çevrimdışı Öncelikli (Local-First) PWA & Bulut Mimarisi
 - **Yerel Çalışma & Hız:** Rasyon optimizasyonu (`glpk.js` Web Worker), PDF/Excel raporlama (`jsPDF`, `xlsx-js-style`) ve tüm veri yönetimi tarayıcıda yerel olarak ve internet olmadan da çalışır.
 - **İsteğe Bağlı Bulut Senkronizasyonu:** Hesabıyla giriş yapan kullanıcıların çiftlik, profil, rasyon ve gözlem kayıtları arka planda Supabase PostgreSQL (RLS korumalı) ile otomatik senkronize edilir.
-- **AI Asistan Sunucu Servisi:** Yapay zeka danışmanı (`ask-ai`), API anahtarı güvenliği ve kullanıcı başına günlük 20 soru limitinin takibi için Supabase Edge Function üzerinde çalıştırılır.
+- **AI Asistan Sunucu Servisi:** Yapay zeka danışmanı (`ask-ai`), API anahtarı güvenliği ve kullanıcı başına günlük 10 soru limitinin takibi için Supabase Edge Function üzerinde çalıştırılır.
 
 ### ⚖️ Hukuki Uyumluluk, KVKK & Çerez Şeffaflığı
 - **Zorunlu Teknik Depolama Bildirimi:** Reklam veya izleme çerezi barındırmayan, sadece oturum ve çevrimdışı çalışma için gerekli depolama araçlarını açıklayan modern çerez bandı.
@@ -115,7 +115,7 @@ RasyoMetri
 │   ├── HerdBatchPanel, FarmSwitcher, PriceManager, ObservationsPanel
 │   └── AiAssistantPanel, RecommendationsPanel, SettingsPanel, AuthPanel, Onboarding, CookieBanner, LegalModal
 ├── Sunucu & Edge Functions Motoru (Supabase Backend)
-│   └── ask-ai (Yapay Zeka besleme danışmanı ve kullanıcı başına günlük 20 soru kota servisi)
+│   └── ask-ai (Yapay Zeka besleme danışmanı ve kullanıcı başına günlük 10 soru kota servisi)
 ├── Besleme, Optimizasyon & Raporlama Kütüphanesi (Yerel / Offline)
 │   ├── CNCPS v6.5, NRC 2001, NASEM 2021 ve INRA 2018 Kütüphaneleri
 │   ├── GLPK.js Web Worker, Rumen Sağlığı, DMI, peNDF, DCAD, Amino Asit ve Metan Hesaplayıcıları
@@ -197,7 +197,7 @@ npm test
 RasyoMetri, internet tarayıcısı üzerinden masaüstü ve mobil cihazlara yerel bir uygulama gibi yüklenebilir:
 
 - **Tam Çevrimdışı Çalışma & Önbellek:** Uygulama kabuğu (app shell), yazı tipleri, GLPK optimizasyon motoru ve PDF/Excel rapor üreteçleri yerel olarak çalışır; internetsiz ortamda bile rasyon hesaplayıp rapor alabilirsiniz.
-- **Bulut & AI Asistan:** Cihazlar arası senkronizasyon ve günlük 20 soru haklı AI Asistan özellikleri internet bağlantısı ve ücretsiz Supabase hesabıyla kullanılır.
+- **Bulut & AI Asistan:** Cihazlar arası senkronizasyon ve günlük 10 soru haklı AI Asistan özellikleri internet bağlantısı ve ücretsiz Supabase hesabıyla kullanılır.
 
 - **Windows / macOS / Linux:** Chrome / Edge adres çubuğunun sağındaki **"Yükle"** simgesine tıklayın.
 - **Android:** Chrome → Menü (üç nokta) → **"Ana Ekrana Ekle"** veya **"Uygulamayı Yükle"**.
@@ -212,7 +212,7 @@ RasyoMetri, hayvan besleme biliminde kritik olan hesaplama doğruluğunu garanti
 - Rasyon çözücü optimizasyon kısıtları, duyarlılık analizi ve soft constraints
 - IndexedDB CRUD işlemleri, veri göçleri (UUID migration) ve yedekleme mekanizmaları
 - Supabase adaptörü, RLS kural uyumu ve çift yönlü senkronizasyon motoru
-- Çerez bilgilendirme bandı, 3 sekmeli yasal metinler modalı ve AI günlük 20 soru kotası doğrulaması
+- Çerez bilgilendirme bandı, 3 sekmeli yasal metinler modalı ve AI günlük 10 soru kotası doğrulaması
 - Türkçe ve İngilizce sözlük eksiksizlik ve i18n entegrasyon doğrulaması
 
 ---

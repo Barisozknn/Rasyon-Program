@@ -1,7 +1,7 @@
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.3";
 
-const DAILY_AI_LIMIT = 20;
+const DAILY_AI_LIMIT = 10;
 const MAX_BODY_BYTES = 64 * 1024;          // 64 KB maksimum istek gövdesi
 const MAX_MESSAGES = 20;                   // Maksimum mesaj sayısı
 const MAX_USER_MSG_CHARS = 8_000;          // user / assistant mesaj karakter tavanı
@@ -93,7 +93,7 @@ function buildCorsHeaders(origin: string | null): { allowed: boolean; headers: R
 }
 
 // ─── HMAC-SHA256 Araç Devam (Continuation) Belirteci ─────────────────────────
-// İstemcinin sahte `role: "tool"` göndererek günlük 20 soru kotasını atlatmasını engeller.
+// İstemcinin sahte `role: "tool"` göndererek günlük 10 soru kotasını atlatmasını engeller.
 
 function toBase64Url(bytes: Uint8Array): string {
   let bin = "";
