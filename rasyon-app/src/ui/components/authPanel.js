@@ -145,7 +145,7 @@ async function _doOpenAuthModal(options = {}) {
         <div class="auth-hero-brand">
           <div class="auth-hero-logo">
             <div class="auth-hero-icon-wrap">
-              <i class="ti ti-leaf"></i>
+              <img src="/icon-192.png?v=3" alt="RasyoMetri" width="40" height="40" />
             </div>
             <div>
               <div style="font-size:1.15rem; font-weight:800; line-height:1.2;">RasyoMetri</div>

@@ -38,7 +38,7 @@ export default defineConfig({
     VitePWA({
       registerType: 'prompt',          // Yeni sürüm inince kullanıcıya bildirimi tetikler (onNeedRefresh)
       injectRegister: null,            // Kayıt app.js üzerinden yalnız web'de yapılır (native APK'da kapalı)
-      includeAssets: ['favicon.png', 'apple-touch-icon.png'],
+      includeAssets: ['favicon.png', 'apple-touch-icon.png', 'icon-192.png'],
       manifest: {
         name: 'RasyoMetri',
         short_name: 'RasyoMetri',
