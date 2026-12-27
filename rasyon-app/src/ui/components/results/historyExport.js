@@ -11,17 +11,6 @@ export async function exportHistoryRationPDF(ration) {
     return;
   }
 
-  // PDF İhracatı PRO Lisans Kilidi
-  const { isUserPro, triggerProModal, getQuotaMessage } = await import('../../../core/licenseManager.js');
-  if (!isUserPro()) {
-    triggerProModal({
-      feature: 'pdf',
-      title: t('pro.pdf_title'),
-      message: getQuotaMessage('reports'),
-    });
-    return;
-  }
-
   try {
     showToast(t('history.pdf_prep') || 'PDF hazırlanıyor...', 'info', 2000);
     const { downloadRationPDF } = await import('../../../reports/pdfExport.js');
@@ -42,17 +31,6 @@ export async function exportHistoryRationPDF(ration) {
 export async function exportHistoryRationExcel(ration) {
   if (!ration || !ration.result) {
     showToast(t('history.no_detail') || 'Geçersiz rasyon verisi.', 'error');
-    return;
-  }
-
-  // FAZ 24: Excel İhracatı PRO Lisans Kilidi
-  const { isUserPro, triggerProModal, getQuotaMessage } = await import('../../../core/licenseManager.js');
-  if (!isUserPro()) {
-    triggerProModal({
-      feature: 'excel',
-      title: t('pro.excel_title'),
-      message: getQuotaMessage('reports'),
-    });
     return;
   }
 

@@ -11,7 +11,6 @@ import { escHtml, showToast } from '../utils.js';
 import { t, feedDisplayName } from '../i18n.js';
 import { renderAnimalSummary } from './animalSummary.js';
 import { recommendations } from '../../data/recommendations.js';
-import { isUserPro } from '../../core/licenseManager.js';
 
 // FAZ 22.1 — Gevşetme önceliği UI: kullanıcı-dostu gruplar → softConstraints token'ları.
 // Grup sırası concat edildiğinde RELAX_PRIORITY'yi BİREBİR üretir (kullanıcı dokunmazsa

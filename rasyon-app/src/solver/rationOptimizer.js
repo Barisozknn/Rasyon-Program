@@ -90,15 +90,8 @@ export async function optimizeRation(input) {
     throw new Error('optimizeRation: feeds dizisi gerekli');
   }
 
-  let isPro = true;
-  if (typeof window !== 'undefined') {
-    try {
-      const { isUserPro } = await import('../core/licenseManager.js');
-      isPro = isUserPro();
-    } catch (_) {}
-  }
-  const effectiveSystem = (!isPro && (system === 'NASEM2021' || system === 'INRA2018')) ? 'NRC2001' : system;
-  const effectiveCalcMode = (!isPro && calcMode === 'cncps') ? 'nrc' : calcMode;
+  const effectiveSystem = system;
+  const effectiveCalcMode = calcMode;
 
   // 1-5. FAZ 12 Madde 5: Tek kaynak gereksinim hesabı (+ Madde 8 preset, FAZ 13.1 system)
   // FAZ 18.2: _dmiOverride (2. geçiş doluluk-düzeltmeli KMT) varsa hayvan-bazlı KMT yerine kullanılır.
@@ -381,7 +374,6 @@ export async function optimizeRation(input) {
     cncps: cncpsInfo, // FAZ 19.1c: { mode, iterations, converged, passageRates } | null (NRC modunda null)
     objective,       // FAZ 20.1: duyarlılık yalnız 'cost' amacında geçerli
     objectives,      // FAZ 20.1: çok-amaçlıysa duyarlılık kapatılır
-    isPro,
   });
 }
 
@@ -501,7 +493,7 @@ function rationNDFConcentration(solution, lp, feeds) {
 
 // ─── Sonuç derleyici ─────────────────────────────────────────────────────────
 
-function composeResult({ feeds, solution, dmi, dmi_kg, nel, mp, minerals, traceMinerals, vitamins, water, requirements, lp, animal, system, relaxation = null, infeasibilityDiagnosis = null, missingSources = [], inraReqs = null, intakeMultiple = 1, cncpsCoef = null, cncps = null, objective = 'cost', objectives = null, isPro = true }) {
+function composeResult({ feeds, solution, dmi, dmi_kg, nel, mp, minerals, traceMinerals, vitamins, water, requirements, lp, animal, system, relaxation = null, infeasibilityDiagnosis = null, missingSources = [], inraReqs = null, intakeMultiple = 1, cncpsCoef = null, cncps = null, objective = 'cost', objectives = null }) {
   const { vars, optimal, status, statusName, message, z } = solution;
   const feedIds = lp._meta.feedIds;
   const varNames = lp._meta.varNames;
@@ -563,7 +555,7 @@ function composeResult({ feeds, solution, dmi, dmi_kg, nel, mp, minerals, traceM
 
   // INRA 2018 rasyon profili — FAZ 16.1 (system='INRA2018' seçiliyken)
   let inraResult = undefined;
-  if (isPro && system === 'INRA2018' && achievedDmi > 0 && inraReqs) {
+  if (system === 'INRA2018' && achievedDmi > 0 && inraReqs) {
     const inraSupply = aggregateINRA(items, feeds, achievedDmi);
     composition.ufl = inraSupply.ufl;
     composition.pdie_g = inraSupply.pdie_g;
@@ -656,7 +648,7 @@ function composeResult({ feeds, solution, dmi, dmi_kg, nel, mp, minerals, traceM
   const cncpsIngredients = items
     .map(it => ({ feed: cncpsById.get(it.id), dmKg: it.dmKg }))
     .filter(ing => ing.feed && ing.dmKg > 0);
-  const cncpsSubFractions = (isPro && achievedDmi > 0)
+  const cncpsSubFractions = achievedDmi > 0
     ? aggregateCNCPSSubFractions(cncpsIngredients, achievedDmi)
     : null;
 

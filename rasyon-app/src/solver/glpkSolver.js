@@ -66,23 +66,14 @@ export async function solveLPLocal(lp, opts = {}) {
 }
 
 /**
- * LP problemini çöz.
- * Backend dönüşümü: Tarayıcıda Supabase Edge Function üzerinden çözer (Kota: Free 3/gün, PRO Sınırsız).
- * Çevrimdışı veya test ortamında otomatik olarak solveLPLocal motoruna fallback yapar.
+ * LP problemini çöz (tarayıcı Web Worker ve Node.js ortamında yerel GLPK motoru).
  * 
  * @param {object} lp — buildRationLP() çıktısı
  * @param {object} [opts]
  * @returns {Promise<object>} { status, optimal, z, vars, message, raw }
  */
 export async function solveLP(lp, opts = {}) {
-  // Sadece Node.js test ortamında yerel çözücüye izin verilir
-  if (typeof process !== 'undefined' && Boolean(process.versions?.node)) {
-    return await solveLPLocal(lp, opts);
-  }
-
-  // Tarayıcı ortamında (Seçenek 2: Full Cloud): Çözüm YALNIZCA Supabase Edge Function üzerinden çalışır
-  const { solveRationBackend } = await import('../core/backendBridge.js');
-  return await solveRationBackend(lp, opts, solveLPLocal);
+  return await solveLPLocal(lp, opts);
 }
 
 

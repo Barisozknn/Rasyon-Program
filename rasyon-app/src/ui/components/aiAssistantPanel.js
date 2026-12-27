@@ -1,6 +1,5 @@
 import { t } from '../i18n.js';
-import { askGemini, checkAiActivationStatus } from '../../core/aiService.js';
-import { updateAiTabUI } from '../app.js';
+import { askGemini, fetchAiQuota, DAILY_AI_LIMIT } from '../../core/aiService.js';
 import { showToast } from '../utils.js';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
@@ -116,20 +115,17 @@ export async function renderAiAssistantPanel(container) {
     `;
     container.querySelector('#ai-login-btn')?.addEventListener('click', () => {
       openAuthModal({
-        mandatory: true,
-        message: 'Yapay zeka asistanını kullanabilmek ve günlük soru haklarınızı takip edebilmek için lütfen hesabınıza giriş yapın veya ücretsiz kayıt olun.'
+        mandatory: false,
+        message: 'Yapay zeka asistanını kullanabilmek ve günlük 20 soru hakkınızı takip edebilmek için lütfen hesabınıza giriş yapın veya ücretsiz kayıt olun.'
       });
     });
     return;
   }
 
-  // Lisans ve günlük kota kontrolü
-  const { fetchLicenseStatus, triggerProModal } = await import('../../core/licenseManager.js');
-  const licState = await fetchLicenseStatus();
-  const isPro = Boolean(licState?.isPro);
-  const daily = licState?.dailyUsage || {};
-  const dailyCount = daily.daily_ai_count || 0;
-  const limit = isPro ? 30 : 2;
+  // Günlük AI soru kotası (kullanıcı başına 20 soru/gün; aktivasyon kodu gerekmez)
+  const quota = await fetchAiQuota();
+  const dailyCount = quota.daily_ai_count || 0;
+  const limit = quota.ai_limit || DAILY_AI_LIMIT;
   const remaining = Math.max(0, limit - dailyCount);
 
   // Yükleme sırasında geçici ekran
@@ -185,19 +181,11 @@ export async function renderAiAssistantPanel(container) {
           </div>
         </div>
         
-        <!-- Günlük Kota Göstergesi (FAZ 24) -->
+        <!-- Günlük AI Soru Kotası Göstergesi (20 Soru / Gün) -->
         <div class="ai-quota-bar p-2 px-3 border-bottom d-flex align-items-center justify-content-between" style="background: var(--bg-subtle, #f8fafc); font-size: 0.82rem;">
           <div class="d-flex align-items-center gap-2" id="ai-quota-text-wrap">
-            ${isPro 
-              ? `<span style="color:var(--text-main); font-weight:500;">${t('ai.daily_quota', { count: dailyCount, limit: 30, remaining })}</span>` 
-              : `<span class="badge" style="background:#64748b; color:#fff; font-weight:700; padding: 0.2rem 0.5rem; border-radius: 12px;">${t('pro.free_badge')}</span> 
-                 <span style="color:var(--text-main);">${t('ai.daily_quota', { count: dailyCount, limit: 2, remaining })}</span>`}
+            <span style="color:var(--text-main); font-weight:500;">${t('ai.daily_quota', { count: dailyCount, limit, remaining })}</span>
           </div>
-          ${!isPro ? `
-            <button class="btn btn-outline-primary btn-sm py-0 px-2" id="btn-ai-upgrade-quota" style="font-size:0.75rem; border-radius:12px;">
-              <i class="ti ti-crown"></i> ${t('ai.upgrade_quota_btn')}
-            </button>
-          ` : ''}
         </div>
         
         <div class="ai-chat-history" id="aiChatHistory">
@@ -244,13 +232,6 @@ export async function renderAiAssistantPanel(container) {
     sidebar.classList.remove('open');
     overlay.classList.remove('show');
   };
-
-  const btnUpgradeQuota = document.getElementById('btn-ai-upgrade-quota');
-  if (btnUpgradeQuota) {
-    btnUpgradeQuota.addEventListener('click', () => {
-      triggerProModal({ feature: 'ai' });
-    });
-  }
 
   if (menuBtn) menuBtn.addEventListener('click', openSidebar);
   if (closeSidebarBtn) closeSidebarBtn.addEventListener('click', closeSidebar);
@@ -384,19 +365,14 @@ export async function renderAiAssistantPanel(container) {
 
   const updateQuotaDisplay = async () => {
     try {
-      const { fetchLicenseStatus } = await import('../../core/licenseManager.js');
-      const lic = await fetchLicenseStatus();
-      const isProNow = Boolean(lic?.isPro);
-      const count = lic?.dailyUsage?.daily_ai_count || 0;
-      const lim = isProNow ? 30 : 2;
+      const q = await fetchAiQuota();
+      const count = q.daily_ai_count || 0;
+      const lim = q.ai_limit || DAILY_AI_LIMIT;
       const rem = Math.max(0, lim - count);
 
       const quotaWrap = container.querySelector('#ai-quota-text-wrap');
       if (quotaWrap) {
-        quotaWrap.innerHTML = isProNow
-          ? `<span style="color:var(--text-main); font-weight:500;">${t('ai.daily_quota', { count, limit: lim, remaining: rem })}</span>`
-          : `<span class="badge" style="background:#64748b; color:#fff; font-weight:700; padding: 0.2rem 0.5rem; border-radius: 12px;">${t('pro.free_badge')}</span> 
-             <span style="color:var(--text-main);">${t('ai.daily_quota', { count, limit: lim, remaining: rem })}</span>`;
+        quotaWrap.innerHTML = `<span style="color:var(--text-main); font-weight:500;">${t('ai.daily_quota', { count, limit: lim, remaining: rem })}</span>`;
       }
     } catch (e) {
       console.warn('AI Kota barı güncellenemedi:', e);
@@ -483,14 +459,13 @@ export async function renderAiAssistantPanel(container) {
       const typingEl = document.getElementById(typingId);
       if (typingEl) typingEl.remove();
 
-      const isQuotaError = error.message?.includes('soru hakkınız doldu') || error.message?.includes('AI_QUOTA_EXCEEDED') || error.message?.includes('yapay zeka soru');
-      const isAuthError = error.message?.includes('hesap girişi zorunludur') || error.message?.includes('hesabınıza giriş');
+      const isQuotaError = error.code === 'AI_QUOTA_EXCEEDED' || error.message?.includes('soru hakkınız doldu') || error.message?.includes('AI_QUOTA_EXCEEDED') || error.message?.includes('yapay zeka soru');
+      const isAuthError = error.code === 'AUTH_REQUIRED' || error.message?.includes('hesap girişi zorunludur') || error.message?.includes('hesabınıza giriş');
 
       let errorMessage;
       if (isQuotaError) {
-        const { getQuotaMessage } = await import('../../core/licenseManager.js');
-        errorMessage = getQuotaMessage('ai');
-        showToast(errorMessage, "warn");
+        errorMessage = t('ai.quota_err_msg');
+        showToast(t('ai.quota_err_toast'), "warn");
       } else if (isAuthError) {
         errorMessage = t('ai.auth_err_msg');
         showToast(t('ai.auth_err_toast'), "warn");

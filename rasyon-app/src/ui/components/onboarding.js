@@ -7,7 +7,6 @@
  */
 
 import { t } from '../i18n.js';
-import { showTrialReadyModal, shouldShowTrialReadyModal } from './trialReadyModal.js';
 import { getSyncState } from '../../data/sync/syncManager.js';
 
 const KEY = 'onboarding_done_v1';
@@ -143,12 +142,6 @@ export function showOnboarding(onDone, options = {}) {
     markOnboardingDone();
     overlay.remove();
     onDone?.();
-
-    if (!options.isReplay && shouldShowTrialReadyModal()) {
-      setTimeout(() => {
-        showTrialReadyModal();
-      }, 250);
-    }
   }
 
   overlay.appendChild(card);

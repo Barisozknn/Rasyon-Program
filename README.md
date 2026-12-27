@@ -5,13 +5,13 @@
 ### Gelişmiş Rasyon Optimizasyon ve Çiftlik Yönetim Sistemi
 
 **Süt sığırları için NRC 2001, NASEM 2021, CNCPS v6.5 ve INRA 2018 tabanlı,  
-Supabase Edge Functions ve GLPK doğrusal programlama motoru ile çalışan,  
-bulut tabanlı modern rasyon ve sürü yönetim sistemi.**
+GLPK doğrusal programlama motoru, çevrimdışı PWA desteği ve isteğe bağlı bulut senkronizasyonu ile çalışan,  
+tamamen ücretsiz modern rasyon ve sürü yönetim sistemi.**
 
 [![JavaScript](https://img.shields.io/badge/JavaScript-ES6+-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/JavaScript)
 [![Vite](https://img.shields.io/badge/Vite-5.4-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vitejs.dev/)
 [![Supabase](https://img.shields.io/badge/Supabase-Backend%20%26%20RLS-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)](https://supabase.com)
-[![Tests](https://img.shields.io/badge/Vitest-1222%20Passed-green?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
+[![Tests](https://img.shields.io/badge/Vitest-1288%20Passed-green?style=for-the-badge&logo=vitest&logoColor=white)](https://vitest.dev/)
 [![PWA](https://img.shields.io/badge/PWA-Ready-5A0FC8?style=for-the-badge&logo=pwa&logoColor=white)](https://web.dev/progressive-web-apps)
 [![Vercel](https://img.shields.io/badge/Vercel-Deployed-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://rasyometri.com)
 [![Domain](https://img.shields.io/badge/Domain-rasyometri.com-0284c7?style=for-the-badge&logo=googlechrome&logoColor=white)](https://rasyometri.com)
@@ -61,22 +61,12 @@ bulut tabanlı modern rasyon ve sürü yönetim sistemi.**
   - Enterik metan ($CH_4$) emisyon tahmini ve Sıcaklık-Nem İndeksi (THI) ısı stresi düzeltmeleri.
 - **Esnek Kısıtlar & Hata Teşhisi:** Çözümsüz kalan rasyonlar için otomatik gevşetme ve kök neden analiz motoru (Infeasibility Diagnosis).
 
-### 💎 Freemium & PRO Lisans Yönetimi (PostgreSQL RLS & Trigger Güvenceli)
-- **Ücretsiz Plan (Free):**
-  - En fazla 3 Hayvan Profili ve 3 Sürü Grubu (PostgreSQL trigger seviyesinde %100 backend kontrollü kota).
-  - Günlük 3 optimizasyon çözümü (Backend RPC limit denetimi).
-  - Standart PDF ve Excel rapor dışa aktarımı.
-- **PRO Plan:**
-  - Sınırsız hayvan profili ve sınırsız sürü grubu.
-  - Sınırsız rasyon optimizasyon çözümü.
-  - Çiftlik bazlı detaylı stok takibi ve günlük TMR mikser yükleme ihtiyacı planlaması.
-  - PRO rozetli, tam detaylı ve profesyonel PDF / Excel dışa aktarımları.
-  - Yapay Zeka (AI) besleme asistanı ile sınırsız etkileşim.
-
-### 🔒 Güvenli Kimlik Doğrulama & Katı Giriş Kapısı (Strict Auth Gate)
-- Supabase Auth altyapısı ile güvenli e-posta, şifre ve 6 haneli OTP doğrulama sistemi.
-- Oturum açılmadığında veya hesaptan çıkış yapıldığında yetkisiz kullanımı önleyen kapatılamaz zorunlu giriş ekranı.
-- İlk kez üye olan veya giriş yapan kullanıcılar için oturum tamamlandıktan sonra devreye giren 8 adımlı interaktif Tanıtım Turu (Onboarding Wizard).
+### 🆓 Tamamen Ücretsiz ve Sınırsız Kullanım
+- **Sınırsız Bilimsel Motorlar & Optimizasyon:** NRC 2001, NASEM 2021, CNCPS v6.5 ve INRA 2018 modelleri ile sınırsız doğrusal rasyon optimizasyonu.
+- **Sınırsız Çiftlik, Sürü ve Kayıt:** Çoklu çiftlik (danışman modu), sınırsız hayvan profili, sürü grubu, kayıtlı rasyon, özel yem, toplu CSV/Excel yem içe aktarma ve saha gözlem geçmişi.
+- **Filigransız Profesyonel Raporlar:** Tam Türkçe font destekli (`DejaVuSans`) PDF ve renkli/zebra desenli çok sekmeli Excel raporları doğrudan tarayıcıda ve çevrimdışı olarak üretilir.
+- **İsteğe Bağlı Bulut Hesabı & Misafir Modu:** Uygulama **Kaydolmadan Devam Et** seçeneğiyle giriş gerektirmeden cihazınızda yerel ve çevrimdışı olarak tam kapasite çalışır; dileyen kullanıcılar Supabase Auth (e-posta + şifre + 6 haneli OTP) ile ücretsiz hesap açıp verilerini cihazlar arasında senkronize edebilir.
+- **8 Adımlı Tanıtım Turu (Onboarding Wizard):** İlk ziyarette uygulamayı hızlıca tanıtan interaktif rehber.
 
 ### 🚜 Çiftlik & Sürü Yönetimi
 - **Çoklu Çiftlik Desteği:** Farklı çiftlikler arasında tek tıkla geçiş yapabilme.
@@ -95,24 +85,21 @@ bulut tabanlı modern rasyon ve sürü yönetim sistemi.**
 ### ✨ Yapay Zeka (AI) Asistanı
 - Rasyondaki besin maddesi açıklarını tespit eden ve alternatif yem önerileri sunan yapay zeka danışmanı.
 - Çiftlik verimliliğini artırmaya yönelik akıllı yemleme stratejileri ve 22 sistem fonksiyonunu tetikleme yeteneği.
+- Aktivasyon kodu gerektirmeden ücretsiz bulut hesabıyla **kullanıcı başına günlük 20 soru** hakkı (Supabase `ask-ai` Edge Function üzerinden güvenli takip).
 
 ### 📈 Profesyonel Raporlama & Dışa Aktarma
 - **Gelişmiş Excel (`xlsx-js-style`):** Renkli başlıklar, zebra satır stilleri, otomatik sütun genişlikleri ve formüllü tablolar.
 - **Vektörel PDF (`jspdf` + `jspdf-autotable`):** Rasyon reçetesi, besin maddesi yeterlilik yüzdeleri, sürü dağılımı ve çiftlik özetlerini içeren baskıya hazır raporlar.
 
-### 🌐 Bulut Mimarisi & Supabase Edge Functions
-- **Edge Functions ile Güvenli İşlemler:**
-  - Rasyon optimizasyonu (`solve-ration`),
-  - PDF ve Excel rapor derleme motorları (`export-pdf`, `export-excel`),
-  - Yapay Zeka besleme danışmanı (`ask-ai`),
-  doğrudan Supabase Edge Functions üzerinde sunucu tarafında çalıştırılır ve lisans/kota kontrolü yapılır.
-- **PWA Hibrit Altyapısı (Hızlı Önbellek):** Uygulama arayüzü (app shell), yazı tipleri ve statik varlıklar Service Worker tarafından önbelleğe alınarak tarayıcıda ultra hızlı açılır.
-- **Yerel Taslak & Veri Eşitleme:** Hayvan profilleri, yem kütüphanesi ve rasyon taslakları tarayıcıda (`IndexedDB`) hızlı yerel erişim için tutulurken, değişiklikler arka planda Supabase veritabanıyla otomatik senkronize edilir.
+### 🌐 Çevrimdışı Öncelikli (Local-First) PWA & Bulut Mimarisi
+- **Yerel Çalışma & Hız:** Rasyon optimizasyonu (`glpk.js` Web Worker), PDF/Excel raporlama (`jsPDF`, `xlsx-js-style`) ve tüm veri yönetimi tarayıcıda yerel olarak ve internet olmadan da çalışır.
+- **İsteğe Bağlı Bulut Senkronizasyonu:** Hesabıyla giriş yapan kullanıcıların çiftlik, profil, rasyon ve gözlem kayıtları arka planda Supabase PostgreSQL (RLS korumalı) ile otomatik senkronize edilir.
+- **AI Asistan Sunucu Servisi:** Yapay zeka danışmanı (`ask-ai`), API anahtarı güvenliği ve kullanıcı başına günlük 20 soru limitinin takibi için Supabase Edge Function üzerinde çalıştırılır.
 
 ### ⚖️ Hukuki Uyumluluk, KVKK & Çerez Şeffaflığı
 - **Zorunlu Teknik Depolama Bildirimi:** Reklam veya izleme çerezi barındırmayan, sadece oturum ve çevrimdışı çalışma için gerekli depolama araçlarını açıklayan modern çerez bandı.
-- **4 Sekmeli Hukuki Metinler:** Kullanım Koşulları (Veterinerlik Karar Destek Sorumluluk Reddi), Gizlilik & KVKK Aydınlatma Metni (Yapay Zeka veri güvencesiyle), Çerez Politikası ve PRO Lisans Satış & İade Koşulları (6502 Sayılı Tüketici Kanunu uyumlu).
-- **Entegre Erişim Noktaları:** Giriş/kayıt formu, PRO lisans modalı ve ayarlar paneli üzerinden tek tıkla incelenebilen şeffaf yasal bağlantılar.
+- **3 Sekmeli Hukuki Metinler:** Kullanım Koşulları (Veterinerlik Karar Destek Sorumluluk Reddi), Gizlilik & KVKK Aydınlatma Metni (Yapay Zeka veri güvencesiyle) ve Çerez Politikası.
+- **Entegre Erişim Noktaları:** Giriş/kayıt formu, çerez bandı ve ayarlar paneli üzerinden tek tıkla incelenebilen şeffaf yasal bağlantılar.
 
 ### 🌍 Çoklu Dil Desteği (i18n)
 - Türkçe ve İngilizce (TR/EN) dillerine tam uyumlu, dinamik yerelleştirme altyapısı.
@@ -128,17 +115,14 @@ RasyoMetri
 │   ├── HerdBatchPanel, FarmSwitcher, PriceManager, ObservationsPanel
 │   └── AiAssistantPanel, RecommendationsPanel, SettingsPanel, AuthPanel, Onboarding, CookieBanner, LegalModal
 ├── Sunucu & Edge Functions Motoru (Supabase Backend)
-│   ├── solve-ration (Yetki, kota ve sunucu tabanlı rasyon optimizasyon servisi)
-│   ├── export-pdf & export-excel (Lisanslı ve stilize rapor derleyiciler)
-│   └── ask-ai (Yapay Zeka besleme danışmanı servisi)
-├── Besleme & Matematik Kütüphanesi
+│   └── ask-ai (Yapay Zeka besleme danışmanı ve kullanıcı başına günlük 20 soru kota servisi)
+├── Besleme, Optimizasyon & Raporlama Kütüphanesi (Yerel / Offline)
 │   ├── CNCPS v6.5, NRC 2001, NASEM 2021 ve INRA 2018 Kütüphaneleri
-│   ├── Rumen Sağlığı, DMI, peNDF, DCAD, Amino Asit ve Metan Hesaplayıcıları
-│   └── Infeasibility Diagnosis (Çözümsüzlük Analizi)
+│   ├── GLPK.js Web Worker, Rumen Sağlığı, DMI, peNDF, DCAD, Amino Asit ve Metan Hesaplayıcıları
+│   └── Infeasibility Diagnosis + Filigransız PDF & Renkli Excel Üreteçleri
 ├── Veri & Senkronizasyon Katmanı
-│   ├── Supabase Backend (PostgreSQL, Auth, RLS Güvenlik Kuralları & Trigger'lar)
-│   ├── SyncManager (Çift yönlü senkronizasyon ve veri uzlaştırma)
-│   └── IndexedDB / idb (Yerel taslak önbelleği ve anlık arayüz hızı)
+│   ├── IndexedDB / idb (Yerel öncelikli veritabanı — girişsiz ve çevrimdışı tam çalışma)
+│   └── Supabase Backend (İsteğe bağlı Auth, PostgreSQL RLS ve çift yönlü SyncManager)
 ```
 
 ---
@@ -157,7 +141,7 @@ RasyoMetri
 | **Yazı Tipleri** | `@fontsource-variable/inter`, `@fontsource-variable/jetbrains-mono` |
 | **Raporlama Çıktıları** | [jsPDF](https://github.com/parallax/jsPDF), [jspdf-autotable](https://github.com/simonbengtsson/jsPDF-AutoTable), [xlsx-js-style](https://github.com/SheetJSDev/xlsx-js-style) |
 | **Metin & Güvenlik** | [marked](https://github.com/markedjs/marked), [DOMPurify](https://github.com/cure53/DOMPurify) |
-| **Test Çerçevesi** | [Vitest](https://vitest.dev/) (64 test dosyası, 1222 test senaryosu) |
+| **Test Çerçevesi** | [Vitest](https://vitest.dev/) (68 test dosyası, 1288 test senaryosu) |
 
 ---
 
@@ -212,8 +196,8 @@ npm test
 
 RasyoMetri, internet tarayıcısı üzerinden masaüstü ve mobil cihazlara yerel bir uygulama gibi yüklenebilir:
 
-- **Hızlı Başlatma & Önbellek:** Arayüz kabuğu (app shell), yazı tipleri ve statik varlıklar Service Worker tarafından önbelleğe alınarak ultra hızlı açılış sağlar.
-- **Bulut & Edge Functions Gereksinimi:** Rasyon optimizasyonu, PRO PDF/Excel dışa aktarımı ve AI asistanı; lisans doğrulaması, kota takibi ve sunucu güvenliği nedeniyle internet bağlantısı ile Supabase Edge Functions üzerinden yürütülür.
+- **Tam Çevrimdışı Çalışma & Önbellek:** Uygulama kabuğu (app shell), yazı tipleri, GLPK optimizasyon motoru ve PDF/Excel rapor üreteçleri yerel olarak çalışır; internetsiz ortamda bile rasyon hesaplayıp rapor alabilirsiniz.
+- **Bulut & AI Asistan:** Cihazlar arası senkronizasyon ve günlük 20 soru haklı AI Asistan özellikleri internet bağlantısı ve ücretsiz Supabase hesabıyla kullanılır.
 
 - **Windows / macOS / Linux:** Chrome / Edge adres çubuğunun sağındaki **"Yükle"** simgesine tıklayın.
 - **Android:** Chrome → Menü (üç nokta) → **"Ana Ekrana Ekle"** veya **"Uygulamayı Yükle"**.
@@ -223,12 +207,12 @@ RasyoMetri, internet tarayıcısı üzerinden masaüstü ve mobil cihazlara yere
 
 ## 🧪 Test Kapsamı ve Kalite Güvencesi
 
-RasyoMetri, hayvan besleme biliminde kritik olan hesaplama doğruluğunu garanti altına almak amacıyla **64 test dosyasında toplam 1222 adet birim ve entegrasyon testi** ile sürekli denetlenir:
+RasyoMetri, hayvan besleme biliminde kritik olan hesaplama doğruluğunu garanti altına almak amacıyla **68 test dosyasında toplam 1288 adet birim ve entegrasyon testi** ile sürekli denetlenir:
 - NRC 2001, NASEM 2021, CNCPS v6.5 ve INRA 2018 (UFL/PDIE/PDIN/UEL) matematik modelleri ve LP optimizasyon entegrasyonu
 - Rasyon çözücü optimizasyon kısıtları, duyarlılık analizi ve soft constraints
 - IndexedDB CRUD işlemleri, veri göçleri (UUID migration) ve yedekleme mekanizmaları
 - Supabase adaptörü, RLS kural uyumu ve çift yönlü senkronizasyon motoru
-- Çerez bilgilendirme bandı, 4 sekmeli yasal metinler modalı ve giriş/PRO entegrasyon testleri
+- Çerez bilgilendirme bandı, 3 sekmeli yasal metinler modalı ve AI günlük 20 soru kotası doğrulaması
 - Türkçe ve İngilizce sözlük eksiksizlik ve i18n entegrasyon doğrulaması
 
 ---

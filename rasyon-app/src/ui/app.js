@@ -33,7 +33,7 @@ import { renderSettingsPanel } from './components/settingsPanel.js';
 import { shouldShowOnboarding, showOnboarding } from './components/onboarding.js';
 import { getSettings, saveSettings, migrateDmiMethodToAuto } from '../data/settings.js';
 import { ensureDefaultFarm, farmGetById, farmPut, getActiveFarm, setActiveFarmId, backfillFarmId, feedBulkPut } from '../data/db.js';
-import { openAuthModal } from './components/authPanel.js';
+import { openAuthModal, isGuestModeDismissed, clearGuestModeDismissed } from './components/authPanel.js';
 import { initFarmSwitcher, refreshFarmButton } from './components/farmSwitcher.js';
 import { startSync, stopSync, onSyncStatus, syncNow, getSyncState } from '../data/sync/syncManager.js';
 import { onAuthChange, isCloudConfigured, getSession } from '../data/auth.js';
@@ -41,7 +41,6 @@ import { showToast, showLoading } from './utils.js';
 import { validateForm, summarizeErrors } from './validation.js';
 import { initI18n, t } from './i18n.js';
 import { registerSW } from 'virtual:pwa-register';
-import { checkAiActivationStatus } from '../core/aiService.js';
 import { resolveTabAlias } from '../core/toolHandler.js';
 import { initCookieBanner } from './components/cookieBanner.js';
 
@@ -150,7 +149,7 @@ async function renderTab(tab, navParams = null) {
     case 'observations': await renderObservationsPanel(panel, state, navParams); break;
     case 'ai': renderAiAssistantPanel(panel); break;
     case 'recommendations': await renderRecommendationsPanel(panel, state, { onNavigate: switchTab }); break;
-    case 'settings': await renderSettingsPanel(panel, state, { onSettingsChange: handleSettingsChange, onAiActivated: updateAiTabUI }); break;
+    case 'settings': await renderSettingsPanel(panel, state, { onSettingsChange: handleSettingsChange }); break;
   }
 }
 
@@ -230,29 +229,6 @@ function updateAppUIStrings() {
 
   updatePageTitle();
 }
-
-/** AI Asistan sekmesinin görsel durumunu günceller */
-export function updateAiTabUI() {
-  const aiTabs = document.querySelectorAll('[data-tab="ai"]');
-  aiTabs.forEach(btn => {
-    btn.style.opacity = '1';
-    const lockIcon = btn.querySelector('.ai-lock-icon');
-    if (lockIcon) lockIcon.remove();
-  });
-}
-
-// AI aktivasyonu iptal edildiğinde (kod silinmişse veya yetkisiz dönmüşse)
-window.addEventListener('rasyon:ai-deactivated', () => {
-  updateAiTabUI();
-  if (activeTab === 'ai') {
-    const isAlreadyLocked = !!document.querySelector('#tab-ai .ai-locked-screen');
-    if (!isAlreadyLocked) {
-      renderTab('ai');
-    }
-  } else if (activeTab === 'settings') {
-    renderTab('settings');
-  }
-});
 
 window.addEventListener('language-changed', async () => {
   const scrollY = window.scrollY || document.documentElement.scrollTop;
@@ -372,21 +348,13 @@ async function initCloud() {
   // Oturum değişimi → senkronu başlat/durdur (INITIAL_SESSION ile açılışta da çalışır)
   await onAuthChange((event, session) => {
     if (session?.user) {
-      if (session.user.user_metadata?.ai_activated === true) {
-        localStorage.setItem('ai_activated', 'true');
-      } else if (session.user.user_metadata?.ai_activated === false) {
-        localStorage.removeItem('ai_activated');
-      }
+      clearGuestModeDismissed();
       refreshFarmButton();
-      updateAiTabUI();
 
       if (event === 'USER_UPDATED') {
         // Sadece metadata güncellendiğinde senkron başlatmaya ve sekmeyi sıfırdan render etmeye gerek yok
         return;
       }
-
-      // Canlı veritabanı kontrolü ile UI'ı ve localStorage'ı kesinleştir
-      checkAiActivationStatus().then(() => updateAiTabUI()).catch(() => {});
 
       // KRİTİK (Deadlock Önleme): Supabase onAuthStateChange iç kilidi (GoTrue auth lock)
       // callback tamamlanana kadar bırakmaz. İçeride await startSync / client.from(...)
@@ -401,25 +369,18 @@ async function initCloud() {
         }
       }, 0);
     } else if (event === 'SIGNED_OUT') {
-      document.getElementById('onboarding-modal')?.remove();
-      localStorage.removeItem('ai_activated');
       stopSync();
       refreshFarmButton();
-      updateAiTabUI();
       renderTab(activeTab);
-      openAuthModal({
-        mandatory: true,
-        message: t('cloud.logout_mandatory_msg') || 'Oturumunuz kapatıldı. RasyoMetri\'yi kullanmaya devam etmek için lütfen hesabınıza tekrar giriş yapınız.'
-      });
     }
   });
 
-  // Giriş yapmamış kullanıcı için uygulamayı kullanma zorunlu giriş kapısı (Auth Gate)
+  // İlk ziyarette isteğe bağlı giriş / "Kaydolmadan Devam Et" karşılama penceresi
   const currentSession = await getSession().catch(() => null);
-  if (!currentSession?.user) {
+  if (!currentSession?.user && !isGuestModeDismissed()) {
     openAuthModal({
-      mandatory: true,
-      message: t('cloud.mandatory_welcome_msg') || 'RasyoMetri Rasyon Programı\'nı kullanmak ve rasyon optimizasyonu/AI haklarınızı yönetebilmek için lütfen hesabınıza giriş yapınız veya ücretsiz kayıt olunuz.'
+      mandatory: false,
+      message: t('cloud.optional_welcome_msg'),
     });
   }
 }
@@ -465,13 +426,6 @@ async function handleOptimize(optimizeInput) {
     // FAZ 19.1: hesap modu (Ayarlar; varsayılan 'nrc' tek-geçiş) — 'cncps' iteratif motor.
     if (optimizeInput.calcMode === undefined) {
       optimizeInput.calcMode = getSettings().science.calcMode || 'nrc';
-    }
-
-    // FAZ 24: Ücretsiz plan temel NRC 2001 motorunu kullanır, PRO modeller PRO gerektirir
-    const { isUserPro } = await import('../core/licenseManager.js');
-    if (!isUserPro()) {
-      optimizeInput.system = 'NRC2001';
-      optimizeInput.calcMode = 'nrc';
     }
 
     // FAZ 20.3: çözülmüş input'u sakla → Sonuçlar'da senaryo karşılaştırma temel alır.
@@ -914,39 +868,43 @@ async function init() {
   // FAZ 16.11: Çiftlik seçici (header) — geçişte aktif sekmeyi tazeler
   initFarmSwitcher(() => renderTab(activeTab));
 
+  // Eski lisans / deneme önbellek anahtarlarını tarayıcıdan temizle
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const staleKeys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && (
+          k === 'rasyon_license_cache' ||
+          k === 'ai_activated' ||
+          k.startsWith('rasyometri_trial_')
+        )) {
+          staleKeys.push(k);
+        }
+      }
+      staleKeys.forEach(k => localStorage.removeItem(k));
+    }
+  } catch { /* ignore */ }
+
   // FAZ 16.10: Bulut/hesap (tembel — supabase yalnız yapılandırılmışsa yüklenir).
   // Fire-and-forget: UI'ı bloklamaz; oturum varsa arka planda senkron başlar.
   initCloud();
 
-  // FAZ 24: Lisans ve Kota Durumunu Arka Planda Çek
-  import('../core/licenseManager.js').then(m => m.fetchLicenseStatus()).catch(() => {});
-
-  updateAiTabUI();
   await renderTab(activeTab);
 
   // Çerez ve Teknik Yerel Depolama Bilgilendirme Bandı
   initCookieBanner();
 
-  // Tanıtım turu: Yalnızca aktif oturumu olan kullanıcılar için açılışta başlat.
-  // Oturumu henüz olmayanlar için tanıtım turu giriş işlemi başarıyla tamamlandıktan sonra açılır.
+  // Tanıtım turu: Oturumu olanlar veya misafir modunu seçmiş kullanıcılar için açılışta başlat.
   const initialSession = await getSession().catch(() => null);
   if (initialSession?.user && shouldShowOnboarding(initialSession.user.id)) {
+    showOnboarding();
+  } else if (!initialSession?.user && isGuestModeDismissed() && shouldShowOnboarding()) {
     showOnboarding();
   }
 }
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('rasyon:ai-tab-update', updateAiTabUI);
-  window.addEventListener('rasyon:ai-activated', () => {
-    updateAiTabUI();
-    if (activeTab === 'ai') {
-      const isAlreadyLocked = !!document.querySelector('#tab-ai .ai-locked-screen');
-      if (isAlreadyLocked) {
-        renderTab('ai');
-      }
-    }
-  });
-
   // Yapay zeka asistanından gelen sekme yönlendirmelerini dinle
   window.addEventListener('ai:navigate', (e) => {
     const rawTab = e.detail?.tab;

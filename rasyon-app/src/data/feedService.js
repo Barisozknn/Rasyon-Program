@@ -306,10 +306,6 @@ export async function queryFeeds({
 export async function addCustomFeed(feedData) {
   const id = feedData.id || `custom_${Date.now()}`;
   const feed = { ...feedData, id, source: feedData.source || 'custom' };
-  if (typeof window !== 'undefined') {
-    const { assertBackendQuota } = await import('../core/backendBridge.js');
-    await assertBackendQuota('userFeeds', feed);
-  }
   await feedAdd(feed);
   return feed;
 }

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, beforeAll, vi } from 'vitest';
+import { describe, it, expect, beforeEach, beforeAll } from 'vitest';
 
 // Lightweight DOM mock with regex tag parser for node/vitest environment
 function createMockElement(tagName = 'div') {
@@ -93,7 +93,7 @@ function createMockElement(tagName = 'div') {
       child.parentNode = el;
       children.push(child);
       return child;
-    }
+    },
   };
 
   let rawHtml = '';
@@ -103,7 +103,6 @@ function createMockElement(tagName = 'div') {
       rawHtml = String(html);
       el.children.length = 0;
 
-      // Simple regex parser to create child nodes from template HTML
       const tagRegex = /<([a-z0-9\-]+)([^>]*)>/gi;
       let match;
       while ((match = tagRegex.exec(rawHtml)) !== null) {
@@ -125,7 +124,7 @@ function createMockElement(tagName = 'div') {
 
         el.appendChild(child);
       }
-    }
+    },
   });
 
   return el;
@@ -134,6 +133,14 @@ function createMockElement(tagName = 'div') {
 const mockBody = createMockElement('body');
 const docListeners = new Map();
 const windowListeners = new Map();
+const storageMap = new Map();
+
+globalThis.localStorage = {
+  getItem: (k) => storageMap.get(k) ?? null,
+  setItem: (k, v) => storageMap.set(k, String(v)),
+  removeItem: (k) => storageMap.delete(k),
+  clear: () => storageMap.clear(),
+};
 
 globalThis.document = {
   body: mockBody,
@@ -175,13 +182,12 @@ globalThis.CustomEvent = class {
   }
 };
 
-describe('Legal Integrations (Aşama 4)', () => {
-  let openProModal, closeProModal, openLegalModal, closeLegalModal;
+describe('Legal Integrations (Ücretsiz Sürüm)', () => {
+  let initCookieBanner, openLegalModal, closeLegalModal;
 
   beforeAll(async () => {
-    const proMod = await import('../src/ui/components/proModal.js');
-    openProModal = proMod.openProModal;
-    closeProModal = proMod.closeProModal;
+    const cookieMod = await import('../src/ui/components/cookieBanner.js');
+    initCookieBanner = cookieMod.initCookieBanner;
 
     const legalMod = await import('../src/ui/components/legalModal.js');
     openLegalModal = legalMod.openLegalModal;
@@ -190,26 +196,32 @@ describe('Legal Integrations (Aşama 4)', () => {
 
   beforeEach(() => {
     mockBody.children.length = 0;
-    if (closeProModal) closeProModal();
+    localStorage.clear();
     if (closeLegalModal) closeLegalModal();
   });
 
-  it('proModal renders license and refund terms link', () => {
-    openProModal();
-    const overlay = document.getElementById('pro-modal-overlay');
-    expect(overlay).not.toBeNull();
-    const licenseLink = overlay.querySelector('#pro-modal-license-link');
-    expect(licenseLink).not.toBeNull();
-  });
+  it('cookie banner policy link opens legal modal on cookies tab', () => {
+    initCookieBanner();
+    const banner = document.getElementById('rasyon-cookie-banner');
+    expect(banner).not.toBeNull();
 
-  it('clicking proModal license link opens legal modal on license tab', () => {
-    openProModal();
-    const overlay = document.getElementById('pro-modal-overlay');
-    const licenseLink = overlay.querySelector('#pro-modal-license-link');
-    expect(licenseLink).not.toBeNull();
+    const policyBtn = banner.querySelector('#cookie-banner-policy-btn');
+    expect(policyBtn).not.toBeNull();
+    policyBtn.click();
 
-    licenseLink.click();
     const legalOverlay = document.getElementById('legal-modal-overlay');
     expect(legalOverlay).not.toBeNull();
+    const activeTab = legalOverlay.querySelectorAll('.legal-tab-btn').find(b => b.classList.contains('active'));
+    expect(activeTab?.dataset?.tab).toBe('cookies');
+  });
+
+  it('legal modal contains only terms, privacy, and cookies tabs (no sales/license tab)', () => {
+    openLegalModal('terms');
+    const legalOverlay = document.getElementById('legal-modal-overlay');
+    expect(legalOverlay).not.toBeNull();
+
+    const tabs = legalOverlay.querySelectorAll('.legal-tab-btn').map(b => b.dataset.tab);
+    expect(tabs).toEqual(['terms', 'privacy', 'cookies']);
+    expect(legalOverlay.innerHTML).not.toContain('6502');
   });
 });

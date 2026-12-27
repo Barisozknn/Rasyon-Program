@@ -6,7 +6,6 @@
  */
 
 import { t } from '../../i18n.js';
-import { isUserPro } from '../../../core/licenseManager.js';
 
 // CHO havuzları: anahtar + fermentasyon hızı sınıfı (etiket/açıklama i18n'den)
 const CHO_POOLS = [
@@ -61,21 +60,6 @@ function poolRow(pool, kind, value, unit, maxVal) {
 }
 
 export function renderCNCPSFractionsPanel(result) {
-  if (!isUserPro()) {
-    return `
-      <div class="pro-locked-preview" style="text-align:center; padding:1.5rem 1rem; background:rgba(0,0,0,0.02); border:1px dashed var(--border); border-radius:12px;">
-        <div style="font-size:1.8rem; margin-bottom:0.4rem">🔒</div>
-        <h3 style="font-size:1.05rem; margin-bottom:0.3rem; color:var(--text-main)">${t('cncps.pro_title')}</h3>
-        <p style="font-size:0.85rem; color:var(--text-muted); max-width:480px; margin:0 auto 0.75rem auto; line-height:1.5">
-          ${t('cncps.pro_desc')}
-        </p>
-        <button class="btn btn-primary btn-sm" onclick="window.dispatchEvent(new CustomEvent('rasyon:quota-exceeded', { detail: { feature: 'science', message: '${t('pro.science_msg')}' } }))">
-          <i class="ti ti-crown"></i> ${t('cncps.unlock_pro')}
-        </button>
-      </div>
-    `;
-  }
-
   const sf = result?.cncpsSubFractions;
   if (!sf || !sf.cho || !sf.protein) {
     return `<div class="text-muted text-small">${t('cncps.no_data')}</div>`;

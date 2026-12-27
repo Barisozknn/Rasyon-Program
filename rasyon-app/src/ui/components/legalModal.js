@@ -1,9 +1,8 @@
 /**
  * RasyoMetri — Hukuki Bilgiler & Politikalar Modalı (legalModal.js)
  * 
- * Kullanım Koşulları (Veterinerlik Sorumluluk Reddi), Gizlilik & KVKK,
- * Çerez Politikası ve PRO Lisans İade Şartlarını sekmeli (tabbed)
- * modern bir arayüzle sunar.
+ * Kullanım Koşulları (Veterinerlik Sorumluluk Reddi), Gizlilik & KVKK
+ * ve Çerez Politikasını sekmeli (tabbed) modern bir arayüzle sunar.
  */
 
 import { t } from '../i18n.js';
@@ -43,7 +42,7 @@ function _escListener(e) {
 
 /**
  * Belirtilen sekme içeriğini HTML olarak üretir.
- * @param {'terms' | 'privacy' | 'cookies' | 'license'} tab
+ * @param {'terms' | 'privacy' | 'cookies'} tab
  * @returns {string}
  */
 function getTabContentHtml(tab) {
@@ -120,29 +119,8 @@ function getTabContentHtml(tab) {
             <div class="legal-storage-card">
               <div class="storage-tag storage-tag-essential">Zorunlu Teknik</div>
               <div class="storage-title"><i class="ti ti-adjustments"></i> LocalStorage</div>
-              <div class="storage-desc">Dil seçimi (TR/EN), koyu/açık tema ve çevrimdışı lisans önbelleğini tutar.</div>
+              <div class="storage-desc">Dil seçimi (TR/EN), koyu/açık tema ve uygulama tercihlerinizi tutar.</div>
             </div>
-          </div>
-        </div>
-      `;
-
-    case 'license':
-      return `
-        <div class="legal-content-section">
-          <h3>${escHtml(t('legal.license_title'))}</h3>
-          <p class="legal-lead">${escHtml(t('legal.license_intro'))}</p>
-
-          <div class="legal-callout legal-callout-danger">
-            <div class="legal-callout-header">
-              <i class="ti ti-receipt-refund"></i>
-              <strong>${escHtml(t('legal.license_refund_title'))}</strong>
-            </div>
-            <p>${escHtml(t('legal.license_refund_p'))}</p>
-          </div>
-
-          <div class="legal-block">
-            <h4><i class="ti ti-clock-check"></i> ${escHtml(t('legal.license_support_title'))}</h4>
-            <p>${escHtml(t('legal.license_support_p'))}</p>
           </div>
         </div>
       `;
@@ -154,13 +132,13 @@ function getTabContentHtml(tab) {
 
 /**
  * Hukuki metinler modalını açar.
- * @param {'terms' | 'privacy' | 'cookies' | 'license'} [initialTab='terms']
+ * @param {'terms' | 'privacy' | 'cookies'} [initialTab='terms']
  */
 export function openLegalModal(initialTab = 'terms') {
   if (typeof document === 'undefined') return;
   closeLegalModal();
 
-  let activeTab = ['terms', 'privacy', 'cookies', 'license'].includes(initialTab) ? initialTab : 'terms';
+  let activeTab = ['terms', 'privacy', 'cookies'].includes(initialTab) ? initialTab : 'terms';
 
   const overlay = document.createElement('div');
   overlay.className = 'legal-modal-overlay';
@@ -192,9 +170,6 @@ export function openLegalModal(initialTab = 'terms') {
         <button type="button" class="legal-tab-btn ${activeTab === 'cookies' ? 'active' : ''}" data-tab="cookies" role="tab">
           <i class="ti ti-cookie"></i> <span>${escHtml(t('legal.tab_cookies'))}</span>
         </button>
-        <button type="button" class="legal-tab-btn ${activeTab === 'license' ? 'active' : ''}" data-tab="license" role="tab">
-          <i class="ti ti-receipt-refund"></i> <span>${escHtml(t('legal.tab_license'))}</span>
-        </button>
       </div>
 
       <!-- Kaydırılabilir İçerik Alanı -->
@@ -206,7 +181,7 @@ export function openLegalModal(initialTab = 'terms') {
       <div class="legal-modal-footer">
         <div class="legal-footer-badge">
           <i class="ti ti-shield-check"></i>
-          <span>KVKK 6698 • GDPR • 6502 Tüketici Kanunu Uyumlu</span>
+          <span>KVKK 6698 • GDPR Uyumlu</span>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-footer-close-legal">
           ${escHtml(t('legal.close'))}

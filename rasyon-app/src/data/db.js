@@ -337,10 +337,6 @@ export async function feedGetById(id) {
  */
 export async function feedAdd(feed) {
   if (!feed.id) throw new Error('feedAdd: feed.id zorunludur');
-  if (typeof window !== 'undefined' && isUserFeed(feed)) {
-    const { assertBackendQuota } = await import('../core/backendBridge.js');
-    await assertBackendQuota('userFeeds', feed);
-  }
   const db = await getDB();
   // Kullanıcı yemleri senkron meta'sı alır (buluta gider); seed yemleri yerel kalır.
   const rec = isUserFeed(feed)
@@ -360,13 +356,6 @@ export async function feedAdd(feed) {
  */
 export async function feedPut(feed) {
   if (!feed.id) throw new Error('feedPut: feed.id zorunludur');
-  if (typeof window !== 'undefined' && isUserFeed(feed)) {
-    const existing = await feedGetById(feed.id);
-    if (!existing) {
-      const { assertBackendQuota } = await import('../core/backendBridge.js');
-      await assertBackendQuota('userFeeds', feed);
-    }
-  }
   const db = await getDB();
   const rec = isUserFeed(feed)
     ? withSyncMeta({ ...feed, _updatedAt: now() }, { scoped: false })
@@ -431,10 +420,6 @@ export async function animalProfileGetById(id) {
 }
 
 export async function animalProfileAdd(profile) {
-  if (typeof window !== 'undefined') {
-    const { assertBackendQuota } = await import('../core/backendBridge.js');
-    await assertBackendQuota('animalProfiles', profile);
-  }
   const db = await getDB();
   const rec = withSyncMeta({ ...profile, _createdAt: now() });
   await db.add('animalProfiles', rec);
@@ -445,14 +430,6 @@ export async function animalProfileAdd(profile) {
 }
 
 export async function animalProfilePut(profile) {
-  if (typeof window !== 'undefined') {
-    const all = await animalProfileGetAll();
-    const isNew = !profile.id || !all.some(p => p.id === profile.id);
-    if (isNew) {
-      const { assertBackendQuota } = await import('../core/backendBridge.js');
-      await assertBackendQuota('animalProfiles', profile);
-    }
-  }
   const db = await getDB();
   const rec = withSyncMeta({ ...profile, _updatedAt: now() });
   await db.put('animalProfiles', rec);
@@ -482,10 +459,6 @@ export async function rationGetById(id) {
 }
 
 export async function rationAdd(ration) {
-  if (typeof window !== 'undefined') {
-    const { assertBackendQuota } = await import('../core/backendBridge.js');
-    await assertBackendQuota('rations', ration);
-  }
   const db = await getDB();
   const rec = withSyncMeta({ ...ration, createdAt: ration.createdAt || now() });
   await db.add('rations', rec);
@@ -496,13 +469,6 @@ export async function rationAdd(ration) {
 }
 
 export async function rationPut(ration) {
-  if (typeof window !== 'undefined') {
-    const existing = ration.id ? await rationGetById(ration.id) : null;
-    if (!existing) {
-      const { assertBackendQuota } = await import('../core/backendBridge.js');
-      await assertBackendQuota('rations', ration);
-    }
-  }
   const db = await getDB();
   const rec = withSyncMeta({ ...ration });
   await db.put('rations', rec);
@@ -532,10 +498,6 @@ export async function herdGroupGetById(id) {
 }
 
 export async function herdGroupAdd(group) {
-  if (typeof window !== 'undefined') {
-    const { assertBackendQuota } = await import('../core/backendBridge.js');
-    await assertBackendQuota('herdGroups', group);
-  }
   const db = await getDB();
   const rec = withSyncMeta({ ...group, _createdAt: now() });
   await db.add('herdGroups', rec);
@@ -546,14 +508,6 @@ export async function herdGroupAdd(group) {
 }
 
 export async function herdGroupPut(group) {
-  if (typeof window !== 'undefined') {
-    const all = await herdGroupGetAll();
-    const isNew = !group.id || !all.some(g => g.id === group.id);
-    if (isNew) {
-      const { assertBackendQuota } = await import('../core/backendBridge.js');
-      await assertBackendQuota('herdGroups', group);
-    }
-  }
   const db = await getDB();
   const rec = withSyncMeta({ ...group, _updatedAt: now() });
   await db.put('herdGroups', rec);
@@ -584,10 +538,6 @@ export async function farmGetById(id) {
 }
 
 export async function farmAdd(farm) {
-  if (typeof window !== 'undefined') {
-    const { assertBackendQuota } = await import('../core/backendBridge.js');
-    await assertBackendQuota('farms', farm);
-  }
   const db = await getDB();
   const rec = withSyncMeta({ ...farm, _createdAt: now() }, { scoped: false });
   await db.add('farms', rec);
@@ -598,13 +548,6 @@ export async function farmAdd(farm) {
 }
 
 export async function farmPut(farm) {
-  if (typeof window !== 'undefined') {
-    const existing = farm.id ? await farmGetById(farm.id) : null;
-    if (!existing) {
-      const { assertBackendQuota } = await import('../core/backendBridge.js');
-      await assertBackendQuota('farms', farm);
-    }
-  }
   const db = await getDB();
   const rec = withSyncMeta({ ...farm, _updatedAt: now() }, { scoped: false });
   await db.put('farms', rec);
@@ -752,10 +695,6 @@ export async function priceHistorySnapshot(feeds, region = '', note = '') {
  * @param {object} obs - { profileId, date?, milkYield, milkFat?, milkProtein?, bcs?, dmiActual?, notes? }
  */
 export async function observationAdd(obs) {
-  if (typeof window !== 'undefined') {
-    const { assertBackendQuota } = await import('../core/backendBridge.js');
-    await assertBackendQuota('fieldObservations', obs);
-  }
   const db = await getDB();
   const rec = withSyncMeta({ ...obs, date: obs.date || now(), _createdAt: now() });
   await db.add('fieldObservations', rec);

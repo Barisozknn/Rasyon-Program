@@ -106,7 +106,7 @@ function createMockElement(tagName = 'div') {
       footerCloseBtn.id = 'btn-footer-close-legal';
       el.appendChild(footerCloseBtn);
 
-      ['terms', 'privacy', 'cookies', 'license'].forEach(tabName => {
+      ['terms', 'privacy', 'cookies'].forEach(tabName => {
         const tabBtn = createMockElement('button');
         tabBtn.classList.add('legal-tab-btn');
         tabBtn.dataset.tab = tabName;
@@ -219,8 +219,17 @@ describe('Legal Modal (legalModal.js)', () => {
   });
 
   it('opens modal on rasyon:open-legal-modal custom event', () => {
-    window.dispatchEvent(new CustomEvent('rasyon:open-legal-modal', { detail: { tab: 'license' } }));
+    window.dispatchEvent(new CustomEvent('rasyon:open-legal-modal', { detail: { tab: 'cookies' } }));
     const overlay = document.getElementById('legal-modal-overlay');
     expect(overlay).not.toBeNull();
+  });
+
+  it('does not expose removed license sales/refund tab and falls back to terms', () => {
+    openLegalModal('license');
+    const overlay = document.getElementById('legal-modal-overlay');
+    expect(overlay).not.toBeNull();
+    const tabBtns = overlay.querySelectorAll('.legal-tab-btn');
+    expect(tabBtns.map(b => b.dataset.tab)).toEqual(['terms', 'privacy', 'cookies']);
+    expect(overlay.innerHTML).not.toContain('data-tab="license"');
   });
 });

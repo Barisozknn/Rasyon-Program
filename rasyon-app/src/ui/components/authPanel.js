@@ -20,6 +20,29 @@ import { openLegalModal } from './legalModal.js';
 let _unsub = null;
 let _cooldownTimer = null;
 let _modalLock = Promise.resolve();
+let _onDismissAsGuest = null;
+
+const GUEST_MODE_KEY = 'rasyometri_guest_mode';
+
+export function isGuestModeDismissed() {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(GUEST_MODE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function markGuestModeDismissed() {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.setItem(GUEST_MODE_KEY, '1');
+  } catch { /* ignore */ }
+}
+
+export function clearGuestModeDismissed() {
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(GUEST_MODE_KEY);
+  } catch { /* ignore */ }
+}
 
 function checkAndTriggerOnboarding() {
   const syncUser = getSyncState()?.user;
@@ -30,14 +53,19 @@ function checkAndTriggerOnboarding() {
   }, 250);
 }
 
-function closeAuthModal() {
+function closeAuthModal({ asGuest = false } = {}) {
   if (_cooldownTimer) { clearInterval(_cooldownTimer); _cooldownTimer = null; }
   document.getElementById('auth-modal-overlay')?.remove();
   document.removeEventListener('keydown', _escHandler);
   if (_unsub) { _unsub(); _unsub = null; }
+  const cb = _onDismissAsGuest;
+  _onDismissAsGuest = null;
+  if (asGuest && typeof cb === 'function') {
+    cb();
+  }
 }
 
-function _escHandler(e) { if (e.key === 'Escape') closeAuthModal(); }
+function _escHandler(e) { if (e.key === 'Escape') closeAuthModal({ asGuest: true }); }
 
 const STATUS_ICON = {
   idle: 'ti-cloud', syncing: 'ti-refresh', synced: 'ti-cloud-check', pending: 'ti-clock', offline: 'ti-cloud-off', error: 'ti-alert-triangle',
@@ -84,14 +112,21 @@ async function _doOpenAuthModal(options = {}) {
     if (syncUser) user = { email: syncUser.email, id: syncUser.id };
   }
 
-  // Kullanıcı giriş yapmamışsa modal KESİNLİKLE ZORUNLUDUR (X butonu olamaz, dışarı tıklayarak veya ESC ile kapatılamaz).
-  const mandatory = options.mandatory === true || !user;
+  // Açılışta giriş zorunlu değildir — kullanıcı dilerse kapatabilir veya "Kaydolmadan Devam Et" seçebilir.
+  const mandatory = options.mandatory === true;
   const message = options.message || null;
 
   // Giriş ekranı açılırken arkada açık kalan tanıtım turu varsa kapat
   document.getElementById('onboarding-modal')?.remove();
 
   closeAuthModal();
+
+  if (!user) {
+    _onDismissAsGuest = () => {
+      markGuestModeDismissed();
+      checkAndTriggerOnboarding();
+    };
+  }
 
   const overlay = document.createElement('div');
   overlay.className = 'feed-modal-overlay auth-modal-overlay';
@@ -112,9 +147,7 @@ async function _doOpenAuthModal(options = {}) {
           ${mandatory ? '' : `<button class="auth-hero-close modal-close-btn" type="button" aria-label="${t('cloud.close')}"><i class="ti ti-x"></i></button>`}
         </div>
         <p class="auth-hero-desc">
-          ${mandatory
-            ? (t('cloud.mandatory_hero_desc') || 'Rasyon hazırlamak ve tüm analizlere erişmek için hesabınıza giriş yapın veya ücretsiz hesap oluşturun.')
-            : (t('cloud.optional_hero_desc') || 'Verilerinizi buluta yedekleyin, tüm cihazlarınızda rasyonlarınıza ve hayvan profillerinize anında erişin.')}
+          ${t('cloud.optional_hero_desc') || 'Verilerinizi buluta yedekleyin, tüm cihazlarınızda rasyonlarınıza erişin ve yapay zeka asistanını kullanın.'}
         </p>
       </div>
       <div class="feed-modal-body auth-modal-body" id="auth-modal-body"></div>
@@ -123,8 +156,8 @@ async function _doOpenAuthModal(options = {}) {
   document.body.appendChild(overlay);
 
   if (!mandatory) {
-    overlay.querySelector('.modal-close-btn')?.addEventListener('click', closeAuthModal);
-    overlay.addEventListener('click', (e) => { if (e.target === overlay) closeAuthModal(); });
+    overlay.querySelector('.modal-close-btn')?.addEventListener('click', () => closeAuthModal({ asGuest: !user }));
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) closeAuthModal({ asGuest: !user }); });
     document.addEventListener('keydown', _escHandler);
   }
 
@@ -209,11 +242,9 @@ function renderAccountView(body, user) {
         showToast('Kalan veriler buluta yükleniyor...', 'info');
         await syncNow();
         await signOut();
+        markGuestModeDismissed();
         showToast(t('cloud.logout_done'), 'info');
-        openAuthModal({
-          mandatory: true,
-          message: t('cloud.logout_mandatory_msg') || 'Oturumunuz kapatıldı. RasyoMetri\'yi kullanmaya devam etmek için lütfen hesabınıza tekrar giriş yapınız.'
-        });
+        closeAuthModal();
       } catch (err) {
         btn.disabled = false;
         btn.innerHTML = `<i class="ti ti-logout"></i> ${t('cloud.logout')}`;
@@ -239,11 +270,9 @@ function renderAccountView(body, user) {
       if (!confirm(t('cloud.delete_account_confirm'))) return;
       try {
         await deleteAccount();
+        markGuestModeDismissed();
         showToast(t('cloud.logout_done'), 'info');
-        openAuthModal({
-          mandatory: true,
-          message: t('cloud.delete_account_mandatory_msg') || 'Hesabınız silindi. RasyoMetri\'yi kullanmaya devam etmek için lütfen yeni bir hesap oluşturun.'
-        });
+        closeAuthModal();
       } catch (err) {
         showToast(t('cloud.err_generic') + err.message, 'error');
       }
@@ -351,6 +380,14 @@ function renderAuthForms(body) {
           <i class="ti ${isLogin ? 'ti-login' : 'ti-user-check'}"></i>
           <span>${isLogin ? t('cloud.login_btn') : t('cloud.signup_btn')}</span>
         </button>
+
+        <button type="button" class="btn btn-secondary auth-guest-btn" id="auth-continue-guest" style="width:100%; margin-top:0.65rem; padding:0.72rem; border-radius:10px; display:flex; align-items:center; justify-content:center; gap:0.45rem; font-weight:600;">
+          <i class="ti ti-arrow-right"></i>
+          <span>${t('cloud.continue_guest')}</span>
+        </button>
+        <div class="text-center text-muted" style="font-size:0.73rem; margin-top:0.35rem; line-height:1.4;">
+          ${t('cloud.continue_guest_hint')}
+        </div>
       </form>
 
       <div class="auth-legal-notice text-center text-muted mt-2" style="font-size:0.75rem; line-height:1.45; opacity:0.85;">
@@ -389,6 +426,10 @@ function renderAuthForms(body) {
       });
     });
 
+    body.querySelector('#auth-continue-guest')?.addEventListener('click', () => {
+      closeAuthModal({ asGuest: true });
+    });
+
     const form = body.querySelector('#auth-form');
     const msg = body.querySelector('#auth-msg');
     const submitBtn = body.querySelector('#auth-submit');
@@ -413,6 +454,7 @@ function renderAuthForms(body) {
       try {
         if (mode === 'login') {
           await signIn(email, password);
+          clearGuestModeDismissed();
           showToast(t('cloud.login_success'), 'success');
           closeAuthModal();
           checkAndTriggerOnboarding();
@@ -424,6 +466,7 @@ function renderAuthForms(body) {
             render();
             startCooldown(60);
           } else {
+            clearGuestModeDismissed();
             showToast(t('cloud.signup_success'), 'success');
             closeAuthModal();
             checkAndTriggerOnboarding();
@@ -572,6 +615,7 @@ function renderAuthForms(body) {
       otpMsg.innerHTML = '';
       try {
         await verifyOtp(pendingEmail, code, 'signup');
+        clearGuestModeDismissed();
         showToast(t('cloud.otp_success'), 'success');
         closeAuthModal();
         checkAndTriggerOnboarding();

@@ -19,10 +19,8 @@ import { getSyncState, onSyncStatus, syncNow } from '../../data/sync/syncManager
 import { resetSyncState } from '../../data/sync/syncEngine.js';
 import { reverseGeocode } from '../../core/weatherApi.js';   // denetim #19: koordinat → yer adı
 import { isCloudConfigured } from '../../data/auth.js';
-import { checkAiActivationStatus } from '../../core/aiService.js';
 import { showToast, escHtml } from '../utils.js';
 import { t, setLanguage } from '../i18n.js';
-import { updateAiTabUI } from '../app.js';
 import { openLegalModal } from './legalModal.js';
 
 const CLOUD_STATUS_ICON = { idle: 'ti-cloud', syncing: 'ti-refresh', synced: 'ti-cloud-check', pending: 'ti-clock', offline: 'ti-cloud-off', error: 'ti-alert-triangle' };
@@ -47,33 +45,6 @@ export async function renderSettingsPanel(container, state, options = {}) {
   const s = getSettings();
   const activeFarm = await getActiveFarm();
   const farmProfile = activeFarm || s.farm;
-  let syncUser = getSyncState()?.user;
-  if (!syncUser) {
-    const { getSupabaseClient } = await import('../../data/sync/supabaseClient.js');
-    const supabase = await getSupabaseClient();
-    if (supabase) {
-      const { data: sessionData } = await supabase.auth.getSession();
-      syncUser = sessionData?.session?.user || null;
-    }
-  }
-
-  // FAZ 24: Lisans ve Kota Durumu
-  const { fetchLicenseStatus, activateLicenseCode, triggerProModal } = await import('../../core/licenseManager.js');
-  const licState = await fetchLicenseStatus();
-  const isPro = Boolean(licState?.isPro);
-  const remainingDays = licState?.remainingDays || 0;
-  const daily = licState?.dailyUsage || {};
-  const isAiActive = isPro || (syncUser ? await checkAiActivationStatus() : false);
-  updateAiTabUI();
-
-  // 7 Günlük Deneme Kodu Kullanıldı mı Kontrolü (Aktivasyon sonrası kalıcı gizleme)
-  const userTrialKey = syncUser?.id ? `rasyometri_trial_used_${syncUser.id}` : null;
-  const userEmailKey = syncUser?.email ? `rasyometri_trial_used_email_${syncUser.email.toLowerCase().trim()}` : null;
-  const isTrialUsedInStorage = (userTrialKey && localStorage.getItem(userTrialKey) === 'true') ||
-                               (userEmailKey && localStorage.getItem(userEmailKey) === 'true') ||
-                               localStorage.getItem('rasyometri_trial_used') === 'true';
-  const isTrialUsedOnServer = Boolean(licState?.hasUsedTrial);
-  const showTrialNotice = !isTrialUsedInStorage && !isTrialUsedOnServer;
 
   container.innerHTML = `
     <!-- 📖 Sekme Yardımı -->
@@ -101,9 +72,9 @@ export async function renderSettingsPanel(container, state, options = {}) {
           <div class="form-group">
             <label>${t('settings.requirement_system')}</label>
             <select id="set-system">
-              <option value="NRC2001" ${s.science.system === 'NRC2001' || !isPro ? 'selected' : ''}>NRC 2001${isPro ? '' : ` (${t('pro.free_basic_engine')})`}</option>
-              <option value="NASEM2021" ${s.science.system === 'NASEM2021' && isPro ? 'selected' : ''}>NASEM 2021${isPro ? '' : ' (⭐ PRO)'}</option>
-              <option value="INRA2018" ${s.science.system === 'INRA2018' && isPro ? 'selected' : ''}>INRA 2018${isPro ? '' : ' (⭐ PRO)'}</option>
+              <option value="NRC2001" ${s.science.system === 'NRC2001' ? 'selected' : ''}>NRC 2001</option>
+              <option value="NASEM2021" ${s.science.system === 'NASEM2021' ? 'selected' : ''}>NASEM 2021</option>
+              <option value="INRA2018" ${s.science.system === 'INRA2018' ? 'selected' : ''}>INRA 2018</option>
             </select>
             <span class="hint">${t('settings.requirement_hint')}</span>
           </div>
@@ -119,8 +90,8 @@ export async function renderSettingsPanel(container, state, options = {}) {
           <div class="form-group">
             <label>${t('settings.calc_mode')}</label>
             <select id="set-calc-mode">
-              <option value="nrc" ${(s.science.calcMode || 'nrc') === 'nrc' || !isPro ? 'selected' : ''}>${t('settings.calc_mode_nrc')}${isPro ? '' : ` (${t('pro.free_badge')})`}</option>
-              <option value="cncps" ${s.science.calcMode === 'cncps' && isPro ? 'selected' : ''}>${t('settings.calc_mode_cncps')}${isPro ? '' : ' (⭐ PRO)'}</option>
+              <option value="nrc" ${(s.science.calcMode || 'nrc') === 'nrc' ? 'selected' : ''}>${t('settings.calc_mode_nrc')}</option>
+              <option value="cncps" ${s.science.calcMode === 'cncps' ? 'selected' : ''}>${t('settings.calc_mode_cncps')}</option>
             </select>
             <span class="hint">${t('settings.calc_mode_hint')}</span>
           </div>
@@ -239,101 +210,6 @@ export async function renderSettingsPanel(container, state, options = {}) {
         </div>
       </div>
 
-      <!-- Lisans ve Kota Yönetimi (FAZ 24 / Backend Dönüşümü) -->
-      <div class="card mt-2" id="license-management-card">
-        <div class="license-card-header">
-          <div class="card-title m-0" style="font-weight: 800; display:flex; align-items:center; gap:0.5rem;">
-            <i class="ti ti-crown" style="color: #f59e0b;"></i> ${t('pro.license_mgmt')}
-          </div>
-          <div class="license-pill ${isPro ? 'pro' : 'free'}">
-            ${isPro 
-              ? `<i class="ti ti-rosette-discount-check-filled"></i> ${t('pro.pro_active_days', { days: remainingDays })}` 
-              : `<i class="ti ti-circle"></i> ${t('pro.free_plan_badge')}`}
-          </div>
-        </div>
-
-        <div class="info-box">
-          ${isPro ? t('pro.pro_active_desc') : t('pro.free_plan_desc')}
-        </div>
-
-        <!-- Günlük Kullanım Sayaçları -->
-        <div class="quota-meters-grid">
-          <div class="quota-meter-item">
-            <div class="quota-meter-label">
-              <span><i class="ti ti-calculator"></i> ${t('pro.solver_meter_title')}</span>
-              <span>${isPro ? t('pro.unlimited') : `${daily.daily_solver_count || 0} / 3`}</span>
-            </div>
-            <div class="quota-meter-bar">
-              <div class="quota-meter-fill ${!isPro && (daily.daily_solver_count >= 3) ? 'danger' : ''}" 
-                   style="width: ${isPro ? '100%' : `${Math.min(100, ((daily.daily_solver_count || 0) / 3) * 100)}%`}"></div>
-            </div>
-            <div class="quota-meter-hint">
-              ${isPro ? t('pro.unlimited_solver_hint') : t('pro.solves_left', { count: Math.max(0, 3 - (daily.daily_solver_count || 0)) })}
-            </div>
-          </div>
-
-          <div class="quota-meter-item">
-            <div class="quota-meter-label">
-              <span><i class="ti ti-sparkles"></i> ${t('pro.ai_meter_title')}</span>
-              <span>${isPro ? `${daily.daily_ai_count || 0} / 30` : `${daily.daily_ai_count || 0} / 2`}</span>
-            </div>
-            <div class="quota-meter-bar">
-              <div class="quota-meter-fill ${((daily.daily_ai_count || 0) >= (isPro ? 30 : 2)) ? 'danger' : ''}" 
-                   style="width: ${Math.min(100, ((daily.daily_ai_count || 0) / (isPro ? 30 : 2)) * 100)}%"></div>
-            </div>
-            <div class="quota-meter-hint">
-              ${t('pro.questions_left', { count: Math.max(0, (isPro ? 30 : 2) - (daily.daily_ai_count || 0)) })}
-            </div>
-          </div>
-        </div>
-
-        <!-- Lisans Kodu Aktivasyon Formu -->
-        <div class="form-grid mt-2">
-          <div class="form-group full-width">
-            <label style="font-weight: 600; font-size: 0.88rem; margin-bottom: 0.4rem; display:block;">
-              <i class="ti ti-key"></i> ${t('pro.enter_code_title')}
-            </label>
-            ${showTrialNotice ? `
-              <div class="trial-promo-banner" id="trial-promo-banner">
-                <div class="trial-promo-content">
-                  <span class="trial-promo-icon"><i class="ti ti-gift"></i></span>
-                  <div class="trial-promo-text">
-                    <span class="trial-promo-title">${t('pro.trial_code_title')}</span>
-                    <strong class="trial-promo-code" id="trial-promo-code-val" title="${t('pro.trial_code_copy_hint')}">RASYOMETRİ7</strong>
-                  </div>
-                </div>
-                <button type="button" class="trial-promo-btn" id="btn-fill-trial-code" title="${t('pro.trial_code_fill_hint')}">
-                  <i class="ti ti-copy"></i> ${t('pro.trial_code_fill')}
-                </button>
-              </div>
-            ` : ''}
-            <div style="display:flex; gap:0.5rem;">
-              <input type="text" id="license-code-input" placeholder="${t('pro.code_ph')}" style="flex:1" ${!syncUser ? 'disabled' : ''} />
-              <button class="btn btn-primary" id="btn-activate-license" ${!syncUser ? 'disabled' : ''}>
-                <i class="ti ti-bolt"></i> ${t('pro.activate_btn')}
-              </button>
-            </div>
-            <div class="text-small text-muted mt-1">
-              ${!syncUser ? t('pro.login_req_license') : t('pro.stacking_hint')}
-            </div>
-          </div>
-        </div>
-
-        <!-- Paketler & İletişim Butonu -->
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--border);">
-          <div style="font-size:0.85rem; color:var(--text-muted); display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
-            <span>${t('pro.packages_summary')}</span>
-            <span>·</span>
-            <a href="#" id="settings-license-terms-link" style="color:var(--text-muted); text-decoration:underline; font-size:0.8rem; display:inline-flex; align-items:center; gap:3px;">
-              <i class="ti ti-shield-check"></i> ${t('legal.license_link_text')}
-            </a>
-          </div>
-          <button class="btn btn-outline-primary btn-sm" id="btn-open-pricing-modal">
-            <i class="ti ti-shopping-cart"></i> ${t('pro.explore_packages_btn')}
-          </button>
-        </div>
-      </div>
-
       <!-- Hesap & Bulut (FAZ 16.10) -->
       <div class="card mt-2" id="cloud-settings-card">
         <div class="card-title"><i class="ti ti-cloud"></i> ${t('cloud.settings_title')}</div>
@@ -355,9 +231,9 @@ export async function renderSettingsPanel(container, state, options = {}) {
               <i class="ti ti-mail-fast"></i>
             </div>
             <div class="contact-hero-content">
-              <div class="contact-hero-heading">${t('settings.contact_hero_heading') || 'Sorularınız, lisans talepleriniz veya önerileriniz için buradayız.'}</div>
+              <div class="contact-hero-heading">${t('settings.contact_hero_heading') || 'Sorularınız, teknik destek veya önerileriniz için buradayız.'}</div>
               <p class="contact-hero-text">
-                ${t('settings.contact_desc') || 'Teknik destek, PRO lisans satın alma, sürü entegrasyonu veya yeni özellik önerileriniz için ekibimizle doğrudan iletişime geçebilirsiniz.'}
+                ${t('settings.contact_desc') || 'Teknik destek, sürü entegrasyonu, hata bildirimi veya yeni özellik önerileriniz için ekibimizle doğrudan iletişime geçebilirsiniz.'}
               </p>
             </div>
           </div>
@@ -384,9 +260,6 @@ export async function renderSettingsPanel(container, state, options = {}) {
                 <i class="ti ti-category-2"></i> ${t('settings.contact_quick_topics') || 'Hızlı İletişim Şablonları'}:
               </div>
               <div class="contact-topics-grid">
-                <a href="mailto:rasyometri@gmail.com?subject=RasyoMetri%20PRO%20Lisans%20Talebi&body=Merhaba,%20RasyoMetri%20PRO%20lisans%C4%B1%20sat%C4%B1n%20almak%20ve%20detaylar%C4%B1%20%C3%B6%C4%9Frenmek%20istiyorum." class="contact-topic-chip">
-                  <i class="ti ti-star"></i> <span>${t('settings.contact_topic_pro') || 'PRO Lisans Talebi'}</span>
-                </a>
                 <a href="mailto:rasyometri@gmail.com?subject=RasyoMetri%20Teknik%20Destek%20Talebi&body=Merhaba,%20RasyoMetri%20kullan%C4%B1rken%20kar%C5%9F%C4%B1la%C5%9Ft%C4%B1%C4%9F%C4%B1m%20durum%20veya%20yard%C4%B1m%20istedi%C4%9Fim%20konu%20%C5%9Fu%20%C5%9Fekildedir:" class="contact-topic-chip">
                   <i class="ti ti-tool"></i> <span>${t('settings.contact_topic_support') || 'Teknik Destek'}</span>
                 </a>
@@ -444,7 +317,6 @@ export async function renderSettingsPanel(container, state, options = {}) {
 
   const systemSelect = container.querySelector('#set-system');
   const descBox = container.querySelector('#system-desc');
-  const calcModeSelect = container.querySelector('#set-calc-mode');
 
   function refreshDesc() {
     const infoMap = getSystemInfo();
@@ -453,163 +325,7 @@ export async function renderSettingsPanel(container, state, options = {}) {
   }
   refreshDesc();
 
-  systemSelect.addEventListener('change', () => {
-    if (!isPro && systemSelect.value !== 'NRC2001') {
-      triggerProModal({
-        feature: 'science',
-        title: t('pro.science_title'),
-        message: t('pro.science_msg'),
-      });
-      systemSelect.value = 'NRC2001';
-    }
-    refreshDesc();
-  });
-
-  if (calcModeSelect) {
-    calcModeSelect.addEventListener('change', () => {
-      if (!isPro && calcModeSelect.value === 'cncps') {
-        triggerProModal({
-          feature: 'science',
-          title: t('pro.science_title'),
-          message: t('pro.science_msg'),
-        });
-        calcModeSelect.value = 'nrc';
-      }
-    });
-  }
-
-  // ── Lisans Aktivasyonu & Paket Modal (FAZ 24) ──
-  const btnActivateLicense = container.querySelector('#btn-activate-license');
-  const inputLicenseCode = container.querySelector('#license-code-input');
-  const btnOpenPricingModal = container.querySelector('#btn-open-pricing-modal');
-  const btnFillTrial = container.querySelector('#btn-fill-trial-code');
-  const trialChip = container.querySelector('#trial-promo-code-val');
-
-  const fillTrialCode = () => {
-    if (inputLicenseCode) {
-      if (!syncUser) {
-        showToast(t('pro.trial_login_req'), 'warning');
-        openAuthModal();
-        return;
-      }
-      inputLicenseCode.value = 'RASYOMETRİ7';
-      inputLicenseCode.focus();
-      inputLicenseCode.select();
-      showToast(t('pro.trial_code_filled'), 'info');
-    }
-  };
-
-  if (btnFillTrial) {
-    btnFillTrial.addEventListener('click', fillTrialCode);
-  }
-  if (trialChip) {
-    trialChip.addEventListener('click', fillTrialCode);
-  }
-
-  if (inputLicenseCode) {
-    inputLicenseCode.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        btnActivateLicense?.click();
-      }
-    });
-  }
-
-  if (btnOpenPricingModal) {
-    btnOpenPricingModal.addEventListener('click', () => {
-      triggerProModal();
-    });
-  }
-
-  const linkLicenseTerms = container.querySelector('#settings-license-terms-link');
-  if (linkLicenseTerms) {
-    linkLicenseTerms.addEventListener('click', (e) => {
-      e.preventDefault();
-      openLegalModal('license');
-    });
-  }
-
-  if (btnActivateLicense) {
-    btnActivateLicense.addEventListener('click', async () => {
-      const code = inputLicenseCode.value.trim();
-      if (!code) return;
-      
-      btnActivateLicense.disabled = true;
-      btnActivateLicense.innerHTML = '<i class="ti ti-loader-2 ti-spin"></i>';
-      
-      const normCode = code.toLocaleUpperCase('tr-TR').replace(/İ/g, 'I').replace(/\s+/g, '');
-      const isTrialCode = (normCode === 'RASYOMETRI7');
-
-      const markTrialUsedAndHide = () => {
-        const uid = syncUser?.id;
-        const email = syncUser?.email;
-        try {
-          if (uid) localStorage.setItem(`rasyometri_trial_used_${uid}`, 'true');
-          if (email) localStorage.setItem(`rasyometri_trial_used_email_${email.toLowerCase().trim()}`, 'true');
-          localStorage.setItem('rasyometri_trial_used', 'true');
-        } catch (e) {}
-        const banner = container.querySelector('#trial-promo-banner');
-        if (banner) {
-          banner.style.opacity = '0';
-          banner.style.transform = 'scale(0.96)';
-          banner.style.transition = 'all 0.3s ease';
-          setTimeout(() => banner.remove(), 300);
-        }
-      };
-
-      try {
-        const result = await activateLicenseCode(code);
-        if (result.success) {
-          if (isTrialCode) {
-            markTrialUsedAndHide();
-          }
-          showToast(result.message, 'success');
-          // Paneli güncel bilgilerle yeniden render et
-          renderSettingsPanel(container, state, options);
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('rasyon:license-activated', { detail: result }));
-          }
-        } else {
-          // Eğer bu deneme kodu daha önce bu hesapta/e-postada kullanılmışsa veya deneme kodu kullanılmış hatası verirse alanı hemen kaldır
-          const isTrialAlreadyUsedError = isTrialCode && (
-            Boolean(result?.isTrialAlreadyUsed) ||
-            Boolean(result?.message && (
-              result.message.includes('daha önce') ||
-              result.message.includes('kullanılmış') ||
-              result.message.includes('kullandınız') ||
-              result.message.includes('already used') ||
-              result.message.includes('already redeemed') ||
-              result.message.includes('deneme kodu')
-            ))
-          );
-
-          if (isTrialAlreadyUsedError) {
-            markTrialUsedAndHide();
-          }
-          showToast(result.message || t('pro.invalid_code'), 'error');
-          btnActivateLicense.disabled = false;
-          btnActivateLicense.innerHTML = `<i class="ti ti-bolt"></i> ${t('pro.activate_btn')}`;
-        }
-      } catch (err) {
-        console.error('License Activation error:', err);
-        showToast(err.message || t('pro.activation_failed'), 'error');
-        btnActivateLicense.disabled = false;
-        btnActivateLicense.innerHTML = `<i class="ti ti-bolt"></i> ${t('pro.activate_btn')}`;
-      }
-    });
-
-    const onTrialUsedGlobal = () => {
-      const banner = container.querySelector('#trial-promo-banner');
-      if (banner) {
-        banner.style.opacity = '0';
-        banner.style.transform = 'scale(0.96)';
-        banner.style.transition = 'all 0.3s ease';
-        setTimeout(() => banner.remove(), 300);
-      }
-    };
-    window.addEventListener('rasyon:trial-already-used', onTrialUsedGlobal);
-  }
-
+  systemSelect.addEventListener('change', refreshDesc);
 
   // ── Hesap & Bulut (FAZ 16.10) ──
   const cloudCard = container.querySelector('#cloud-settings-card');

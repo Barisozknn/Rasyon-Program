@@ -7,9 +7,6 @@
 
 import * as XLSX from 'xlsx-js-style';
 import { getSettings } from '../data/settings.js';
-import { getSupabaseClient } from '../data/sync/supabaseClient.js';
-import { triggerProModal } from '../core/licenseManager.js';
-import { t } from '../ui/i18n.js';
 
 const STAGE_LABELS = {
   tr: { early: 'Erken Laktasyon', mid: 'Orta Laktasyon', late: 'Geç Laktasyon', far_off: 'Kuru — Far-off', close_up: 'Yakın Kuru — Close-up (Anyonik)' },
@@ -314,97 +311,6 @@ export function generateRationExcel({ animal, result }) {
 
   return wb;
 }
-function triggerBlobDownload(blob, filename) {
-  if (typeof window === 'undefined' || !window.document) return;
-  const url = window.URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  window.URL.revokeObjectURL(url);
-}
-
-async function requestBackendExcel(payload, defaultFilename) {
-  const supabase = await getSupabaseClient();
-  if (!supabase) {
-    throw new Error('Excel ihracatı için internet ve bulut bağlantısı gereklidir.');
-  }
-
-  // Kullanıcı oturum kontrolü (Giriş yapmamış kullanıcı Excel raporu alamaz)
-  const { getSession } = await import('../data/auth.js');
-  const session = await getSession().catch(() => null);
-  if (!session?.user) {
-    const { openAuthModal } = await import('../ui/components/authPanel.js');
-    const { showToast } = await import('../ui/utils.js');
-    showToast('Excel raporu alabilmek için lütfen hesabınıza giriş yapınız.', 'warn');
-    openAuthModal({
-      mandatory: true,
-      message: 'Excel raporu indirebilmek için lütfen hesabınıza giriş yapın veya ücretsiz kayıt olun.'
-    });
-    throw new Error('Excel raporu alabilmek için hesap girişi zorunludur.');
-  }
-
-  const { data, error } = await supabase.functions.invoke('export-excel', {
-    body: payload,
-  });
-
-  if (error) {
-    const errorMsg = error.message || '';
-    if (error.status === 401 || errorMsg.includes('AUTH_REQUIRED')) {
-      const { openAuthModal } = await import('../ui/components/authPanel.js');
-      const { showToast } = await import('../ui/utils.js');
-      showToast('Excel raporu alabilmek için lütfen hesabınıza giriş yapınız.', 'warn');
-      openAuthModal({
-        mandatory: true,
-        message: 'Oturum süreniz dolmuş veya giriş yapılmamış. Excel raporu alabilmek için lütfen hesabınıza giriş yapınız.'
-      });
-      throw new Error('Excel raporu alabilmek için hesap girişi zorunludur.');
-    }
-    if (error.status === 403 || errorMsg.includes('PRO_REQUIRED')) {
-      triggerProModal({
-        feature: 'excel',
-        title: t('pro.excel_title'),
-        message: t('pro.excel_msg'),
-      });
-      throw new Error(t('pro.excel_msg') || 'Excel ihracatı PRO lisans gerektirir.');
-    }
-    throw new Error(errorMsg || 'Excel oluşturulamadı.');
-  }
-
-  let blob = null;
-  const mimeType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-
-  if (data?.base64) {
-    const binary = atob(data.base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    blob = new Blob([bytes], { type: mimeType });
-  } else if (data instanceof Blob) {
-    blob = data;
-  } else if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
-    blob = new Blob([data], { type: mimeType });
-  } else if (typeof data === 'string') {
-    try {
-      const binary = atob(data);
-      const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      blob = new Blob([bytes], { type: mimeType });
-    } catch (_) {
-      const buf = new Uint8Array(data.length);
-      for (let i = 0; i < data.length; i++) buf[i] = data.charCodeAt(i) & 0xff;
-      blob = new Blob([buf], { type: mimeType });
-    }
-  }
-
-  if (blob) {
-    triggerBlobDownload(blob, defaultFilename);
-    return;
-  }
-
-  throw new Error('Sunucudan geçersiz Excel yanıtı alındı.');
-}
 
 export function generateTmrExcel(tmrResults, lang = 'tr') {
   const isEn = lang === 'en';
@@ -486,44 +392,33 @@ export function generateStockExcel(stockData, lang = 'tr') {
 }
 
 /**
- * Stok takibi verilerini Excel'e aktarır.
+ * Stok takibi verilerini doğrudan tarayıcıda renkli Excel olarak indirir.
  * @param {Array} stockData 
  */
 export async function downloadStockReportExcel(stockData, filename) {
   const lang = getSettings().language === 'en' ? 'en' : 'tr';
   const name = filename || `Stok_Raporu_${new Date().toISOString().split('T')[0]}.xlsx`;
-  await requestBackendExcel({
-    type: 'stock',
-    stockData,
-    lang,
-  }, name);
+  const wb = generateStockExcel(stockData, lang);
+  XLSX.writeFile(wb, name);
 }
 
 /**
- * Rasyon raporunu Excel olarak indirir (Sunucu tarafında renkli & zebra stiliyle).
+ * Rasyon raporunu doğrudan tarayıcıda renkli & zebra stiliyle Excel olarak indirir.
  */
 export async function downloadRationExcel({ animal, result, filename }) {
-  const lang = getSettings().language === 'en' ? 'en' : 'tr';
   const name = filename || `rasyon_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  await requestBackendExcel({
-    type: 'ration',
-    animal,
-    result,
-    lang,
-  }, name);
+  const wb = generateRationExcel({ animal, result });
+  XLSX.writeFile(wb, name);
 }
 
 /**
- * Günlük Yükleme (TMR) İhtiyacı tablosunu Excel olarak indirir.
+ * Günlük Yükleme (TMR) İhtiyacı tablosunu doğrudan tarayıcıda Excel olarak indirir.
  */
 export async function downloadTmrExcel(results, filename) {
   const lang = getSettings().language === 'en' ? 'en' : 'tr';
   const name = filename || `tmr_ihtiyaci_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  await requestBackendExcel({
-    type: 'tmr',
-    tmrResults: results,
-    lang,
-  }, name);
+  const wb = generateTmrExcel(results, lang);
+  XLSX.writeFile(wb, name);
 }
 
 

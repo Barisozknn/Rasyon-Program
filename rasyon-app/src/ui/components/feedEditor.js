@@ -328,23 +328,6 @@ export function openFeedDetail(feed) {
 
 export async function openFeedEditor(feed, mode = 'new', onSave) {
   const isEdit = mode === 'edit';
-  if (!isEdit) {
-    const { isUserPro, triggerProModal, getQuotaMessage, getQuotaTitle } = await import('../../core/licenseManager.js');
-    if (!isUserPro()) {
-      const { feedGetAll } = await import('../../data/db.js');
-      const all = await feedGetAll();
-      const customCount = all.filter(f => (f.source === 'user' || f.source === 'custom' || String(f.id).startsWith('user_') || String(f.id).startsWith('custom_')) && !f.deletedAt).length;
-      if (customCount >= 3) {
-        triggerProModal({
-          feature: 'feed',
-          title: getQuotaTitle('userFeeds'),
-          message: getQuotaMessage('userFeeds', customCount),
-        });
-        return;
-      }
-    }
-  }
-
   const title = isEdit ? t('fe.edit_title', { name: escHtml(feed?.name || '') }) : t('fe.new_title');
   const current = feed || { category: 'roughage' };
 
@@ -471,20 +454,6 @@ async function handleSave(current, isEdit, onSave) {
       saved = await updateFeed(current.id, data);
       showToast(t('fe.updated', { name: saved.name }), 'success');
     } else {
-      const { isUserPro, triggerProModal, getQuotaMessage, getQuotaTitle } = await import('../../core/licenseManager.js');
-      if (!isUserPro()) {
-        const { feedGetAll } = await import('../../data/db.js');
-        const all = await feedGetAll();
-        const customCount = all.filter(f => (f.source === 'user' || f.source === 'custom' || String(f.id).startsWith('user_') || String(f.id).startsWith('custom_')) && !f.deletedAt).length;
-        if (customCount >= 3) {
-          triggerProModal({
-            feature: 'feed',
-            title: getQuotaTitle('userFeeds'),
-            message: getQuotaMessage('userFeeds', customCount),
-          });
-          return;
-        }
-      }
       data.id = `user_${newId()}`;   // küresel benzersiz (cihazlar arası senkron-güvenli)
       data.source = 'user';
       saved = await addCustomFeed(data);
@@ -493,10 +462,8 @@ async function handleSave(current, isEdit, onSave) {
     closeModal();
     if (typeof onSave === 'function') await onSave(saved);
   } catch (err) {
-    if (err.message && !err.message.includes('KOTA_ASILDI')) {
-      errEl.textContent = t('fe.save_err') + (err.message || err);
-      errEl.style.display = 'block';
-    }
+    errEl.textContent = t('fe.save_err') + (err.message || err);
+    errEl.style.display = 'block';
   }
 }
 
