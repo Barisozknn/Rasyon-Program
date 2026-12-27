@@ -281,6 +281,12 @@ export function checkAndDownloadNativeOtaUpdate() {
         return { status: 'up-to-date', currentVersion: runningVersion };
       }
 
+      // Kurulu APK sürümü sunucudaki OTA sürümünden yüksekse (Capgo builtinMinimum
+      // kilidi sürüm düşürmeyi reddeder) indirme hatası vermek yerine güncel say.
+      if (compareSemver(manifest.version, nativeVersion) < 0) {
+        return { status: 'up-to-date', currentVersion: runningVersion };
+      }
+
       // Aynı sürüm zaten önceden indirilmiş mi kontrol et
       const listed = await CapacitorUpdater.list();
       const existing = listed.bundles.find(

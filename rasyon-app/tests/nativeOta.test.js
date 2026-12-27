@@ -146,9 +146,12 @@ describe('Native OTA Güncelleyici & Manifest Doğrulama', () => {
 });
 
 describe('Capacitor 9 & Vercel OTA Yapılandırma Bütünlüğü', () => {
-  it('package.json sürümü >= 1.0.0 ve build:ota + cap:sync komutları mevcut', () => {
+  it('package.json ve package-lock.json sürümleri eşleşir (>= 1.1.0) ve build:ota + cap:sync komutları mevcut', () => {
     const pkg = JSON.parse(readFileSync(resolve(APP_ROOT, 'package.json'), 'utf8'));
-    expect(compareSemver(pkg.version, '1.0.0')).toBeGreaterThanOrEqual(0);
+    const lock = JSON.parse(readFileSync(resolve(APP_ROOT, 'package-lock.json'), 'utf8'));
+    expect(compareSemver(pkg.version, '1.1.0')).toBeGreaterThanOrEqual(0);
+    expect(lock.version).toBe(pkg.version);
+    expect(lock.packages?.['']?.version).toBe(pkg.version);
     expect(pkg.scripts['build:ota']).toContain('generate-ota-bundle.mjs');
     expect(pkg.scripts['cap:sync']).toContain('cap sync android');
   });
