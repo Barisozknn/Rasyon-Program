@@ -173,6 +173,56 @@ export function interpretFeedCostPerLiter(cost_tl) {
   return              { level: 'high',           label: 'Yüksek',    message: 'Yem ekonomisi gözden geçirilmeli' };
 }
 
+/**
+ * Kaydedilmiş bir rasyon sonucunun günlük yem maliyetini güncel yem fiyatlarıyla
+ * yeniden hesaplar (Ana Sayfa ve Çiftlik Paneli tek hesaplama kaynağı).
+ *
+ * @param {object} rationResult - Kaydedilmiş `ration.result` nesnesi
+ * @param {Array<object>} feeds - Güncel yem veritabanı listesi
+ * @returns {{ totalCost: number, itemCosts: Map<object, number> }}
+ */
+export function recalcLiveRationCost(rationResult, feeds = []) {
+  const items = rationResult?.items;
+  const itemCosts = new Map();
+  if (!Array.isArray(items) || items.length === 0) {
+    return { totalCost: Number(rationResult?.totalCost) || 0, itemCosts };
+  }
+
+  const feedMap = new Map();
+  for (const f of feeds || []) {
+    if (f?.id) feedMap.set(f.id, f);
+  }
+
+  let totalCost = 0;
+  for (const item of items) {
+    const fId = item.id || item.feedId;
+    const currentFeed = fId ? feedMap.get(fId) : null;
+    let cost = Number(item.costPerDay);
+
+    if (
+      currentFeed &&
+      currentFeed.pricePerTon != null &&
+      Number.isFinite(Number(currentFeed.pricePerTon))
+    ) {
+      const currentPrice = Math.max(0, Number(currentFeed.pricePerTon));
+      const dmPct = Number(currentFeed.dm);
+      const dmFraction = (Number.isFinite(dmPct) && dmPct > 0 ? dmPct : 90) / 100;
+      const dmKg = Number(item.dmKg);
+      if (Number.isFinite(dmKg)) {
+        cost = (dmKg * (currentPrice / 1000)) / dmFraction;
+      } else if (Number.isFinite(Number(item.asFedKg))) {
+        cost = Number(item.asFedKg) * (currentPrice / 1000);
+      }
+    }
+
+    if (!Number.isFinite(cost)) cost = 0;
+    itemCosts.set(item, cost);
+    totalCost += cost;
+  }
+
+  return { totalCost, itemCosts };
+}
+
 // ─── Yardımcı ────────────────────────────────────────────────────────────────
 
 function round(v, d = 2) {

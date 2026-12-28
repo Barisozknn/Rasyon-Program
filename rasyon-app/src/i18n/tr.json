@@ -37,7 +37,7 @@
     "input_placeholder": "Yapay zekaya soru sorun...",
     "chats_title": "Sohbetler",
     "chat_title": "Sohbet",
-    "daily_quota": "Günlük AI Kotası: <strong>{count} / {limit}</strong> ({remaining} kaldı)",
+    "daily_quota": "Günlük AI Kotası: {count} / {limit} ({remaining} kaldı)",
     "voice_typing": "Sesli Yazma",
     "quota_err_title": "Günlük Yapay Zeka Soru Sınırınız Doldu",
     "quota_err_msg": "🔒 **Günlük Yapay Zeka Soru Sınırınız Doldu.**\n\nKullanıcı başına günlük 10 soru hakkınız bulunmaktadır. Soru hakkınız yarın otomatik olarak yenilenecektir.",

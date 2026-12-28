@@ -37,7 +37,7 @@
     "input_placeholder": "Ask the AI a question...",
     "chats_title": "Chats",
     "chat_title": "Chat",
-    "daily_quota": "Daily AI Quota: <strong>{count} / {limit}</strong> ({remaining} left)",
+    "daily_quota": "Daily AI Quota: {count} / {limit} ({remaining} left)",
     "voice_typing": "Voice Typing",
     "quota_err_title": "Daily AI Question Limit Reached",
     "quota_err_msg": "🔒 **Daily AI Question Limit Reached.**\n\nEach user has 10 AI questions per day. Your quota will automatically reset tomorrow.",

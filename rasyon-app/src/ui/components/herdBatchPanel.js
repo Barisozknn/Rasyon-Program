@@ -8,7 +8,7 @@
 import { animalProfileGetAll, herdGroupGetAll, animalProfilePut, rationGetAll, getActiveFarmId, farmGetById, farmPut } from '../../data/db.js';
 import { getAllFeeds, FEED_CATEGORIES, feedMatchesQuery } from '../../data/feedService.js';
 import { optimizeViaWorker, optimizeHerdViaWorker } from '../../solver/glpkWorker.js';
-import { calcEconomics } from '../../core/economics.js';
+import { calcEconomics, recalcLiveRationCost } from '../../core/economics.js';
 import { getSettings } from '../../data/settings.js';
 import { showToast, showLoading, updateLoadingProgress, escHtml } from '../utils.js';
 import { t, feedDisplayName } from '../i18n.js';
@@ -159,6 +159,13 @@ export async function renderHerdBatchPanel(container, state) {
     });
   });
 
+  container.querySelector('#batch-milk-price')?.addEventListener('change', (e) => {
+    const val = Number(e.target.value);
+    if (Number.isFinite(val) && val > 0 && state?.economics) {
+      state.economics.milkPrice_tl = val;
+    }
+  });
+
   container.querySelector('#btn-batch-optimize').addEventListener('click', () =>
     runBatchOptimization(container, state, profiles, groups)
   );
@@ -291,6 +298,9 @@ function renderHerdResults(el, res) {
 async function runBatchOptimization(container, state, profiles, groups) {
   const filterGroupId = container.querySelector('#batch-group-filter').value;
   const milkPrice = +container.querySelector('#batch-milk-price').value || 18;
+  if (state?.economics && Number.isFinite(milkPrice) && milkPrice > 0) {
+    state.economics.milkPrice_tl = milkPrice;
+  }
 
   const targetProfiles = filterGroupId
     ? profiles.filter(p => p.groupId === filterGroupId)
@@ -328,30 +338,28 @@ async function runBatchOptimization(container, state, profiles, groups) {
            return { profile, result: null, economics: null, groupName: '', groupSize: 1, error: t('herd.ration_data_missing') };
         }
 
-        // Yeniden optimize etmek yerine kaydedilmiş reçeteyi güncel maliyetlerle klonla
+        // Yeniden optimize etmek yerine kaydedilmiş reçeteyi güncel maliyetlerle klonla (Ana Sayfa ile tek hesap)
         const clonedResult = JSON.parse(JSON.stringify(ration.result));
-        let updatedTotalCost = 0;
-        
+        const liveCostInfo = recalcLiveRationCost(clonedResult, allFeeds);
+        const updatedTotalCost = liveCostInfo.totalCost;
         if (clonedResult.items && Array.isArray(clonedResult.items)) {
-           clonedResult.items.forEach(item => {
-              const currentFeed = allFeeds.find(f => f.id === (item.id || item.feedId));
-              if (currentFeed && currentFeed.pricePerTon) {
-                 const currentPrice = Number(currentFeed.pricePerTon);
-                 const dmFraction = (Number(currentFeed.dm) || 90) / 100;
-                 item.costPerDay = (item.dmKg * (currentPrice / 1000)) / dmFraction;
-              }
-              updatedTotalCost += item.costPerDay;
-           });
-           clonedResult.totalCost = updatedTotalCost;
+          clonedResult.items.forEach(item => {
+            if (liveCostInfo.itemCosts.has(item)) {
+              item.costPerDay = liveCostInfo.itemCosts.get(item);
+            }
+          });
+          clonedResult.totalCost = updatedTotalCost;
         }
 
         const groupName = groups.find(g => g.id === profile.groupId)?.name ?? '—';
         const groupSize = groups.find(g => g.id === profile.groupId)?.animalCount ?? 1;
         const economics = calcEconomics({
-          milkYield_kg: profile.milkYield,
+          milkYield_kg: profile.milkYield ?? 0,
           milkPrice_tl: milkPrice,
           feedCost_tl_day: updatedTotalCost,
           dmi_kg: clonedResult.dmi?.achieved_kg || 0,
+          milkFat_pct: profile.milkFat,
+          milkProtein_pct: profile.milkProtein,
           herdSize: groupSize,
         });
 

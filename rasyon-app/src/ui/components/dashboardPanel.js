@@ -12,13 +12,13 @@ import {
   herdGroupGetAll,
   observationGetAll,
   rationGetAll,
-  feedGetAll,
   getActiveFarmId,
   farmGetById,
   compareObservationsDesc,
   compareObservationsAsc
 } from '../../data/db.js';
-import { calcEconomics } from '../../core/economics.js';
+import { getAllFeeds } from '../../data/feedService.js';
+import { calcEconomics, recalcLiveRationCost } from '../../core/economics.js';
 import { calcLinearTrend } from '../../core/observationAnalysis.js';
 import { interpretDCAD } from '../../core/dcad.js';
 import { getSettings } from '../../data/settings.js';
@@ -54,7 +54,7 @@ export async function renderDashboardPanel(container, state, options = {}) {
     herdGroupGetAll().catch(() => []),
     observationGetAll().catch(() => []),
     rationGetAll().catch(() => []),
-    feedGetAll().catch(() => [])
+    getAllFeeds().catch(() => [])
   ]);
 
   // observationGetAll() IndexedDB primary-key (ekleme) sırasında döner —
@@ -125,16 +125,19 @@ export async function renderDashboardPanel(container, state, options = {}) {
       if (p.targetRationId) {
         const ration = rations.find(r => r.id === p.targetRationId);
         if (ration && ration.result?.feasible) {
+          // Güncel yem fiyatlarıyla canlı maliyet (Çiftlik Paneli ile birebir aynı hesap)
+          const liveCostInfo = recalcLiveRationCost(ration.result, feeds);
+          const liveTotalCost = liveCostInfo.totalCost;
           const econ = calcEconomics({
             milkYield_kg: p.milkYield ?? 0,
             milkPrice_tl: milkPrice,
-            feedCost_tl_day: ration.result.totalCost ?? 0,
+            feedCost_tl_day: liveTotalCost,
             dmi_kg: ration.result.dmi?.achieved_kg ?? 0,
             milkFat_pct: p.milkFat,
             milkProtein_pct: p.milkProtein,
-            herdSize: 1
+            herdSize: groupSize
           });
-          totalAssignedDailyIOFC += econ.daily.iofc_tl * groupSize;
+          totalAssignedDailyIOFC += econ.herd.dailyIOFC_tl;
           totalAssignedMilkYield += (p.milkYield ?? 0) * groupSize;
           totalAssignedECM += econ.daily.ecm_kg * groupSize;
           totalAssignedDMI += econ.daily.dmi_kg * groupSize;
@@ -153,12 +156,10 @@ export async function renderDashboardPanel(container, state, options = {}) {
             itemsList.forEach(item => {
               const fId = item.feedId || item.id;
               const feedDefObj = feeds.find(f => f.id === fId);
-              const dmFrac = feedDefObj ? ((feedDefObj.dm || 100) / 100) : 1;
-              const price = feedDefObj ? (feedDefObj.pricePerTon || 0) : 0;
-              let unitCost = item.costPerDay;
-              if (unitCost == null && item.dmKg) {
-                 unitCost = item.dmKg * (price / 1000) / dmFrac;
-              }
+              const dmFrac = feedDefObj && Number(feedDefObj.dm) > 0 ? (Number(feedDefObj.dm) / 100) : 1;
+              const unitCost = liveCostInfo.itemCosts.has(item)
+                ? liveCostInfo.itemCosts.get(item)
+                : (Number(item.costPerDay) || 0);
               const cost = (unitCost || 0) * groupSize;
               
               if (!feedCostMap[fId]) {

@@ -209,9 +209,16 @@ export async function renderAiAssistantPanel(container) {
   }
 
   const getQuotaLevel = (rem) => (rem <= 0 ? 'empty' : rem <= 3 ? 'warn' : 'ok');
+  const formatQuotaSummary = (c, lim, rem) =>
+    String(t('ai.daily_quota', { count: c, limit: lim, remaining: rem })).replace(/<[^>]*>/g, '').trim();
+  const formatQuotaCardSub = (c, lim, rem) =>
+    getLanguage() === 'en'
+      ? `Used ${c} / ${lim} today · ${rem} left`
+      : `Bugün ${c} / ${lim} kullanıldı · ${rem} hak kaldı`;
   const quotaPct = limit > 0 ? Math.max(0, Math.min(100, Math.round((remaining / limit) * 100))) : 0;
   const quotaLevel = getQuotaLevel(remaining);
-  const quotaSummaryText = t('ai.daily_quota', { count: dailyCount, limit, remaining });
+  const quotaSummaryText = formatQuotaSummary(dailyCount, limit, remaining);
+  const quotaCardSubText = formatQuotaCardSub(dailyCount, limit, remaining);
 
   container.innerHTML = `
     <div class="ai-panel">
@@ -237,7 +244,7 @@ export async function renderAiAssistantPanel(container) {
           <div class="ai-quota-track">
             <div class="ai-quota-fill" id="ai-quota-fill" style="width: ${quotaPct}%"></div>
           </div>
-          <div class="ai-quota-card-sub" id="ai-quota-card-sub">${escHtml(quotaSummaryText)}</div>
+          <div class="ai-quota-card-sub" id="ai-quota-card-sub">${escHtml(quotaCardSubText)}</div>
         </div>
       </div>
 
@@ -471,7 +478,8 @@ export async function renderAiAssistantPanel(container) {
     const rem = Math.max(0, lim - count);
     const pct = lim > 0 ? Math.max(0, Math.min(100, Math.round((rem / lim) * 100))) : 0;
     const lvl = getQuotaLevel(rem);
-    const summary = t('ai.daily_quota', { count, limit: lim, remaining: rem });
+    const summary = formatQuotaSummary(count, lim, rem);
+    const subText = formatQuotaCardSub(count, lim, rem);
     lastQuotaSummary = summary;
 
     const pill = container.querySelector('#ai-quota-pill-mobile');
@@ -490,7 +498,7 @@ export async function renderAiAssistantPanel(container) {
     if (card) card.dataset.level = lvl;
     if (cardVal) cardVal.textContent = `${rem} / ${lim}`;
     if (cardFill) cardFill.style.width = `${pct}%`;
-    if (cardSub) cardSub.textContent = summary;
+    if (cardSub) cardSub.textContent = subText;
   };
 
   container.querySelector('#ai-quota-pill-mobile')?.addEventListener('click', () => {

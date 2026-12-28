@@ -8,7 +8,7 @@ import { calcAllRequirements, buildDynamicNotes, COMPOSITION_PRESETS } from '../
 import { RELAX_PRIORITY } from '../../solver/softConstraints.js';  // FAZ 22.1: gevşetme önceliği UI
 import { getSettings } from '../../data/settings.js';
 import { escHtml, showToast } from '../utils.js';
-import { t, feedDisplayName } from '../i18n.js';
+import { t, feedDisplayName, getLanguage } from '../i18n.js';
 import { renderAnimalSummary } from './animalSummary.js';
 import { recommendations } from '../../data/recommendations.js';
 
@@ -686,7 +686,31 @@ function refreshSelectedFeeds(container, state) {
   const milpOptions = (sel) => MILP_TYPES.map(mt =>
     `<option value="${mt.v}" ${(sel || '') === mt.v ? 'selected' : ''}>${mt.label}</option>`).join('');
 
+  const isEn = getLanguage() === 'en';
+  const allContinuous = state.selectedFeeds.every(sf => !sf.milpType);
+  const allInteger    = state.selectedFeeds.every(sf => sf.milpType === 'integer');
+  const allMinOrder   = state.selectedFeeds.every(sf => sf.milpType === 'semicontinuous');
+  const milpEligible  = state.selectedFeeds.filter(sf => Boolean(sf.milpType));
+  const hasMilpFeeds  = milpEligible.length > 0;
+  const allAsFed      = hasMilpFeeds && milpEligible.every(sf => sf.milpBasis === 'as_fed');
+
   area.innerHTML = `
+    <div class="selected-feeds-bulk-bar" role="group" aria-label="${isEn ? 'Bulk feed type actions' : 'Toplu yem tipi işlemleri'}">
+      <button type="button" class="bulk-milp-btn ${allContinuous ? 'active' : ''}" data-bulk-type="">
+        <i class="ti ti-wave-sine"></i> ${isEn ? 'All Continuous' : 'Tümü Sürekli'}
+      </button>
+      <button type="button" class="bulk-milp-btn ${allInteger ? 'active' : ''}" data-bulk-type="integer">
+        <i class="ti ti-hash"></i> ${isEn ? 'All Integer' : 'Tümünü Tam Sayı'}
+      </button>
+      <button type="button" class="bulk-milp-btn ${allMinOrder ? 'active' : ''}" data-bulk-type="semicontinuous">
+        <i class="ti ti-package"></i> ${isEn ? 'All Min. Order' : 'Tümünü Min. Sipariş'}
+      </button>
+      ${hasMilpFeeds ? `
+        <button type="button" class="bulk-milp-btn bulk-asfed-btn ${allAsFed ? 'active' : ''}" id="bulk-asfed-btn">
+          <i class="ti ${allAsFed ? 'ti-checkbox' : 'ti-square'}"></i> ${isEn ? (allAsFed ? 'All As-Fed' : 'Mark All As-Fed') : (allAsFed ? 'Tümü Taze Bazda' : 'Tümünü Taze Bazda Seç')}
+        </button>
+      ` : ''}
+    </div>
     <div class="selected-feeds-list">
       <div class="selected-feed-row selected-feed-head" style="font-weight:700; font-size:0.72rem; color:var(--text-muted)">
         <span></span><span>${t('ration.col_feed')}</span><span>${t('ration.col_min')}</span><span>${t('ration.col_max')}</span><span>${t('ration.col_type')} <span class="info-icon" title="${escHtml(t('ration.type_help'))}">ⓘ</span></span><span></span>
@@ -701,13 +725,44 @@ function refreshSelectedFeeds(container, state) {
             value="${sf.maxKg ?? ''}" placeholder="—" data-idx="${i}" />
           <div style="display:flex; flex-direction:column; gap:0.2rem;">
             <select class="milp-type" data-idx="${i}">${milpOptions(sf.milpType)}</select>
-            ${sf.milpType ? `<label style="font-size:0.7rem; color:var(--text-muted); display:flex; align-items:center; gap:0.2rem;"><input type="checkbox" class="milp-basis" data-idx="${i}" ${sf.milpBasis === 'as_fed' ? 'checked' : ''} /> Taze Bazda</label>` : ''}
+            ${sf.milpType ? `<label style="font-size:0.7rem; color:var(--text-muted); display:flex; align-items:center; gap:0.2rem;"><input type="checkbox" class="milp-basis" data-idx="${i}" ${sf.milpBasis === 'as_fed' ? 'checked' : ''} /> ${isEn ? 'As-Fed' : 'Taze Bazda'}</label>` : ''}
           </div>
           <button class="remove-feed-btn" data-idx="${i}" aria-label="Kaldır"><i class="ti ti-x"></i></button>
         </div>
       `).join('')}
     </div>
     <div class="drag-hint text-small text-muted">${t('ration.drag_hint')}</div>`;
+
+  // Toplu MILP tipi seçimi (Tümü Sürekli / Tümünü Tam Sayı / Tümünü Min. Sipariş)
+  area.querySelectorAll('.bulk-milp-btn[data-bulk-type]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const targetType = btn.dataset.bulkType || null;
+      state.selectedFeeds.forEach(sf => {
+        sf.milpType = targetType;
+        if (!targetType) {
+          sf.milpBasis = 'dm';
+        } else if (!sf.milpBasis) {
+          sf.milpBasis = 'dm';
+        }
+      });
+      refreshSelectedFeeds(container, state);
+      if (targetType === 'semicontinuous') {
+        const missingLimits = state.selectedFeeds.some(sf => !(sf.minKg > 0) || !(sf.maxKg > 0));
+        if (missingLimits) showToast(t('ration.milp_minorder_warn'), 'warn', 5000);
+      }
+    });
+  });
+
+  // Toplu Taze Bazda aç/kapat (Tam sayı veya Min. sipariş seçili tüm yemlere uygular)
+  area.querySelector('#bulk-asfed-btn')?.addEventListener('click', () => {
+    const eligible = state.selectedFeeds.filter(sf => Boolean(sf.milpType));
+    if (eligible.length === 0) return;
+    const nextBasis = eligible.every(sf => sf.milpBasis === 'as_fed') ? 'dm' : 'as_fed';
+    eligible.forEach(sf => {
+      sf.milpBasis = nextBasis;
+    });
+    refreshSelectedFeeds(container, state);
+  });
 
   area.querySelectorAll('.remove-feed-btn').forEach(btn => {
     btn.addEventListener('click', () => {
